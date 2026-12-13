@@ -189,3 +189,31 @@ test('registro guarda aceptación de términos y consentimiento comercial separa
   assert.ok(account.termsAcceptedAt);
   assert.equal(account.marketingOptIn, false);
 });
+
+test('SDD R1-R4/R16: guardia de flujo por rol en URL única', () => {
+  assert.deepEqual(H.flowGuard(null, 'home'), { allowed: true, route: 'home', reason: 'invitado-explora' });
+  assert.equal(H.flowGuard(null, 'partner-dashboard').allowed, false);
+  assert.equal(H.flowGuard(null, 'partner-dashboard').route, 'auth');
+  assert.equal(H.flowGuard(null, 'admin-review').allowed, false);
+  const registry = H.createRegistry();
+  const { account } = H.registerPartner(registry, { name:'Ana', email:'ana2@example.com', passwordHash:'h' });
+  assert.equal(H.flowGuard(account, 'account').allowed, true);
+  assert.equal(H.flowGuard(account, 'partner-interview').allowed, true);
+  assert.equal(H.flowGuard(account, 'admin-review').allowed, false); // admin fuera de UI pública
+});
+
+test('SDD R8-R10: destino tras autenticarse según líneas', () => {
+  const registry = H.createRegistry();
+  const { account } = H.registerPartner(registry, { name:'Beto', email:'beto@example.com', whatsapp:'7441234567', passwordHash:'h' });
+  assert.equal(H.routeAfterAuth(account, 'explorer'), 'account');
+  assert.equal(H.routeAfterAuth(account, 'ally'), 'partner-interview');
+  H.addServiceLine(account, 'mar-tours');
+  account.lines['mar-tours'].status = 'ACTIVE';
+  assert.equal(H.routeAfterAuth(account, 'ally'), 'partner-dashboard');
+});
+
+test('ODD: catálogo de eventos del flujo completo', () => {
+  for (const ev of ['guest_explore','auth_start','terms_accepted','auth_success','interview_line_submitted','admin_decision','offer_view','booking_start','payment_done','aura_draft','aura_corrected','password_recovery_requested']) {
+    assert.ok(H.FLOW_EVENTS.includes(ev), ev);
+  }
+});

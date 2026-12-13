@@ -427,6 +427,30 @@
   }
 
 
+  // ===== Reglas de flujo SDD/ODD (docs/REGLAS-FLUJO-USUARIO.md) =====
+  const FLOW_EVENTS = ['guest_explore','auth_start','terms_accepted','auth_success',
+    'interview_line_submitted','admin_decision','offer_view','booking_start',
+    'payment_done','aura_draft','aura_corrected','password_recovery_requested'];
+  function flowGuard(account, screen) {
+    if (screen === 'admin-review') return { allowed: false, route: 'home', reason: 'admin-acceso-separado' };
+    if (!account) {
+      if (['partner-interview','partner-dashboard','onboarding'].includes(screen)) {
+        return { allowed: false, route: 'auth', reason: 'requiere-cuenta' };
+      }
+      return { allowed: true, route: screen, reason: 'invitado-explora' };
+    }
+    return { allowed: true, route: screen, reason: 'sesion-activa' };
+  }
+  function routeAfterAuth(account, intent) {
+    if (intent === 'dashboard') return 'partner-dashboard';
+    if (intent === 'ally' || intent === 'interview') {
+      const hasActive = account && Object.values(account.lines).some(l => l.status === 'ACTIVE');
+      return hasActive ? 'partner-dashboard' : 'partner-interview';
+    }
+    return 'account';
+  }
+
+
   return {
     SERVICE_CATEGORIES,
     VERIFICATION_STATUS,
@@ -460,6 +484,9 @@
     addMedia,
     setCoverMedia,
     removeMedia,
-    coverMedia
+    coverMedia,
+    FLOW_EVENTS,
+    flowGuard,
+    routeAfterAuth
   };
 });
