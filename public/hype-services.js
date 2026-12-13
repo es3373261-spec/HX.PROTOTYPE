@@ -223,6 +223,8 @@
     return {
       id: input.id || ('acc-' + Math.random().toString(36).slice(2, 9)),
       name: input.name || '',
+      email: String(input.email || '').trim().toLowerCase(),
+      passwordHash: input.passwordHash || '',
       whatsapp: input.whatsapp || '',
       lines: {},
       audit: []
@@ -335,6 +337,51 @@
   }
 
 
+  // ===== Cuentas desde cero: registro, sesión y oferta pública =====
+  // Sin cuentas demo: los aliados registrados gestionan el servicio que se
+  // oferta en la app, en cualquier categoría. Solo líneas ACTIVE se ofertan.
+  function createRegistry() { return []; }
+
+  function registerPartner(registry, input) {
+    const data = input || {};
+    const email = String(data.email || '').trim().toLowerCase();
+    if (!String(data.name || '').trim()) return { ok: false, error: 'Escribe tu nombre o negocio' };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: 'Escribe un correo válido' };
+    if (String(data.whatsapp || '').replace(/\D/g, '').length < 10) return { ok: false, error: 'Escribe un WhatsApp válido' };
+    if (!data.passwordHash) return { ok: false, error: 'Crea una contraseña' };
+    if (registry.some(a => a.email === email)) return { ok: false, error: 'Ya existe una cuenta con ese correo. Inicia sesión.' };
+    const account = createPartnerAccount({ name: data.name.trim(), email, whatsapp: data.whatsapp, passwordHash: data.passwordHash });
+    registry.push(account);
+    return { ok: true, account, session: { accountId: account.id } };
+  }
+
+  function authenticatePartner(registry, email, passwordHash) {
+    const account = registry.find(a => a.email === String(email || '').trim().toLowerCase());
+    if (!account || !passwordHash || account.passwordHash !== passwordHash) {
+      return { ok: false, error: 'Correo o contraseña incorrectos' };
+    }
+    return { ok: true, account, session: { accountId: account.id } };
+  }
+
+  function logoutSession() { return null; }
+
+  function publicOffers(registry) {
+    const offers = [];
+    for (const account of registry) {
+      for (const line of Object.values(account.lines)) {
+        if (line.status !== VERIFICATION_STATUS.ACTIVE) continue;
+        const cat = SERVICE_CATEGORIES.find(c => c.id === line.categoryId);
+        offers.push({
+          accountId: account.id, allyName: account.name,
+          categoryId: line.categoryId, categoryTitle: cat ? cat.title : line.categoryId,
+          answers: { ...line.answers }
+        });
+      }
+    }
+    return offers;
+  }
+
+
   return {
     SERVICE_CATEGORIES,
     VERIFICATION_STATUS,
@@ -358,6 +405,11 @@
     submitServiceLine,
     adminReviewLine,
     publicServiceLines,
-    dashboardModules
+    dashboardModules,
+    createRegistry,
+    registerPartner,
+    authenticatePartner,
+    logoutSession,
+    publicOffers
   };
 });

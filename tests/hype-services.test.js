@@ -129,3 +129,39 @@ test('dashboard se genera con módulos de categorías ACTIVE', () => {
   assert.ok(modules.includes('Mesas'));
   assert.ok(modules.includes('Menú digital'));
 });
+
+test('registro de cuentas desde cero: sin demo, correo único, sesión y cierre', () => {
+  const registry = H.createRegistry();
+  assert.deepEqual(registry, []);
+  const reg = H.registerPartner(registry, { name:'Restaurante Mar', email:'Mar@Example.com', whatsapp:'7441234567', passwordHash:'hash1' });
+  assert.equal(reg.ok, true);
+  assert.equal(reg.account.email, 'mar@example.com');
+  assert.deepEqual(Object.keys(reg.account.lines), []);
+  const dup = H.registerPartner(registry, { name:'Otro', email:'mar@example.com', whatsapp:'7449999999', passwordHash:'hash2' });
+  assert.equal(dup.ok, false);
+  assert.match(dup.error, /ya existe/i);
+  assert.equal(H.authenticatePartner(registry, 'mar@example.com', 'hash-mal').ok, false);
+  const login = H.authenticatePartner(registry, 'MAR@example.com', 'hash1');
+  assert.equal(login.ok, true);
+  assert.equal(login.session.accountId, reg.account.id);
+  assert.equal(H.logoutSession(login.session), null);
+});
+
+test('oferta pública: solo líneas ACTIVE de aliados registrados, cualquier variante', () => {
+  const registry = H.createRegistry();
+  const { account } = H.registerPartner(registry, { name:'Grupo Total', email:'total@example.com', whatsapp:'7441234567', passwordHash:'h' });
+  assert.deepEqual(H.publicOffers(registry), []);
+  for (const cat of ['movilidad','eventos']) {
+    H.addServiceLine(account, cat);
+    const req = H.CATEGORY_REQUIREMENTS[cat];
+    for (const [f] of req.questions) H.setLineAnswer(account, cat, f, 'dato');
+    for (const [f] of req.evidence) H.addLineEvidence(account, cat, f, f + '.jpg');
+    H.submitServiceLine(account, cat);
+  }
+  assert.deepEqual(H.publicOffers(registry), []); // en revisión no se oferta
+  H.adminReviewLine(account, 'eventos', 'accept', { admin:'One By Pro' });
+  const offers = H.publicOffers(registry);
+  assert.equal(offers.length, 1);
+  assert.equal(offers[0].categoryId, 'eventos');
+  assert.equal(offers[0].allyName, 'Grupo Total');
+});

@@ -132,34 +132,37 @@
     const inviteParams = window.HypeServices.parseInvite(window.location.search);
     const urlParams = new URLSearchParams(window.location.search);
     const escHtml = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    function seedPartnerRegistry() {
-      const H = window.HypeServices;
-      const demo = H.createPartnerAccount({ id: 'demo-grupo-mar', name: 'Grupo Mar (demo)', whatsapp: '7440000000' });
-      for (const cat of ['movilidad', 'mesas-clubes']) {
-        H.addServiceLine(demo, cat);
-        const req = H.CATEGORY_REQUIREMENTS[cat];
-        for (const [f] of req.questions) H.setLineAnswer(demo, cat, f, cat === 'movilidad' && f === 'plates' ? 'HAA-123-A' : 'Dato demo');
-        for (const [f] of req.evidence) H.addLineEvidence(demo, cat, f, f + '-demo.jpg');
-        H.submitServiceLine(demo, cat);
-      }
-      const mine = H.createPartnerAccount({ id: 'mi-cuenta', name: '', whatsapp: '' });
-      return [demo, mine];
-    }
     function loadPartnerRegistry() {
       try {
-        const raw = localStorage.getItem('hx_partner_registry_v2');
-        if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed) && parsed.length) return parsed; }
+        const raw = localStorage.getItem('hx_partner_registry_v3');
+        if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) return parsed; }
       } catch (_) {}
-      return seedPartnerRegistry();
+      return window.HypeServices.createRegistry(); // desde cero: sin cuentas demo
+    }
+    function loadSession() {
+      try { return JSON.parse(localStorage.getItem('hx_session_v1') || 'null'); } catch (_) { return null; }
     }
     function savePartnerRegistry() {
-      try { localStorage.setItem('hx_partner_registry_v2', JSON.stringify(state.partnerRegistry)); } catch (_) {}
+      try { localStorage.setItem('hx_partner_registry_v3', JSON.stringify(state.partnerRegistry)); } catch (_) {}
+    }
+    function saveSession() {
+      try {
+        if (state.session) localStorage.setItem('hx_session_v1', JSON.stringify(state.session));
+        else localStorage.removeItem('hx_session_v1');
+      } catch (_) {}
+    }
+    async function hashPassword(password) {
+      const data = new TextEncoder().encode('hx-prototype:' + password);
+      const digest = await crypto.subtle.digest('SHA-256', data);
+      return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
     }
     const state = {
       screen: urlParams.get('admin') === '1' ? 'admin-review'
         : ['aliado', 'staff'].includes(inviteParams.role) ? 'onboarding' : 'home',
       partnerRegistry: loadPartnerRegistry(),
-      partnerAccountId: 'mi-cuenta',
+      session: loadSession(),
+      authTab: 'register',
+      authMessage: '',
       interviewMessage: '',
       mode: 'after',
       glassTheme: 'day',
@@ -1105,7 +1108,15 @@
                       </div>
                     </div>`;
                 })()}
-                <button id="open-onboarding-from-drawer" class="w-full py-2.5 rounded-full lg-fab font-bold">Soy Colaborador / Aliado · Registrarme</button>
+                ${(() => {
+                  const offers = window.HypeServices.publicOffers(state.partnerRegistry);
+                  return `<div class="lg-float-card rounded-2xl p-3 space-y-1.5">
+                    <div class="font-bold">Servicios ofertados por aliados</div>
+                    ${offers.length ? offers.map(o => `<div class="flex justify-between gap-2"><span class="font-semibold truncate">${escHtml(o.allyName)}</span><span class="lg-pill px-2 py-0.5 rounded-full font-bold shrink-0">${o.categoryTitle}</span></div>`).join('')
+                      : '<div class="lg-muted">Aún no hay aliados activos. Los servicios de la app los gestionan los aliados registrados y aprobados, en cualquier categoría.</div>'}
+                  </div>`;
+                })()}
+                <button id="open-onboarding-from-drawer" class="w-full py-2.5 rounded-full lg-fab font-bold">${state.session ? 'Mi cuenta de Aliado · Gestionar servicios' : 'Soy Colaborador / Aliado · Registrarme'}</button>
               </div>
             </div>
           ` : ''}
@@ -1249,7 +1260,7 @@
           });
         });
         document.getElementById('open-onboarding-from-drawer')?.addEventListener('click', () => {
-          state.hxDrawerOpen = false; state.accountMode = 'aliado'; state.partnerDraft.identity.mode = 'aliado'; setScreen('partner-interview');
+          state.hxDrawerOpen = false; state.accountMode = 'aliado'; state.partnerDraft.identity.mode = 'aliado'; setScreen(state.session ? 'partner-interview' : 'auth');
         });
 
         const openAura = (seedText) => {
@@ -1354,6 +1365,23 @@
                 <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('wallet', 'w-4 h-4')}</span>
                 <span>Billetera</span>
               </div>
+            </div>
+
+            <div class="lg-float-card rounded-2xl p-3 space-y-2.5">
+              ${(() => {
+                const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId);
+                return acc ? `
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0"><div class="font-bold truncate">${escHtml(acc.name)}</div>
+                    <div class="lg-muted truncate">${escHtml(acc.email)} · sesión iniciada</div></div>
+                    <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">ALIADO</span>
+                  </div>
+                  <button id="acc-logout" class="w-full py-2.5 rounded-full lg-fab font-bold">Cerrar sesión</button>`
+                : `
+                  <div><div class="font-bold">Sin sesión</div>
+                  <div class="lg-muted">Regístrate o inicia sesión para gestionar tus servicios como aliado.</div></div>
+                  <button id="acc-open-auth" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Registrarme / Iniciar sesión</button>`;
+              })()}
             </div>
 
             <!-- Cuenta única: selector Explorador / Aliado -->
@@ -1491,8 +1519,14 @@
           });
         });
         document.getElementById('acc-open-onboarding')?.addEventListener('click', () => setScreen('onboarding'));
-        document.getElementById('acc-open-interview')?.addEventListener('click', () => setScreen('partner-interview'));
-        document.getElementById('acc-open-dashboard')?.addEventListener('click', () => setScreen('partner-dashboard'));
+        document.getElementById('acc-open-interview')?.addEventListener('click', () => setScreen(state.session ? 'partner-interview' : 'auth'));
+        document.getElementById('acc-open-dashboard')?.addEventListener('click', () => setScreen(state.session ? 'partner-dashboard' : 'auth'));
+        document.getElementById('acc-open-auth')?.addEventListener('click', () => setScreen('auth'));
+        document.getElementById('acc-logout')?.addEventListener('click', () => {
+          state.session = window.HypeServices.logoutSession();
+          saveSession(); state.authMessage = 'Sesión cerrada. Puedes registrar otra cuenta o iniciar sesión.';
+          setScreen('auth');
+        });
         document.getElementById('test-sync-checkout')?.addEventListener('click', () => {
           state.checkedBookingProfileAllergies = [...state.profileAllergies];
           state.checkoutStep = 'form';
@@ -1502,9 +1536,9 @@
         document.getElementById('next-promo')?.addEventListener('click', () => { state.promoIndex = (state.promoIndex + 1) % promos.length; renderAfterPhone(); });
         document.getElementById('close-promo')?.addEventListener('click', () => { state.promoDismissed = true; renderAfterPhone(); });
 
-      } else if (['partner-interview', 'admin-review', 'partner-dashboard'].includes(state.screen)) {
+      } else if (['auth', 'partner-interview', 'admin-review', 'partner-dashboard'].includes(state.screen)) {
         const H = window.HypeServices;
-        const myAccount = state.partnerRegistry.find(a => a.id === state.partnerAccountId) || state.partnerRegistry[0];
+        const myAccount = state.partnerRegistry.find(a => a.id === state.session?.accountId);
         const catTitle = (id) => H.SERVICE_CATEGORIES.find(c => c.id === id)?.title || id;
         const statusChip = (st) => `<span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${st}</span>`;
         const header = (title, sub) => `
@@ -1515,7 +1549,57 @@
             </div>
           </div>`;
 
-        if (state.screen === 'partner-interview') {
+        if (state.screen === 'auth' || ((state.screen === 'partner-interview' || state.screen === 'partner-dashboard') && !myAccount)) {
+          const isRegister = state.authTab === 'register';
+          box.innerHTML = `
+            ${header(isRegister ? 'Crear cuenta de Aliado' : 'Iniciar sesión', 'Desde cero · tú gestionas el servicio que se oferta')}
+            <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+              <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
+                <button data-auth-tab="register" class="auth-tab-btn py-2 rounded-full font-bold ${isRegister ? 'lg-pill-active' : 'lg-muted'}">Registrarme</button>
+                <button data-auth-tab="login" class="auth-tab-btn py-2 rounded-full font-bold ${!isRegister ? 'lg-pill-active' : 'lg-muted'}">Iniciar sesión</button>
+              </div>
+              ${state.authMessage ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.authMessage)}</div>` : ''}
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
+                ${isRegister ? `
+                <label class="block space-y-1"><span class="font-semibold">Nombre o negocio</span>
+                  <input id="auth-name" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="name" /></label>
+                <label class="block space-y-1"><span class="font-semibold">WhatsApp de contacto</span>
+                  <input id="auth-whatsapp" type="tel" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="tel" /></label>` : ''}
+                <label class="block space-y-1"><span class="font-semibold">Correo</span>
+                  <input id="auth-email" type="email" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="email" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Contraseña</span>
+                  <input id="auth-password" type="password" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="${isRegister ? 'new-password' : 'current-password'}" /></label>
+                <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? 'Crear cuenta y empezar entrevista' : 'Iniciar sesión'}</button>
+                <div class="lg-muted">Al registrarte, Aura te entrevista por las categorías que operes: movilidad, mesas, mar, playa, eventos o estancias. One By Pro acepta cada línea con su interruptor antes de ofertarla.</div>
+              </div>
+              <button id="auth-explore" class="w-full py-3 rounded-full lg-fab font-bold">Explorar sin cuenta</button>
+            </div>`;
+          box.querySelectorAll('.auth-tab-btn').forEach(b => b.addEventListener('click', () => {
+            state.authTab = b.dataset.authTab; state.authMessage = ''; renderAfterPhone();
+          }));
+          document.getElementById('auth-explore')?.addEventListener('click', () => setScreen('home'));
+          document.getElementById('auth-submit')?.addEventListener('click', async () => {
+            const email = document.getElementById('auth-email')?.value || '';
+            const password = document.getElementById('auth-password')?.value || '';
+            if (password.length < 6) { state.authMessage = 'La contraseña debe tener al menos 6 caracteres.'; renderAfterPhone(); return; }
+            const passwordHash = await hashPassword(password);
+            const res = isRegister
+              ? H.registerPartner(state.partnerRegistry, {
+                  name: document.getElementById('auth-name')?.value || '',
+                  whatsapp: document.getElementById('auth-whatsapp')?.value || '',
+                  email, passwordHash
+                })
+              : H.authenticatePartner(state.partnerRegistry, email, passwordHash);
+            if (!res.ok) { state.authMessage = res.error; renderAfterPhone(); return; }
+            state.session = res.session;
+            state.accountMode = 'aliado';
+            state.authMessage = '';
+            savePartnerRegistry(); saveSession();
+            setScreen('partner-interview');
+          });
+
+        } else if (state.screen === 'partner-interview') {
+
           const lines = Object.values(myAccount.lines);
           box.innerHTML = `
             ${header('Entrevista de Aliado', 'Aura entrevista · una cuenta, todas tus categorías')}
@@ -1567,6 +1651,7 @@
                 </div>`;
               }).join('')}
               <button id="int-go-dashboard" class="w-full py-3 rounded-full lg-fab font-bold">Ver mi dashboard de Aliado</button>
+              <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
             </div>`;
           const syncIdentity = () => {
             myAccount.name = document.getElementById('int-name')?.value || '';
@@ -1678,10 +1763,16 @@
                 <div class="lg-muted">Los módulos operativos de cada categoría se desbloquean cuando One By Pro la acepta (ACTIVE). En revisión o pausada, no aparece en el mapa.</div>
               </div>
               <button id="dash-go-interview" class="w-full py-3 rounded-full lg-pill-active font-bold">Entrevista / agregar categorías</button>
+              <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
             </div>`;
           document.getElementById('dash-go-interview')?.addEventListener('click', () => setScreen('partner-interview'));
         }
         box.querySelectorAll('.back-home-btn').forEach(b => b.addEventListener('click', () => setScreen('home')));
+        box.querySelectorAll('.logout-btn').forEach(b => b.addEventListener('click', () => {
+          state.session = H.logoutSession(); saveSession();
+          state.authMessage = 'Sesión cerrada. Puedes registrar otra cuenta o iniciar sesión.';
+          setScreen('auth');
+        }));
       } else if (state.screen === 'detail') {
         const activeRest = getActiveRest();
         const slots = ['7:00 p. m.', '7:30 p. m.', '8:00 p. m.', '8:30 p. m.', '9:00 p. m.', '9:30 p. m.', '10:00 p. m.', '10:30 p. m.'];
