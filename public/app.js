@@ -1390,7 +1390,7 @@
                   <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0"><div class="font-bold truncate">${escHtml(acc.name)}</div>
                     <div class="lg-muted truncate">${escHtml(acc.email)} · sesión iniciada</div></div>
-                    <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">ALIADO</span>
+                    <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${Object.values(acc.lines).some(l => l.status === 'ACTIVE') ? 'ALIADO ACTIVO' : Object.keys(acc.lines).length ? 'EN REVISIÓN' : 'EXPLORADOR'}</span>
                   </div>
                   <button id="acc-logout" class="w-full py-2.5 rounded-full lg-fab font-bold">Cerrar sesión</button>`
                 : `
@@ -1570,9 +1570,15 @@
 
         if (state.screen === 'auth' || ((state.screen === 'partner-interview' || state.screen === 'partner-dashboard') && !myAccount)) {
           const isRegister = state.authTab === 'register';
+          if (!state.authIntent) state.authIntent = (state.screen === 'partner-interview' || state.screen === 'partner-dashboard') ? 'ally' : 'explorer';
+          const allyMode = state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard';
           box.innerHTML = `
-            ${header(isRegister ? (state.authIntent === 'ally' ? 'Crear cuenta de Aliado' : 'Crear tu cuenta') : 'Iniciar sesión', state.authIntent === 'ally' ? 'Después Aura te entrevista por tus categorías' : 'Una sola cuenta para explorar y colaborar')}
+            ${header(isRegister ? (allyMode ? 'Crear cuenta de Colaborador / Aliado' : 'Crear tu cuenta de Explorador') : (allyMode ? 'Iniciar sesión como Aliado' : 'Iniciar sesión como Explorador'), allyMode ? 'Gestionas el servicio que se oferta · Aura te entrevista por categoría' : 'Reservas, favoritos y experiencias en Acapulco')}
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+              <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
+                <button data-auth-intent="explorer" class="auth-intent-btn py-2 rounded-full font-bold ${!allyMode ? 'lg-pill-active' : 'lg-muted'}">Explorador</button>
+                <button data-auth-intent="ally" class="auth-intent-btn py-2 rounded-full font-bold ${allyMode ? 'lg-pill-active' : 'lg-muted'}">Colaborador / Aliado</button>
+              </div>
               <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
                 <button data-auth-tab="register" class="auth-tab-btn py-2 rounded-full font-bold ${isRegister ? 'lg-pill-active' : 'lg-muted'}">Registrarme</button>
                 <button data-auth-tab="login" class="auth-tab-btn py-2 rounded-full font-bold ${!isRegister ? 'lg-pill-active' : 'lg-muted'}">Iniciar sesión</button>
@@ -1580,19 +1586,22 @@
               ${state.authMessage ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.authMessage)}</div>` : ''}
               <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
                 ${isRegister ? `
-                <label class="block space-y-1"><span class="font-semibold">Nombre o negocio</span>
+                <label class="block space-y-1"><span class="font-semibold">${allyMode ? 'Nombre o negocio' : 'Tu nombre'}</span>
                   <input id="auth-name" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="name" /></label>
-                <label class="block space-y-1"><span class="font-semibold">WhatsApp de contacto</span>
-                  <input id="auth-whatsapp" type="tel" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="tel" /></label>` : ''}
+                ${allyMode ? `<label class="block space-y-1"><span class="font-semibold">WhatsApp de contacto del negocio</span>
+                  <input id="auth-whatsapp" type="tel" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="tel" /></label>` : ''}` : ''}
                 <label class="block space-y-1"><span class="font-semibold">Correo</span>
                   <input id="auth-email" type="email" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="email" /></label>
                 <label class="block space-y-1"><span class="font-semibold">Contraseña</span>
                   <input id="auth-password" type="password" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="${isRegister ? 'new-password' : 'current-password'}" /></label>
-                <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (state.authIntent === 'ally' ? 'Crear cuenta y empezar entrevista' : 'Crear cuenta') : 'Iniciar sesión'}</button>
-                <div class="lg-muted">${state.authIntent === 'ally' ? 'Aura te entrevista por las categorías que operes. One By Pro acepta cada línea con su interruptor antes de ofertarla.' : 'Con tu cuenta reservas, guardas favoritos y, si operas un servicio, puedes colaborar como aliado desde tu perfil.'}</div>
+                <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (allyMode ? 'Crear cuenta y empezar entrevista' : 'Crear cuenta de Explorador') : (allyMode ? 'Entrar a mi cuenta de Aliado' : 'Entrar como Explorador')}</button>
+                <div class="lg-muted">${allyMode ? 'Aura te entrevista por las categorías que operes: movilidad, mesas, mar, playa, eventos o estancias. One By Pro acepta cada línea antes de ofertarla.' : 'Una sola cuenta: si después operas un servicio, cambias a Colaborador / Aliado desde tu perfil sin crear otra cuenta.'}</div>
               </div>
               <button id="auth-explore" class="w-full py-3 rounded-full lg-fab font-bold">Explorar sin cuenta</button>
             </div>`;
+          box.querySelectorAll('.auth-intent-btn').forEach(b => b.addEventListener('click', () => {
+            state.authIntent = b.dataset.authIntent; state.authMessage = ''; renderAfterPhone();
+          }));
           box.querySelectorAll('.auth-tab-btn').forEach(b => b.addEventListener('click', () => {
             state.authTab = b.dataset.authTab; state.authMessage = ''; renderAfterPhone();
           }));
