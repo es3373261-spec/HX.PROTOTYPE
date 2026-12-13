@@ -24,7 +24,8 @@
   const VERIFICATION_STATUS = Object.freeze({
     DRAFT: 'DRAFT',
     PENDING_REVIEW: 'PENDING_REVIEW',
-    ACTIVE: 'ACTIVE'
+    ACTIVE: 'ACTIVE',
+    SUSPENDED: 'SUSPENDED'
   });
 
   const PARTNER_TYPES = Object.freeze({
@@ -178,6 +179,162 @@
     return profile?.status === VERIFICATION_STATUS.ACTIVE;
   }
 
+  // ===== Aliado multicategoría: entrevista del agente + interruptor admin =====
+  // Una cuenta puede operar todas las categorías; cada línea de servicio se
+  // verifica por separado con evidencia. El agente entrevista y arma el
+  // expediente; solo el administrador acepta, declina o pausa cada línea.
+  const CATEGORY_REQUIREMENTS = Object.freeze({
+    'movilidad': {
+      questions: [['tier','¿Qué gama ofreces: Go, Confort o By Pro?'],['plates','¿Cuál es el número de placas de la unidad?'],['model','¿Marca, modelo y año de la unidad?'],['zone','¿En qué zona operas?']],
+      evidence: [['unitPhotos','Fotos de la unidad (4 lados, placa visible)'],['license','Licencia de conducir'],['permit','Tarjetón / concesión'],['insurance','Seguro vigente']],
+      modules: ['Viajes','Mi unidad','Estado en línea','Ganancias']
+    },
+    'mesas-clubes': {
+      questions: [['businessName','¿Nombre del negocio?'],['schedule','¿Horario de servicio?'],['capacity','¿Capacidad de mesas y personas?'],['zone','¿Zona y referencia de ubicación?']],
+      evidence: [['venuePhotos','Fotos reales del local'],['licensePhoto','Licencia / permiso de operación'],['menuPhoto','Foto del menú con precios con IVA']],
+      modules: ['Cocina','Mesas','Menú digital','Reservas de mesa']
+    },
+    'mar-tours': {
+      questions: [['serviceName','¿Nombre de la embarcación o servicio?'],['dock','¿Muelle de salida?'],['capacity','¿Capacidad de pasajeros?'],['schedule','¿Horarios de salida?']],
+      evidence: [['boatPhotos','Fotos reales de la embarcación'],['registration','Matrícula'],['insurance','Seguro vigente']],
+      modules: ['Salidas y muelle','Cupo por horario','Boletos QR']
+    },
+    'playa-day-pass': {
+      questions: [['businessName','¿Nombre del hotel o club de playa?'],['inventory','¿Cuántos camastros / accesos por día?'],['schedule','¿Horario del day pass?']],
+      evidence: [['venuePhotos','Fotos del área de playa'],['agreement','Convenio o autorización del hotel']],
+      modules: ['Inventario day pass','Camastros','Accesos del día']
+    },
+    'eventos': {
+      questions: [['brand','¿Marca o nombre del evento?'],['venue','¿Recinto y zona?'],['capacity','¿Aforo total?'],['schedule','¿Fecha y horario?']],
+      evidence: [['venuePermit','Permiso del recinto'],['flyer','Flyer / arte del evento']],
+      modules: ['Boletos QR','Aforo en vivo','Escáner de acceso']
+    },
+    'estancias-villa': {
+      questions: [['businessName','¿Nombre de la propiedad?'],['capacity','¿Capacidad de huéspedes y recámaras?'],['zone','¿Zona de la propiedad?'],['rules','¿Reglas de la casa y check-in/out?']],
+      evidence: [['propertyPhotos','Fotos reales de la propiedad'],['ownership','Prueba de propiedad o administración']],
+      modules: ['Calendario de noches','Limpieza','Check-in / out']
+    }
+  });
+
+  const BASE_DASHBOARD_MODULES = ['Perfil público','Reservas','Calendario','Ingresos y pagos','Staff','Analítica'];
+
+  function createPartnerAccount(seed) {
+    const input = seed || {};
+    return {
+      id: input.id || ('acc-' + Math.random().toString(36).slice(2, 9)),
+      name: input.name || '',
+      whatsapp: input.whatsapp || '',
+      lines: {},
+      audit: []
+    };
+  }
+
+  function addServiceLine(account, categoryId) {
+    if (!CATEGORY_REQUIREMENTS[categoryId]) return { ok: false, error: 'Categoría no válida' };
+    if (!account.lines[categoryId]) {
+      account.lines[categoryId] = {
+        categoryId, status: VERIFICATION_STATUS.DRAFT,
+        answers: {}, evidence: {}, declineReason: '', submittedAt: ''
+      };
+    }
+    return { ok: true, line: account.lines[categoryId] };
+  }
+
+  function removeServiceLine(account, categoryId) {
+    const line = account.lines[categoryId];
+    if (line && line.status === VERIFICATION_STATUS.DRAFT) delete account.lines[categoryId];
+    return { ok: true };
+  }
+
+  function setLineAnswer(account, categoryId, field, value) {
+    const line = account.lines[categoryId];
+    if (!line) return { ok: false, error: 'Línea no encontrada' };
+    line.answers[field] = value;
+    return { ok: true };
+  }
+
+  function addLineEvidence(account, categoryId, field, fileName) {
+    const line = account.lines[categoryId];
+    if (!line) return { ok: false, error: 'Línea no encontrada' };
+    if (fileName) line.evidence[field] = fileName;
+    else delete line.evidence[field];
+    return { ok: true };
+  }
+
+  function lineChecklist(account, categoryId) {
+    const line = account.lines[categoryId];
+    const req = CATEGORY_REQUIREMENTS[categoryId];
+    if (!line || !req) return { complete: false, missingQuestions: [], missingEvidence: [] };
+    const missingQuestions = req.questions.filter(([f]) => !String(line.answers[f] || '').trim()).map(([f]) => f);
+    const missingEvidence = req.evidence.filter(([f]) => !String(line.evidence[f] || '').trim()).map(([f]) => f);
+    return { complete: !missingQuestions.length && !missingEvidence.length, missingQuestions, missingEvidence };
+  }
+
+  // La entrevista: pasos ordenados que el agente pregunta, categoría por categoría.
+  function buildInterview(account) {
+    const steps = [];
+    for (const categoryId of Object.keys(account.lines)) {
+      const req = CATEGORY_REQUIREMENTS[categoryId];
+      const line = account.lines[categoryId];
+      for (const [field, prompt] of req.questions) {
+        steps.push({ categoryId, field, prompt, kind: 'question', done: !!String(line.answers[field] || '').trim() });
+      }
+      for (const [field, prompt] of req.evidence) {
+        steps.push({ categoryId, field, prompt, kind: 'evidence', done: !!String(line.evidence[field] || '').trim() });
+      }
+    }
+    return steps;
+  }
+
+  function submitServiceLine(account, categoryId, now) {
+    const line = account.lines[categoryId];
+    if (!line) return { ok: false, error: 'Línea no encontrada' };
+    const check = lineChecklist(account, categoryId);
+    if (!check.complete) return { ok: false, ...check };
+    line.status = VERIFICATION_STATUS.PENDING_REVIEW;
+    line.declineReason = '';
+    line.submittedAt = now || new Date().toISOString();
+    return { ok: true, status: line.status };
+  }
+
+  // Interruptor del administrador: accept / decline / pause por línea.
+  function adminReviewLine(account, categoryId, decision, opts) {
+    const o = opts || {};
+    const line = account.lines[categoryId];
+    if (!line) return { ok: false, error: 'Línea no encontrada' };
+    const from = line.status;
+    let to = '';
+    if (decision === 'accept' && [VERIFICATION_STATUS.PENDING_REVIEW, VERIFICATION_STATUS.SUSPENDED].includes(from)) to = VERIFICATION_STATUS.ACTIVE;
+    else if (decision === 'decline' && from === VERIFICATION_STATUS.PENDING_REVIEW) to = VERIFICATION_STATUS.DRAFT;
+    else if (decision === 'pause' && from === VERIFICATION_STATUS.ACTIVE) to = VERIFICATION_STATUS.SUSPENDED;
+    else return { ok: false, error: `No se puede ${decision} una línea en ${from}` };
+    line.status = to;
+    line.declineReason = decision === 'decline' ? String(o.reason || '') : '';
+    account.audit.push({
+      categoryId, decision, from, to,
+      admin: o.admin || 'admin', reason: String(o.reason || ''),
+      at: o.now || new Date().toISOString()
+    });
+    return { ok: true, status: to };
+  }
+
+  function publicServiceLines(account) {
+    return Object.values(account.lines)
+      .filter(line => line.status === VERIFICATION_STATUS.ACTIVE)
+      .map(line => line.categoryId);
+  }
+
+  function dashboardModules(account) {
+    const modules = [...BASE_DASHBOARD_MODULES];
+    for (const categoryId of publicServiceLines(account)) {
+      for (const mod of CATEGORY_REQUIREMENTS[categoryId].modules) {
+        if (!modules.includes(mod)) modules.push(mod);
+      }
+    }
+    return modules;
+  }
+
+
   return {
     SERVICE_CATEGORIES,
     VERIFICATION_STATUS,
@@ -188,6 +345,19 @@
     createPartnerDraft,
     validatePartnerStep,
     submitPartnerDraft,
-    canAppearPublic
+    canAppearPublic,
+    CATEGORY_REQUIREMENTS,
+    BASE_DASHBOARD_MODULES,
+    createPartnerAccount,
+    addServiceLine,
+    removeServiceLine,
+    setLineAnswer,
+    addLineEvidence,
+    lineChecklist,
+    buildInterview,
+    submitServiceLine,
+    adminReviewLine,
+    publicServiceLines,
+    dashboardModules
   };
 });

@@ -19,7 +19,7 @@ test('búsqueda distingue lugar filtrable de intención abierta para Aura', () =
 });
 
 test('estados de verificación: solo ACTIVE aparece público', () => {
-  assert.deepEqual(Object.values(H.VERIFICATION_STATUS), ['DRAFT','PENDING_REVIEW','ACTIVE']);
+  assert.deepEqual(Object.values(H.VERIFICATION_STATUS), ['DRAFT','PENDING_REVIEW','ACTIVE','SUSPENDED']);
   assert.equal(H.canAppearPublic({status:'DRAFT'}), false);
   assert.equal(H.canAppearPublic({status:'PENDING_REVIEW'}), false);
   assert.equal(H.canAppearPublic({status:'ACTIVE'}), true);
@@ -57,4 +57,75 @@ test('staff exige invitación y no configura pagos', () => {
   draft.profile = {inviteCode:'ABC123', allyName:'Cello'};
   assert.deepEqual(H.validatePartnerStep(draft, 2), []);
   assert.deepEqual(H.validatePartnerStep(draft, 3), []);
+});
+
+test('aliado multicategoría: cada línea se verifica por separado', () => {
+  const acc = H.createPartnerAccount({ id:'acc1', name:'Grupo Mar', whatsapp:'7441234567' });
+  H.addServiceLine(acc, 'movilidad');
+  H.addServiceLine(acc, 'mesas-clubes');
+  assert.deepEqual(Object.keys(acc.lines), ['movilidad','mesas-clubes']);
+  // Sin evidencia no se puede enviar a revisión.
+  const incomplete = H.submitServiceLine(acc, 'movilidad');
+  assert.equal(incomplete.ok, false);
+  assert.ok(incomplete.missingEvidence.includes('unitPhotos'));
+  assert.equal(acc.lines.movilidad.status, 'DRAFT');
+});
+
+test('entrevista del agente pide datos y evidencia por categoría', () => {
+  const acc = H.createPartnerAccount({ id:'acc2', name:'Ana', whatsapp:'7441234567' });
+  H.addServiceLine(acc, 'movilidad');
+  const steps = H.buildInterview(acc);
+  assert.ok(steps.some(s => s.categoryId === 'movilidad' && s.field === 'plates' && s.kind === 'question'));
+  assert.ok(steps.some(s => s.categoryId === 'movilidad' && s.field === 'unitPhotos' && s.kind === 'evidence'));
+  const req = H.CATEGORY_REQUIREMENTS.movilidad;
+  for (const [field] of req.questions) H.setLineAnswer(acc, 'movilidad', field, 'dato');
+  for (const [field] of req.evidence) H.addLineEvidence(acc, 'movilidad', field, field + '.jpg');
+  assert.equal(H.lineChecklist(acc, 'movilidad').complete, true);
+  assert.equal(H.submitServiceLine(acc, 'movilidad').ok, true);
+  assert.equal(acc.lines.movilidad.status, 'PENDING_REVIEW');
+});
+
+test('interruptor admin acepta, declina y pausa por línea con auditoría', () => {
+  const acc = H.createPartnerAccount({ id:'acc3', name:'Luis', whatsapp:'7441234567' });
+  for (const cat of ['movilidad','mar-tours']) {
+    H.addServiceLine(acc, cat);
+    const req = H.CATEGORY_REQUIREMENTS[cat];
+    for (const [f] of req.questions) H.setLineAnswer(acc, cat, f, 'dato');
+    for (const [f] of req.evidence) H.addLineEvidence(acc, cat, f, f + '.jpg');
+    H.submitServiceLine(acc, cat);
+  }
+  assert.equal(H.adminReviewLine(acc, 'movilidad', 'accept', { admin:'One By Pro', now:'2026-12-13T01:40:00Z' }).ok, true);
+  assert.equal(acc.lines.movilidad.status, 'ACTIVE');
+  assert.equal(H.adminReviewLine(acc, 'mar-tours', 'decline', { admin:'One By Pro', reason:'Matrícula ilegible', now:'2026-12-13T01:41:00Z' }).ok, true);
+  assert.equal(acc.lines['mar-tours'].status, 'DRAFT');
+  assert.equal(acc.lines['mar-tours'].declineReason, 'Matrícula ilegible');
+  // Aceptar una línea no activa la otra; pausar corta visibilidad pública.
+  assert.deepEqual(H.publicServiceLines(acc), ['movilidad']);
+  H.adminReviewLine(acc, 'movilidad', 'pause', { admin:'One By Pro', reason:'Seguro vencido', now:'2026-12-13T01:42:00Z' });
+  assert.equal(acc.lines.movilidad.status, 'SUSPENDED');
+  assert.deepEqual(H.publicServiceLines(acc), []);
+  H.adminReviewLine(acc, 'movilidad', 'accept', { admin:'One By Pro', now:'2026-12-13T01:43:00Z' });
+  assert.equal(acc.lines.movilidad.status, 'ACTIVE');
+  assert.equal(acc.audit.length, 4);
+  assert.equal(acc.audit[1].reason, 'Matrícula ilegible');
+  // Transición inválida: declinar algo que no está en revisión.
+  assert.equal(H.adminReviewLine(acc, 'movilidad', 'decline', { admin:'One By Pro', reason:'x' }).ok, false);
+});
+
+test('dashboard se genera con módulos de categorías ACTIVE', () => {
+  const acc = H.createPartnerAccount({ id:'acc4', name:'Marta', whatsapp:'7441234567' });
+  H.addServiceLine(acc, 'mesas-clubes');
+  let modules = H.dashboardModules(acc);
+  assert.ok(modules.includes('Reservas'));
+  assert.ok(!modules.includes('Cocina'));
+  const req = H.CATEGORY_REQUIREMENTS['mesas-clubes'];
+  for (const [f] of req.questions) H.setLineAnswer(acc, 'mesas-clubes', f, 'dato');
+  for (const [f] of req.evidence) H.addLineEvidence(acc, 'mesas-clubes', f, f + '.jpg');
+  H.submitServiceLine(acc, 'mesas-clubes');
+  assert.ok(!H.dashboardModules(acc).includes('Cocina')); // PENDING no genera módulos operativos
+  H.adminReviewLine(acc, 'mesas-clubes', 'accept', { admin:'One By Pro' });
+  modules = H.dashboardModules(acc);
+  assert.ok(modules.includes('Cocina'));
+  assert.ok(modules.includes('Mesas'));
+  assert.ok(modules.includes('Menú digital'));
 });

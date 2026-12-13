@@ -1,6 +1,6 @@
 # HX.PRO \u2014 Hype Xperience Liquid Glass
 
-Prototipo UX/UI de Hype Xperience (mapa Dark Matter / Liquid Glass, Aura, Servicios y Destinos Hype en cuadrícula 2x3, checkout, taxi y registro progresivo Aliado/Staff en 3 pasos) preparado para probarse sin tocar produccion:
+Prototipo UX/UI de Hype Xperience (mapa Dark Matter / Liquid Glass, Aura, Servicios y Destinos Hype en cuadrícula 2x3, checkout, taxi y registro progresivo Aliado/Staff, entrevista multicategoría del agente e interruptor admin) preparado para probarse sin tocar produccion:
 
 - No incluye la configuracion de Firebase de `onebypro-b0d7d`.
 - No escribe en Realtime Database ni envia eventos a Analytics.
@@ -49,3 +49,11 @@ npm test
 ```
 
 La lógica de categorías, búsqueda Aura, invitaciones, estados DRAFT / PENDING_REVIEW / ACTIVE y validación de Aliado/Staff vive en `public/hype-services.js` y se prueba en `tests/hype-services.test.js`.
+
+## Aliado multicategoría + interruptor admin
+
+Una cuenta de aliado puede operar todas las categorías de Servicios y Destinos Hype. Aura entrevista por categoría: pide los datos y la evidencia de que el aliado tiene lo que describe (por ejemplo, en Movilidad: numero de placas, fotos de la unidad, licencia, tarjeton/concesion y seguro). Cada linea de servicio tiene su propio estado `DRAFT -> PENDING_REVIEW -> ACTIVE / SUSPENDED`; solo `ACTIVE` aparece en el mapa.
+
+El administrador de One By Pro revisa la cola en la pantalla de interruptor admin (en el prototipo: `?admin=1`, acceso separado del de usuarios) y acepta, declina con motivo o pausa cada linea por separado. Cada movimiento queda en auditoria. El dashboard del aliado se genera con los modulos de las categorias `ACTIVE` (cocina/mesas, salidas y muelle, viajes/unidad, etc.).
+
+En el prototipo el registro vive en `localStorage` (`hx_partner_registry_v2`) con una cuenta demo en revision para probar el interruptor. La evidencia se adjunta como archivo y se guarda su nombre; la subida real a Storage y la verificacion con IA son fase con facturacion.

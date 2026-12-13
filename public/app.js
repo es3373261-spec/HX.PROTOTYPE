@@ -130,8 +130,37 @@
     ];
 
     const inviteParams = window.HypeServices.parseInvite(window.location.search);
+    const urlParams = new URLSearchParams(window.location.search);
+    const escHtml = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    function seedPartnerRegistry() {
+      const H = window.HypeServices;
+      const demo = H.createPartnerAccount({ id: 'demo-grupo-mar', name: 'Grupo Mar (demo)', whatsapp: '7440000000' });
+      for (const cat of ['movilidad', 'mesas-clubes']) {
+        H.addServiceLine(demo, cat);
+        const req = H.CATEGORY_REQUIREMENTS[cat];
+        for (const [f] of req.questions) H.setLineAnswer(demo, cat, f, cat === 'movilidad' && f === 'plates' ? 'HAA-123-A' : 'Dato demo');
+        for (const [f] of req.evidence) H.addLineEvidence(demo, cat, f, f + '-demo.jpg');
+        H.submitServiceLine(demo, cat);
+      }
+      const mine = H.createPartnerAccount({ id: 'mi-cuenta', name: '', whatsapp: '' });
+      return [demo, mine];
+    }
+    function loadPartnerRegistry() {
+      try {
+        const raw = localStorage.getItem('hx_partner_registry_v2');
+        if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed) && parsed.length) return parsed; }
+      } catch (_) {}
+      return seedPartnerRegistry();
+    }
+    function savePartnerRegistry() {
+      try { localStorage.setItem('hx_partner_registry_v2', JSON.stringify(state.partnerRegistry)); } catch (_) {}
+    }
     const state = {
-      screen: ['aliado', 'staff'].includes(inviteParams.role) ? 'onboarding' : 'home',
+      screen: urlParams.get('admin') === '1' ? 'admin-review'
+        : ['aliado', 'staff'].includes(inviteParams.role) ? 'onboarding' : 'home',
+      partnerRegistry: loadPartnerRegistry(),
+      partnerAccountId: 'mi-cuenta',
+      interviewMessage: '',
       mode: 'after',
       glassTheme: 'day',
       nativeMode: new URLSearchParams(window.location.search).get('native') === '1',
@@ -1220,7 +1249,7 @@
           });
         });
         document.getElementById('open-onboarding-from-drawer')?.addEventListener('click', () => {
-          state.hxDrawerOpen = false; state.accountMode = 'aliado'; state.partnerDraft.identity.mode = 'aliado'; setScreen('onboarding');
+          state.hxDrawerOpen = false; state.accountMode = 'aliado'; state.partnerDraft.identity.mode = 'aliado'; setScreen('partner-interview');
         });
 
         const openAura = (seedText) => {
@@ -1340,7 +1369,7 @@
                 <button data-account-mode="explorador" class="account-mode-btn py-2 rounded-full font-bold ${state.accountMode === 'explorador' ? 'lg-pill-active' : 'lg-muted'}">Explorador</button>
                 <button data-account-mode="aliado" class="account-mode-btn py-2 rounded-full font-bold ${state.accountMode === 'aliado' ? 'lg-pill-active' : 'lg-muted'}">Colaborador / Aliado</button>
               </div>
-              ${state.accountMode === 'aliado' ? '<button id="acc-open-onboarding" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Continuar registro de Aliado / Staff</button>' : ''}
+              ${state.accountMode === 'aliado' ? '<button id="acc-open-interview" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Entrevista multicategoría de Aliado</button><button id="acc-open-dashboard" class="w-full py-2.5 rounded-full lg-fab font-bold">Mi dashboard de Aliado</button><button id="acc-open-onboarding" class="w-full py-2.5 rounded-full lg-fab font-bold">Registro Aliado / Staff (clásico)</button>' : ''}
             </div>
 
             <!-- Floating Emerald Allergy Card (Checked by Default) -->
@@ -1462,6 +1491,8 @@
           });
         });
         document.getElementById('acc-open-onboarding')?.addEventListener('click', () => setScreen('onboarding'));
+        document.getElementById('acc-open-interview')?.addEventListener('click', () => setScreen('partner-interview'));
+        document.getElementById('acc-open-dashboard')?.addEventListener('click', () => setScreen('partner-dashboard'));
         document.getElementById('test-sync-checkout')?.addEventListener('click', () => {
           state.checkedBookingProfileAllergies = [...state.profileAllergies];
           state.checkoutStep = 'form';
@@ -1471,6 +1502,186 @@
         document.getElementById('next-promo')?.addEventListener('click', () => { state.promoIndex = (state.promoIndex + 1) % promos.length; renderAfterPhone(); });
         document.getElementById('close-promo')?.addEventListener('click', () => { state.promoDismissed = true; renderAfterPhone(); });
 
+      } else if (['partner-interview', 'admin-review', 'partner-dashboard'].includes(state.screen)) {
+        const H = window.HypeServices;
+        const myAccount = state.partnerRegistry.find(a => a.id === state.partnerAccountId) || state.partnerRegistry[0];
+        const catTitle = (id) => H.SERVICE_CATEGORIES.find(c => c.id === id)?.title || id;
+        const statusChip = (st) => `<span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${st}</span>`;
+        const header = (title, sub) => `
+          <div class="px-3 pt-3 pb-1 shrink-0 z-10">
+            <div class="lg-float-island rounded-2xl px-3.5 py-3 flex items-center gap-2.5">
+              <button class="back-home-btn w-8 h-8 rounded-full lg-fab flex items-center justify-center shrink-0">${ic('arrowLeft', 'w-4 h-4')}</button>
+              <div class="min-w-0"><div class="font-bold truncate">${title}</div><div class="lg-muted text-xs">${sub}</div></div>
+            </div>
+          </div>`;
+
+        if (state.screen === 'partner-interview') {
+          const lines = Object.values(myAccount.lines);
+          box.innerHTML = `
+            ${header('Entrevista de Aliado', 'Aura entrevista · una cuenta, todas tus categorías')}
+            <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+              <div class="lg-float-card rounded-2xl p-3 flex gap-2.5">
+                <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('sparkles', 'w-4 h-4')}</span>
+                <div><strong>Soy Aura, tu entrevistadora.</strong><div class="lg-muted">Elige las categorías que operas. Por cada una te pido los datos y la evidencia de que tienes lo que describes. One By Pro acepta o declina cada línea por separado; solo ACTIVE aparece en el mapa.</div></div>
+              </div>
+              ${state.interviewMessage ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.interviewMessage)}</div>` : ''}
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
+                <label class="block space-y-1"><span class="font-semibold">Tu nombre o negocio</span>
+                  <input id="int-name" value="${escHtml(myAccount.name)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+                <label class="block space-y-1"><span class="font-semibold">WhatsApp de contacto</span>
+                  <input id="int-whatsapp" value="${escHtml(myAccount.whatsapp)}" type="tel" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              </div>
+              <div>
+                <div class="font-bold px-1 pb-1.5">¿Qué categorías operas?</div>
+                <div class="grid grid-cols-2 gap-2">
+                  ${H.SERVICE_CATEGORIES.map(c => `
+                    <button data-int-category="${c.id}" class="int-category-btn ${myAccount.lines[c.id] ? 'lg-pill-active' : 'lg-float-card'} rounded-2xl p-3 text-left font-bold min-h-[52px]">
+                      ${c.title}${myAccount.lines[c.id] ? `<div class="text-[11px] opacity-80">${myAccount.lines[c.id].status}</div>` : ''}
+                    </button>`).join('')}
+                </div>
+              </div>
+              ${lines.map(line => {
+                const req = H.CATEGORY_REQUIREMENTS[line.categoryId];
+                const check = H.lineChecklist(myAccount, line.categoryId);
+                const editable = line.status === 'DRAFT';
+                return `
+                <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="font-bold">${catTitle(line.categoryId)}</div>${statusChip(line.status)}
+                  </div>
+                  ${line.declineReason ? `<div class="lg-fab rounded-2xl p-2.5"><strong>Declinado:</strong> ${escHtml(line.declineReason)}<div class="lg-muted">Corrige y reenvía; no pierdes lo capturado.</div></div>` : ''}
+                  ${req.questions.map(([field, prompt]) => `
+                    <label class="block space-y-1"><span class="font-semibold">${prompt}</span>
+                      <input data-int-answer="${line.categoryId}:${field}" value="${escHtml(line.answers[field])}" ${editable ? '' : 'disabled'} class="int-answer w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>`).join('')}
+                  ${req.evidence.map(([field, prompt]) => `
+                    <label class="block space-y-1"><span class="font-semibold">Evidencia: ${prompt}</span>
+                      <span class="flex items-center gap-2">
+                        <input data-int-evidence="${line.categoryId}:${field}" type="file" accept="image/*,.pdf" ${editable ? '' : 'disabled'} class="int-evidence flex-1 min-w-0 text-[11px]" />
+                      </span>
+                      ${line.evidence[field] ? `<span class="lg-muted">Adjunto: ${escHtml(line.evidence[field])}</span>` : '<span class="lg-muted">Sin adjuntar</span>'}
+                    </label>`).join('')}
+                  ${editable ? `
+                    <div class="lg-muted font-semibold">${check.complete ? 'Expediente completo. Listo para revisión.' : `Faltan ${check.missingQuestions.length} datos y ${check.missingEvidence.length} evidencias.`}</div>
+                    <button data-int-submit="${line.categoryId}" class="int-submit-btn w-full py-2.5 rounded-full lg-pill-active font-bold">Enviar ${catTitle(line.categoryId)} a revisión</button>`
+                  : `<div class="lg-muted font-semibold">${line.status === 'PENDING_REVIEW' ? 'En revisión de One By Pro.' : line.status === 'ACTIVE' ? 'Activa: ya aparece en el mapa y en tu dashboard.' : 'Pausada por el administrador.'}</div>`}
+                </div>`;
+              }).join('')}
+              <button id="int-go-dashboard" class="w-full py-3 rounded-full lg-fab font-bold">Ver mi dashboard de Aliado</button>
+            </div>`;
+          const syncIdentity = () => {
+            myAccount.name = document.getElementById('int-name')?.value || '';
+            myAccount.whatsapp = document.getElementById('int-whatsapp')?.value || '';
+          };
+          box.querySelectorAll('.int-category-btn').forEach(b => b.addEventListener('click', () => {
+            syncIdentity();
+            const cat = b.dataset.intCategory;
+            if (myAccount.lines[cat]) H.removeServiceLine(myAccount, cat);
+            else H.addServiceLine(myAccount, cat);
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('.int-answer').forEach(input => input.addEventListener('input', () => {
+            const [cat, field] = input.dataset.intAnswer.split(':');
+            H.setLineAnswer(myAccount, cat, field, input.value); savePartnerRegistry();
+          }));
+          box.querySelectorAll('.int-evidence').forEach(input => input.addEventListener('change', () => {
+            const [cat, field] = input.dataset.intEvidence.split(':');
+            H.addLineEvidence(myAccount, cat, field, input.files?.[0]?.name || '');
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('.int-submit-btn').forEach(b => b.addEventListener('click', () => {
+            syncIdentity();
+            if (!myAccount.name.trim() || myAccount.whatsapp.replace(/\D/g, '').length < 10) {
+              state.interviewMessage = 'Antes de enviar: escribe tu nombre y un WhatsApp válido.';
+              renderAfterPhone(); return;
+            }
+            const res = H.submitServiceLine(myAccount, b.dataset.intSubmit);
+            state.interviewMessage = res.ok
+              ? `${catTitle(b.dataset.intSubmit)} enviado a revisión (PENDING_REVIEW). One By Pro lo acepta o declina con su interruptor.`
+              : `Expediente incompleto: faltan ${res.missingQuestions.length} datos y ${res.missingEvidence.length} evidencias.`;
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          document.getElementById('int-go-dashboard')?.addEventListener('click', () => { syncIdentity(); savePartnerRegistry(); setScreen('partner-dashboard'); });
+
+        } else if (state.screen === 'admin-review') {
+          const rows = state.partnerRegistry.flatMap(acc => Object.values(acc.lines)
+            .filter(line => line.status !== 'DRAFT' || line.declineReason)
+            .map(line => ({ acc, line })));
+          box.innerHTML = `
+            ${header('Admin One By Pro', 'Interruptor de registros de aliados · acceso separado')}
+            <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+              <div class="lg-float-card rounded-2xl p-3"><strong>Cola de revisión.</strong><div class="lg-muted">Acepta, declina o pausa cada línea de servicio. El agente armó el expediente; la decisión es tuya y queda en auditoría.</div></div>
+              ${rows.length ? rows.map(({ acc, line }) => {
+                const req = H.CATEGORY_REQUIREMENTS[line.categoryId];
+                const key = `${acc.id}:${line.categoryId}`;
+                const isOn = line.status === 'ACTIVE';
+                return `
+                <div class="lg-float-card rounded-2xl p-3.5 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0"><div class="font-bold truncate">${escHtml(acc.name || 'Sin nombre')}</div>
+                    <div class="lg-muted">${catTitle(line.categoryId)} · ${escHtml(acc.whatsapp)}</div></div>
+                    ${statusChip(line.status)}
+                  </div>
+                  <div class="space-y-1">
+                    ${req.questions.map(([f, label]) => `<div><span class="lg-muted">${label}</span> <strong>${escHtml(line.answers[f] || '—')}</strong></div>`).join('')}
+                    ${req.evidence.map(([f, label]) => `<div><span class="lg-muted">${label}:</span> <strong>${escHtml(line.evidence[f] || 'sin adjuntar')}</strong></div>`).join('')}
+                  </div>
+                  ${line.declineReason ? `<div class="lg-fab rounded-2xl p-2.5"><strong>Motivo de declinación:</strong> ${escHtml(line.declineReason)}</div>` : ''}
+                  <input data-admin-reason="${key}" placeholder="Motivo (al declinar o pausar)" class="admin-reason w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" />
+                  <div class="flex items-center gap-2">
+                    <button data-admin-toggle="${key}" role="switch" aria-checked="${isOn}" class="admin-toggle-btn flex items-center gap-2.5 flex-1 py-2.5 px-3 rounded-full font-bold ${isOn ? 'lg-pill-active' : 'lg-fab'}">
+                      <span class="relative w-11 h-6 rounded-full shrink-0" style="background:${isOn ? '#0E8345' : 'rgba(120,120,128,.45)'}">
+                        <span class="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow" style="left:${isOn ? '22px' : '2px'}; transition:left .2s"></span>
+                      </span>
+                      <span>${isOn ? 'Activo · tocar para pausar' : line.status === 'SUSPENDED' ? 'Pausado · tocar para reactivar' : 'Aceptar registro'}</span>
+                    </button>
+                    ${line.status === 'PENDING_REVIEW' ? `<button data-admin-decline="${key}" class="admin-decline-btn px-4 py-2.5 rounded-full lg-fab font-bold">Declinar</button>` : ''}
+                  </div>
+                </div>`;
+              }).join('') : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">No hay registros en revisión.</div>'}
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-1.5">
+                <div class="font-bold">Auditoría</div>
+                ${state.partnerRegistry.flatMap(acc => acc.audit.map(a => ({ acc, a }))).slice(-8).reverse().map(({ acc, a }) =>
+                  `<div class="lg-muted">${escHtml(a.at.slice(0, 16).replace('T', ' '))} · ${escHtml(acc.name)} · ${catTitle(a.categoryId)}: ${a.from} → ${a.to} por ${escHtml(a.admin)}${a.reason ? ' · ' + escHtml(a.reason) : ''}</div>`).join('') || '<div class="lg-muted">Sin movimientos todavía.</div>'}
+              </div>
+            </div>`;
+          const reasonFor = (key) => box.querySelector(`[data-admin-reason="${key}"]`)?.value || '';
+          box.querySelectorAll('.admin-toggle-btn').forEach(b => b.addEventListener('click', () => {
+            const [accId, cat] = b.dataset.adminToggle.split(':');
+            const acc = state.partnerRegistry.find(a => a.id === accId);
+            const line = acc.lines[cat];
+            const decision = line.status === 'ACTIVE' ? 'pause' : 'accept';
+            H.adminReviewLine(acc, cat, decision, { admin: 'One By Pro', reason: reasonFor(b.dataset.adminToggle) });
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('.admin-decline-btn').forEach(b => b.addEventListener('click', () => {
+            const [accId, cat] = b.dataset.adminDecline.split(':');
+            const acc = state.partnerRegistry.find(a => a.id === accId);
+            H.adminReviewLine(acc, cat, 'decline', { admin: 'One By Pro', reason: reasonFor(b.dataset.adminDecline) || 'Evidencia insuficiente' });
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+
+        } else {
+          const modules = H.dashboardModules(myAccount);
+          const lines = Object.values(myAccount.lines);
+          box.innerHTML = `
+            ${header('Dashboard de Aliado', escHtml(myAccount.name || 'Tu cuenta') + ' · módulos según categorías ACTIVE')}
+            <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+              <div class="grid grid-cols-2 gap-2">
+                ${modules.map(m => `<div class="lg-float-card rounded-2xl p-3.5 font-bold min-h-[58px] flex items-center">${m}</div>`).join('')}
+              </div>
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
+                <div class="font-bold">Tus líneas de servicio</div>
+                ${lines.length ? lines.map(line => `
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold">${catTitle(line.categoryId)}</span>${statusChip(line.status)}
+                  </div>`).join('') : '<div class="lg-muted">Aún no agregas categorías. Empieza la entrevista con Aura.</div>'}
+                <div class="lg-muted">Los módulos operativos de cada categoría se desbloquean cuando One By Pro la acepta (ACTIVE). En revisión o pausada, no aparece en el mapa.</div>
+              </div>
+              <button id="dash-go-interview" class="w-full py-3 rounded-full lg-pill-active font-bold">Entrevista / agregar categorías</button>
+            </div>`;
+          document.getElementById('dash-go-interview')?.addEventListener('click', () => setScreen('partner-interview'));
+        }
+        box.querySelectorAll('.back-home-btn').forEach(b => b.addEventListener('click', () => setScreen('home')));
       } else if (state.screen === 'detail') {
         const activeRest = getActiveRest();
         const slots = ['7:00 p. m.', '7:30 p. m.', '8:00 p. m.', '8:30 p. m.', '9:00 p. m.', '9:30 p. m.', '10:00 p. m.', '10:30 p. m.'];
