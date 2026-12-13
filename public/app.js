@@ -174,7 +174,9 @@
       authTab: 'register',
       authMessage: '',
       authIntent: null,
-      legalDoc: null, // 'terminos' | 'privacidad' | 'contrato-aliado' // 'ally' | 'dashboard' | 'interview' | 'explorer'
+      legalDoc: null,
+      termsChecked: false,
+      marketingChecked: false, // 'terminos' | 'privacidad' | 'contrato-aliado' // 'ally' | 'dashboard' | 'interview' | 'explorer'
       interviewMessage: '',
       selectedOffer: null,
       mode: 'after',
@@ -1612,11 +1614,11 @@
                 ${!isRegister ? '<button type="button" id="auth-forgot" class="font-bold underline underline-offset-2">¿Olvidaste tu contraseña?</button>' : ''}
                 ${isRegister ? `
                 <label class="flex items-start gap-2.5 cursor-pointer">
-                  <input id="auth-terms" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
+                  <input id="auth-terms" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" ${state.termsChecked ? 'checked' : ''} />
                   <span>Acepto los <button type="button" data-legal="terminos" class="legal-link font-bold underline underline-offset-2">Términos y Condiciones</button> y el <button type="button" data-legal="privacidad" class="legal-link font-bold underline underline-offset-2">Aviso de Privacidad</button>${allyMode ? ' y el <button type="button" data-legal="contrato-aliado" class="legal-link font-bold underline underline-offset-2">Contrato de Aliado</button>' : ''}.</span>
                 </label>
                 <label class="flex items-start gap-2.5 cursor-pointer">
-                  <input id="auth-marketing" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
+                  <input id="auth-marketing" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" ${state.marketingChecked ? 'checked' : ''} />
                   <span>Quiero recibir avisos comerciales y promociones. <span class="lg-muted">(Opcional, puedes negarte sin afectar tu cuenta.)</span></span>
                 </label>` : ''}
                 <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (allyMode ? 'Crear cuenta y empezar entrevista' : 'Crear cuenta de Explorador') : (allyMode ? 'Entrar a mi cuenta de Aliado' : 'Entrar como Explorador')}</button>
@@ -1644,6 +1646,11 @@
                   <p><strong>2. Comisión.</strong> 5% los primeros 30 días desde la activación y 10% desde el día 31, sobre el precio con IVA; las propinas son 100% del personal.</p>
                   <p><strong>3. Precios y cupo.</strong> El Aliado mantiene precios, horarios y capacidad reales y actualizados; la plataforma muestra el total al Explorador.</p>
                   <p><strong>4. Pagos.</strong> Liquidación periódica por SPEI a la CLABE registrada o Stripe Connect, con comprobante por corte.</p>`}
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                  <button id="legal-decline" class="py-2.5 rounded-full lg-fab font-bold">No acepto</button>
+                  <button id="legal-accept" class="py-2.5 rounded-full lg-pill-active font-bold">Leí y acepto</button>
+                </div>
+                <div class="lg-muted">Tu elección marca o desmarca la casilla de aceptación del registro.</div>
               </div>` : ''}
               ${state.authTab === 'recover' ? `<div class="lg-float-card rounded-3xl p-4 space-y-3">
                 <div class="font-bold text-sm">Recuperar contraseña</div>
@@ -1668,6 +1675,18 @@
             e.preventDefault(); state.legalDoc = b.dataset.legal; renderAfterPhone();
           }));
           document.getElementById('legal-close')?.addEventListener('click', () => { state.legalDoc = null; renderAfterPhone(); });
+          document.getElementById('auth-terms')?.addEventListener('change', (e) => { state.termsChecked = e.target.checked; });
+          document.getElementById('auth-marketing')?.addEventListener('change', (e) => { state.marketingChecked = e.target.checked; });
+          document.getElementById('legal-accept')?.addEventListener('click', () => {
+            state.termsChecked = true; state.legalDoc = null;
+            state.authMessage = 'Aceptaste los documentos. La casilla quedó marcada; ya puedes crear tu cuenta.';
+            renderAfterPhone();
+          });
+          document.getElementById('legal-decline')?.addEventListener('click', () => {
+            state.termsChecked = false; state.legalDoc = null;
+            state.authMessage = 'No aceptaste. La casilla quedó desmarcada y no se puede crear la cuenta sin aceptar.';
+            renderAfterPhone();
+          });
           document.getElementById('auth-forgot')?.addEventListener('click', () => { state.authTab = 'recover'; state.authMessage = ''; renderAfterPhone(); });
           document.getElementById('recover-back')?.addEventListener('click', () => { state.authTab = 'login'; renderAfterPhone(); });
           document.getElementById('recover-submit')?.addEventListener('click', () => {
