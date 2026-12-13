@@ -131,6 +131,10 @@
 
     const inviteParams = window.HypeServices.parseInvite(window.location.search);
     const urlParams = new URLSearchParams(window.location.search);
+    // URL única de la app: toda la navegación es interna; solo admin conserva su acceso separado.
+    if (urlParams.get('admin') !== '1' && window.history?.replaceState) {
+      window.history.replaceState(null, '', window.location.pathname + '?native=1');
+    }
     const escHtml = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     function loadPartnerRegistry() {
       try {
@@ -164,6 +168,7 @@
       session: loadSession(),
       authTab: 'register',
       authMessage: '',
+      authIntent: null, // 'ally' | 'dashboard' | 'interview' | 'explorer'
       interviewMessage: '',
       selectedOffer: null,
       mode: 'after',
@@ -1271,7 +1276,7 @@
           setScreen('ally-profile');
         }));
         document.getElementById('open-onboarding-from-drawer')?.addEventListener('click', () => {
-          state.hxDrawerOpen = false; state.accountMode = 'aliado'; state.partnerDraft.identity.mode = 'aliado'; setScreen(state.session ? 'partner-dashboard' : 'auth');
+          state.hxDrawerOpen = false; state.accountMode = 'aliado'; state.partnerDraft.identity.mode = 'aliado'; if (state.session) setScreen('partner-dashboard'); else { state.authIntent = 'ally'; state.authTab = 'register'; setScreen('auth'); }
         });
 
         const openAura = (seedText) => {
@@ -1390,7 +1395,7 @@
                   <button id="acc-logout" class="w-full py-2.5 rounded-full lg-fab font-bold">Cerrar sesión</button>`
                 : `
                   <div><div class="font-bold">Sin sesión</div>
-                  <div class="lg-muted">Regístrate o inicia sesión para gestionar tus servicios como aliado.</div></div>
+                  <div class="lg-muted">Explora el mapa y los servicios sin cuenta. Regístrate solo cuando quieras reservar o colaborar como aliado.</div></div>
                   <button id="acc-open-auth" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Registrarme / Iniciar sesión</button>`;
               })()}
             </div>
@@ -1402,13 +1407,13 @@
                   <div class="font-bold">Modo de cuenta</div>
                   <div class="lg-muted">Una sola cuenta para explorar y colaborar</div>
                 </div>
-                <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${state.partnerDraft.status}</span>
+                <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); if (!acc) return 'INVITADO'; const ls = Object.values(acc.lines); return ls.some(l => l.status === 'ACTIVE') ? 'ALIADO ACTIVO' : ls.length ? 'EN REVISIÓN' : 'SIN LÍNEAS'; })()}</span>
               </div>
               <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
-                <button data-account-mode="explorador" class="account-mode-btn py-2 rounded-full font-bold ${state.accountMode === 'explorador' ? 'lg-pill-active' : 'lg-muted'}">Explorador</button>
-                <button data-account-mode="aliado" class="account-mode-btn py-2 rounded-full font-bold ${state.accountMode === 'aliado' ? 'lg-pill-active' : 'lg-muted'}">Colaborador / Aliado</button>
+                <button data-account-mode="explorador" class="account-mode-btn py-2 rounded-full font-bold ${(!state.session || state.accountMode === 'explorador') ? 'lg-pill-active' : 'lg-muted'}">Explorador</button>
+                <button data-account-mode="aliado" class="account-mode-btn py-2 rounded-full font-bold ${(state.session && state.accountMode === 'aliado') ? 'lg-pill-active' : 'lg-muted'}">Colaborador / Aliado</button>
               </div>
-              ${state.accountMode === 'aliado' ? '<button id="acc-open-interview" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Entrevista multicategoría de Aliado</button><button id="acc-open-dashboard" class="w-full py-2.5 rounded-full lg-fab font-bold">Mi dashboard de Aliado</button><button id="acc-open-onboarding" class="w-full py-2.5 rounded-full lg-fab font-bold">Registro Aliado / Staff (clásico)</button>' : ''}
+              ${!state.session ? '<div class="lg-muted">Como invitado solo exploras. Para colaborar como aliado primero crea tu cuenta o inicia sesión; Aura te entrevista después.</div>' : state.accountMode === 'aliado' ? '<button id="acc-open-interview" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Entrevista multicategoría de Aliado</button><button id="acc-open-dashboard" class="w-full py-2.5 rounded-full lg-fab font-bold">Mi dashboard de Aliado</button><button id="acc-open-onboarding" class="w-full py-2.5 rounded-full lg-fab font-bold">Registro Aliado / Staff (clásico)</button>' : ''}
             </div>
 
             <!-- Floating Emerald Allergy Card (Checked by Default) -->
@@ -1524,6 +1529,9 @@
         });
         box.querySelectorAll('.account-mode-btn').forEach(b => {
           b.addEventListener('click', () => {
+            if (b.dataset.accountMode === 'aliado' && !state.session) {
+              state.authIntent = 'ally'; state.authTab = 'register'; setScreen('auth'); return;
+            }
             state.accountMode = b.dataset.accountMode;
             state.partnerDraft.identity.mode = state.accountMode;
             renderAfterPhone();
@@ -1532,7 +1540,7 @@
         document.getElementById('acc-open-onboarding')?.addEventListener('click', () => setScreen('onboarding'));
         document.getElementById('acc-open-interview')?.addEventListener('click', () => setScreen(state.session ? 'partner-interview' : 'auth'));
         document.getElementById('acc-open-dashboard')?.addEventListener('click', () => setScreen(state.session ? 'partner-dashboard' : 'auth'));
-        document.getElementById('acc-open-auth')?.addEventListener('click', () => setScreen('auth'));
+        document.getElementById('acc-open-auth')?.addEventListener('click', () => { state.authIntent = 'explorer'; setScreen('auth'); });
         document.getElementById('acc-logout')?.addEventListener('click', () => {
           state.session = window.HypeServices.logoutSession();
           saveSession(); state.authMessage = 'Sesión cerrada. Puedes registrar otra cuenta o iniciar sesión.';
@@ -1563,7 +1571,7 @@
         if (state.screen === 'auth' || ((state.screen === 'partner-interview' || state.screen === 'partner-dashboard') && !myAccount)) {
           const isRegister = state.authTab === 'register';
           box.innerHTML = `
-            ${header(isRegister ? 'Crear cuenta de Aliado' : 'Iniciar sesión', 'Desde cero · tú gestionas el servicio que se oferta')}
+            ${header(isRegister ? (state.authIntent === 'ally' ? 'Crear cuenta de Aliado' : 'Crear tu cuenta') : 'Iniciar sesión', state.authIntent === 'ally' ? 'Después Aura te entrevista por tus categorías' : 'Una sola cuenta para explorar y colaborar')}
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
                 <button data-auth-tab="register" class="auth-tab-btn py-2 rounded-full font-bold ${isRegister ? 'lg-pill-active' : 'lg-muted'}">Registrarme</button>
@@ -1580,8 +1588,8 @@
                   <input id="auth-email" type="email" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="email" /></label>
                 <label class="block space-y-1"><span class="font-semibold">Contraseña</span>
                   <input id="auth-password" type="password" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="${isRegister ? 'new-password' : 'current-password'}" /></label>
-                <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? 'Crear cuenta y empezar entrevista' : 'Iniciar sesión'}</button>
-                <div class="lg-muted">Al registrarte, Aura te entrevista por las categorías que operes: movilidad, mesas, mar, playa, eventos o estancias. One By Pro acepta cada línea con su interruptor antes de ofertarla.</div>
+                <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (state.authIntent === 'ally' ? 'Crear cuenta y empezar entrevista' : 'Crear cuenta') : 'Iniciar sesión'}</button>
+                <div class="lg-muted">${state.authIntent === 'ally' ? 'Aura te entrevista por las categorías que operes. One By Pro acepta cada línea con su interruptor antes de ofertarla.' : 'Con tu cuenta reservas, guardas favoritos y, si operas un servicio, puedes colaborar como aliado desde tu perfil.'}</div>
               </div>
               <button id="auth-explore" class="w-full py-3 rounded-full lg-fab font-bold">Explorar sin cuenta</button>
             </div>`;
@@ -1603,10 +1611,19 @@
               : H.authenticatePartner(state.partnerRegistry, email, passwordHash);
             if (!res.ok) { state.authMessage = res.error; renderAfterPhone(); return; }
             state.session = res.session;
-            state.accountMode = 'aliado';
             state.authMessage = '';
             savePartnerRegistry(); saveSession();
-            setScreen('partner-interview');
+            const acc = state.partnerRegistry.find(a => a.id === res.session.accountId);
+            const hasActive = acc && Object.values(acc.lines).some(l => l.status === 'ACTIVE');
+            if (state.authIntent === 'ally' || state.authIntent === 'interview') {
+              state.accountMode = 'aliado';
+              setScreen(hasActive ? 'partner-dashboard' : 'partner-interview');
+            } else if (state.authIntent === 'dashboard') {
+              state.accountMode = 'aliado'; setScreen('partner-dashboard');
+            } else {
+              state.accountMode = 'explorador'; setScreen('account');
+            }
+            state.authIntent = null;
           });
 
         } else if (state.screen === 'partner-interview') {

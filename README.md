@@ -57,3 +57,11 @@ Una cuenta de aliado puede operar todas las categorías de Servicios y Destinos 
 El administrador de One By Pro revisa la cola en la pantalla de interruptor admin (en el prototipo: `?admin=1`, acceso separado del de usuarios) y acepta, declina con motivo o pausa cada linea por separado. Cada movimiento queda en auditoria. El dashboard del aliado se genera con los modulos de las categorias `ACTIVE` (cocina/mesas, salidas y muelle, viajes/unidad, etc.).
 
 Cuentas desde cero: registro e inicio de sesion con correo y contrasena, cerrar sesion y registrar otra cuenta. Sin cuentas demo: los aliados registrados gestionan el servicio que se oferta en la app, en cualquier categoria, y el cajon de Servicios muestra solo las lineas `ACTIVE` ofertadas por aliados. En el prototipo las cuentas y la sesion viven en `localStorage` (`hx_partner_registry_v3`, `hx_session_v1`) con la contrasena guardada como hash SHA-256; la autenticacion real es Firebase Auth en el proyecto `onebypro-b0d7d`. La evidencia se adjunta como archivo y se guarda su nombre; la subida real a Storage y la verificacion con IA son fase con facturacion.
+
+
+## URL única
+
+La app vive en una sola URL: `https://hx-prototype.web.app/?native=1`.
+Toda la navegación (mapa, cuenta, registro, entrevista, dashboard, ficha de aliado) es interna, sin cambiar la dirección.
+El único acceso separado es el administrador de One By Pro (`?native=1&admin=1`), fuera de la interfaz pública por seguridad.
+Flujo: invitado explora sin cuenta → registro solo para reservar o colaborar → Aura entrevista al aliado por categoría → One By Pro acepta cada línea → dashboard con galería y módulos.
