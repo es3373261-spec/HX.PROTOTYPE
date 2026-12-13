@@ -1,0 +1,2170 @@
+    // Bespoke Monoline Vector Icon Library (1.8px stroke, inherits currentColor, zero emojis)
+    const SVG_PATHS = {
+      pin: '<path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/>',
+      compass: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>',
+      expand: '<path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"/>',
+      collapse: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
+      search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+      clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+      calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v3.5M16 3v3.5M3.5 9.5h17"/>',
+      users: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="16.5" cy="9.5" r="2.3"/><path d="M16.5 14.5c2.2 0 4 1.5 4 4"/>',
+      user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5"/>',
+      utensils: '<path d="M4.5 3.5v6a2.5 2.5 0 0 0 5 0v-6M7 3.5v17M15.5 3.5c2 0 3.5 2.2 3.5 5.5v3.5h-2.5v8"/>',
+      taxi: '<path d="M5 11l1.8-4.5A2 2 0 0 1 8.6 5h6.8a2 2 0 0 1 1.8 1.5L19 11"/><rect x="3" y="11" width="18" height="6.5" rx="2.2"/><circle cx="7" cy="14.2" r="1.1"/><circle cx="17" cy="14.2" r="1.1"/><path d="M9.5 3.2h5M5.5 17.5v2M18.5 17.5v2"/>',
+      car: '<path d="M4.5 11.5 6.3 7a2 2 0 0 1 1.9-1.3h7.6A2 2 0 0 1 17.7 7l1.8 4.5"/><rect x="3" y="11.5" width="18" height="6" rx="2"/><circle cx="7" cy="14.5" r="1"/><circle cx="17" cy="14.5" r="1"/><path d="M5.5 17.5v1.8M18.5 17.5v1.8"/>',
+      sparkles: '<path d="M12 3.5 13.8 9 19.5 10.8 13.8 12.6 12 18.2 10.2 12.6 4.5 10.8 10.2 9 12 3.5Z"/><path d="M18.5 3.5v3M17 5h3"/>',
+      shield: '<path d="M12 3 5 6v5.5C5 16.2 8 19.8 12 21c4-1.2 7-4.8 7-9.5V6l-7-3Z"/><path d="m9.2 12 2 2 3.8-4"/>',
+      card: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 14.5h4"/>',
+      wallet: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M16 11h5v3h-5a1.5 1.5 0 0 1 0-3Z"/><path d="M6 6V4.8A1.8 1.8 0 0 1 7.8 3h8.4"/>',
+      leaf: '<path d="M19.5 4.5c-7 0-13 4.2-13 11.5 0 1.2.3 2.3.8 3.2 7.2 0 12.2-5.2 12.2-14.7Z"/><path d="M6.5 19.5c2.5-3.8 6-6.8 10.5-9"/>',
+      heart: '<path d="M12 19.5s-7-4.4-7-9.7A4.1 4.1 0 0 1 9.2 5.7c1.4 0 2.3.7 2.8 1.6.5-.9 1.4-1.6 2.8-1.6A4.1 4.1 0 0 1 19 9.8c0 5.3-7 9.7-7 9.7Z"/>',
+      share: '<path d="M14 5h5v5M19 5l-8.5 8.5"/><path d="M17 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5"/>',
+      arrowLeft: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+      arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+      chevDown: '<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>',
+      chevUp: '<path d="m6.5 14.5 5.5-5.5 5.5 5.5"/>',
+      chevRight: '<path d="m9.5 6.5 5.5 5.5-5.5 5.5"/>',
+      chevLeft: '<path d="m14.5 6.5-5.5 5.5 5.5 5.5"/>',
+      check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+      close: '<path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"/>',
+      plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+      minus: '<path d="M5.5 12h13"/>',
+      plane: '<path d="M21 15.5 13.5 11V5a1.5 1.5 0 0 0-3 0v6L3 15.5v2l7.5-2.2V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13.5 19v-3.7L21 17.5v-2Z"/>',
+      star: '<path d="m12 3.8 2.5 5.1 5.6.8-4 4 1 5.5-5.1-2.7-5.1 2.7 1-5.5-4-4 5.6-.8L12 3.8Z"/>',
+      refresh: '<path d="M20 11A8 8 0 0 0 6.3 6.3L4 8.5M4 4.5v4h4"/><path d="M4 13a8 8 0 0 0 13.7 4.7L20 15.5M20 19.5v-4h-4"/>',
+      help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.8 2.1c-.9.5-1.3 1-1.3 2v.4"/><circle cx="12" cy="16.8" r="0.6" fill="currentColor"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
+      moon: '<path d="M19.5 14.5A7.8 7.8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/>',
+      grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
+      alert: '<path d="M12 4 3 19.5h18L12 4Z"/><path d="M12 10v4.2"/><circle cx="12" cy="16.8" r="0.6" fill="currentColor"/>',
+      waves: '<path d="M3 8c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5"/><path d="M3 13c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5"/><path d="M3 18c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5"/>',
+      ticket: '<path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2.5 2.5 0 0 0 0 5v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1a2.5 2.5 0 0 0 0-5Z"/><path d="M13 6v2M13 11v2M13 16v2"/>',
+      bed: '<path d="M3 18v-8"/><path d="M3 14h18v4"/><path d="M3 16h18"/><path d="M6 14v-2a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M21 14v-1a3 3 0 0 0-3-3h-4"/>'
+    };
+
+    function ic(name, cls = 'w-4 h-4') {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" class="${cls} shrink-0 inline-block">${SVG_PATHS[name] || ''}</svg>`;
+    }
+
+    const ALL_PROFILE_ALLERGIES = ['Mariscos', 'Nueces', 'Gluten', 'Lactosa'];
+    const GUEST_ALLERGY_OPTIONS = ['Sin lactosa', 'Sin gluten', 'Cacahuate', 'Vegano'];
+
+    // Coordenadas GPS reales en Acapulco Diamante / Cabo Marqués / Puerto Marqués
+    const DEFAULT_USER_COORDS = { lat: 16.7916, lng: -99.8258, label: 'Tú · Hotel Princess' };
+
+    const RESTAURANTS = {
+      cello: {
+        id: 'cello',
+        short: 'Cello',
+        name: 'Cello at Banyan Tree',
+        cuisine: 'Alta cocina · Cabo Marqués',
+        rating: '4.8 (95)',
+        etaMin: 9,
+        taxiFare: 115,
+        comfortFare: 145,
+        blackFare: 230,
+        variant: 'prepay',
+        badgeIcon: 'card',
+        badgeText: 'Prepago consumo',
+        slots: ['9:30 p. m.', '11:00 p. m.'],
+        lat: 16.7995,
+        lng: -99.8475
+      },
+      meztizza: {
+        id: 'meztizza',
+        short: 'Meztizza',
+        name: 'Meztizza Terraza Costera',
+        cuisine: 'Mexicana contemporánea',
+        rating: '4.4 (240+)',
+        etaMin: 7,
+        taxiFare: 95,
+        comfortFare: 125,
+        blackFare: 195,
+        variant: 'hold',
+        badgeIcon: 'shield',
+        badgeText: 'MXN 0 hoy',
+        slots: ['7:00 p. m.', '8:00 p. m.', '9:00 p. m.'],
+        lat: 16.8224,
+        lng: -99.8585
+      },
+      lavela: {
+        id: 'lavela',
+        short: 'La Vela',
+        name: 'La Vela Camino Real Acapulco',
+        cuisine: 'Mariscos · Pichilingue',
+        rating: '4.1 (12)',
+        etaMin: 12,
+        taxiFare: 135,
+        comfortFare: 165,
+        blackFare: 250,
+        variant: 'hold',
+        badgeIcon: 'shield',
+        badgeText: 'MXN 0 hoy',
+        slots: ['7:00 p. m.', '8:30 p. m.', '10:00 p. m.'],
+        lat: 16.8112,
+        lng: -99.8518
+      },
+      marcos: {
+        id: 'marcos',
+        short: 'Marco\'s',
+        name: 'Marco\'s Steakhouse & Raw Bar',
+        cuisine: 'Cortes y Ostiones · Diamante',
+        rating: 'Nuevo',
+        etaMin: 6,
+        taxiFare: 85,
+        comfortFare: 115,
+        blackFare: 185,
+        variant: 'hold',
+        badgeIcon: 'sparkles',
+        badgeText: 'Nuevo · MXN 0',
+        slots: ['7:30 p. m.', '9:00 p. m.'],
+        lat: 16.7845,
+        lng: -99.8112
+      }
+    };
+
+    const TAXI_TIERS = [
+      { id: 'taxi', icon: 'taxi', name: 'Taxi / HX', desc: '4 asientos · Rápido y directo', mult: 1.0 },
+      { id: 'comfort', icon: 'car', name: 'HX Confort', desc: 'Cabina amplia y A/C personalizado', mult: 1.26 },
+      { id: 'black', icon: 'sparkles', name: 'HX Black', desc: 'Ejecutivo ideal para cena formal', mult: 1.95 }
+    ];
+
+    const inviteParams = window.HypeServices.parseInvite(window.location.search);
+    const state = {
+      screen: ['aliado', 'staff'].includes(inviteParams.role) ? 'onboarding' : 'home',
+      mode: 'after',
+      glassTheme: 'day',
+      nativeMode: new URLSearchParams(window.location.search).get('native') === '1',
+
+      userCoords: { ...DEFAULT_USER_COORDS },
+      usingLiveGps: false,
+      selectedPinId: 'cello',
+      hxDrawerOpen: false,
+      pinCardMinimized: false,
+      hxWhenMode: 'Ahora',
+      quickTaxiSheet: false,
+      selectedCategory: 'movilidad',
+      mobilityTab: 'directo',
+      auraOpen: false,
+      auraDraft: '',
+      auraMessages: [{ from: 'aura', text: 'Soy Aura. Dime qué plan buscas y te propongo opciones del catálogo Hype.' }],
+      searchFeedback: '',
+      accountMode: inviteParams.role === 'aliado' || inviteParams.role === 'staff' ? 'aliado' : 'explorador',
+      onboardingStep: inviteParams.category ? 2 : 1,
+      partnerDraft: window.HypeServices.createPartnerDraft(inviteParams),
+      onboardingErrors: [],
+      onboardingSubmitted: false,
+
+      guests: 2,
+      dateLabel: 'Hoy, 29 nov',
+      selectedDay: 29,
+      showFullCalendar: false,
+      showDateModal: false,
+      detailTab: 'reservas',
+      promoIndex: 0,
+      promoDismissed: false,
+      accountCompact: false,
+
+      paymentVariant: 'prepay',
+      prepayPerGuest: 500,
+      holdPerGuest: 250,
+      prepayAccepted: true,
+
+      profileAllergies: ['Mariscos', 'Nueces'],
+      checkedBookingProfileAllergies: ['Mariscos', 'Nueces'],
+      allergyScope: 'owner_and_guests',
+      guestAllergies: ['Sin lactosa'],
+
+      restaurant: 'Cello at Banyan Tree',
+      timeSlot: '11:00 p. m.',
+      editingSlot: false,
+      showHelpSheet: false,
+      timerSec: 290,
+      timerExpired: false,
+
+      checkoutStep: 'form',
+      taxiTimingMode: 'scheduled',
+      selectedTaxiTier: 'taxi',
+      includeReturnTaxi: true,
+      taxiDecision: 'pending'
+    };
+
+    const promos = [
+      { title: 'HX One · Taxi y Sal a comer', desc: '10 % de ahorro en traslados y prioridad en mesas.', badge: '1 / 3' },
+      { title: 'Combo Mesa + Taxi redondo', desc: '15 % dto. al programar tu taxi de ida y regreso.', badge: '2 / 3' },
+      { title: '10 % Cashback en Viajes y Cenas', desc: 'Saldo acreditado directo en tu Billetera HX.', badge: '3 / 3' }
+    ];
+
+    const heuristicsByScreen = {
+      home: {
+        title: '1. Mapa Geográfico Real (Leaflet + CartoDB + OSRM)',
+        items: [
+          { code: 'MAP', name: 'Mapa Real Interactivo (Zoom, Pan y Ruteo Vial)', before: 'Imagen estática sin navegación geográfica real', after: 'Integración con Leaflet + CartoDB (Positron Día / Dark Matter Noche) y trazo vial real OSRM en Acapulco Diamante.' },
+          { code: 'H8', name: 'Pantalla Completa + Divulgación Progresiva', before: 'Mitad de pantalla bloqueada por listas fijas', after: '100 % del viewport dedicado al mapa; el cajón Servicios y Destinos Hype despliega la cuadrícula 2x3 bajo demanda; Aura vive sobre la navegación inferior.' },
+          { code: 'H1+H6', name: 'Etiqueta Viva de Ruta + GPS Real', before: 'Sin costo ni tiempo de traslado sobre el mapa', after: 'Cápsula flotante con minutos y tarifa de Taxi sobre la ruta real, más botón para alternar tu GPS real.' }
+        ]
+      },
+      account: {
+        title: '2. Cuenta con Isla Superior y FAB Flotante',
+        items: [
+          { code: 'UI+H1', name: 'Isla de Perfil Flotante y Colapsable', before: 'Encabezado plano fijo + contraste 1.5:1 en avatar', after: 'Isla flotante despegada de los bordes con avatar AA (4.8:1) y FAB inferior flotante para ir directo a tu reserva.' },
+          { code: 'H5+H7', name: 'Alergias Marcadas por Defecto en Tarjeta Flotante', before: 'Alergias ocultas en fila #17 sin vínculo a mesas', after: 'Tarjeta flotante esmeralda con selección activa por defecto sincronizada al Checkout.' }
+        ]
+      },
+      detail: {
+        title: '3. Ficha con FABs Superiores y Hoja Espacial',
+        items: [
+          { code: 'UI+H4', name: 'FABs Circulares + Barra Inferior Flotante Dual', before: 'Barras rígidas y modal descentrado pegado a la izquierda', after: 'FABs circulares traslúcidos arriba, isla flotante inferior "[Taxi 9 min | Elegir fecha]" y hoja modal flotante despegada.' },
+          { code: 'H1', name: 'Cápsula Flotante de Pestañas con Scrollspy', before: 'Logo OpenTable cortado bajo pestañas planas', after: 'Cápsula segmentada flotante que actualiza su estado activo al hacer scroll.' }
+        ]
+      },
+      onboarding: {
+        title: '5. Registro progresivo Aliado / Staff',
+        items: [
+          { code: 'ID', name: 'Cuenta única con selector de modo', before: 'Cuentas separadas por rol', after: 'Explorador / Colaborador-Aliado en una sola cuenta, con WhatsApp OTP o Google/Facebook.' },
+          { code: 'VER', name: 'Verificación por estados', before: 'Perfil visible sin revisión', after: 'DRAFT y PENDING_REVIEW no aparecen en el mapa; solo ACTIVE es público.' }
+        ]
+      },
+      checkout: {
+        title: '4. Checkout Flotante + Flujo Opcional de Taxi',
+        items: [
+          { code: 'UI+H5', name: 'Isla Flotante de Pago y Variantes en Cristal', before: 'Barra inferior plana sin monto MXN y políticas opuestas', after: 'Isla de confirmación suspendida sobre el scroll + tarjetas flotantes para Garantía MXN 0 y Prepago 100 % abonable.' },
+          { code: 'H3+H7', name: 'Flujo Post-Reserva de Taxi + Alcance Alergias', before: 'Sin verificación de invitados ni opción de traslado', after: 'Verificación manual (Solo a mí / Mías + Inv. / Solo Inv.) y paso opcional flotante para pedir o programar Taxi.' }
+        ]
+      }
+    };
+
+    // ================= LEAFLET + CARTODB + OSRM REAL MAP ENGINE =================
+    const leafletState = {
+      map: null,
+      tileLayer: null,
+      theme: null,
+      canvasEl: null,
+      restMarkers: {},
+      userMarker: null,
+      routeGlow: null,
+      routeLine: null,
+      etaMarker: null,
+      lastFocusedKey: null,
+      routeCache: {},
+      fetchToken: 0
+    };
+
+    function destroyLeafletMap() {
+      if (leafletState.map) {
+        try { leafletState.map.remove(); } catch (_) {}
+      }
+      leafletState.map = null;
+      leafletState.tileLayer = null;
+      leafletState.theme = null;
+      leafletState.canvasEl = null;
+      leafletState.restMarkers = {};
+      leafletState.userMarker = null;
+      leafletState.routeGlow = null;
+      leafletState.routeLine = null;
+      leafletState.etaMarker = null;
+      leafletState.lastFocusedKey = null;
+    }
+
+    function buildCurvedFallbackCoords(uLat, uLng, rLat, rLng) {
+      const pts = [];
+      const midLat = (uLat + rLat) / 2 + (rLng - uLng) * 0.14;
+      const midLng = (uLng + rLng) / 2 - (rLat - uLat) * 0.14;
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20;
+        const lat = (1 - t) * (1 - t) * uLat + 2 * (1 - t) * t * midLat + t * t * rLat;
+        const lng = (1 - t) * (1 - t) * uLng + 2 * (1 - t) * t * midLng + t * t * rLng;
+        pts.push([lat, lng]);
+      }
+      return pts;
+    }
+
+    function drawRouteAndEta(coords, activeRest, isNight) {
+      if (!leafletState.map || !window.L) return;
+      const L = window.L;
+      if (leafletState.routeGlow) leafletState.map.removeLayer(leafletState.routeGlow);
+      if (leafletState.routeLine) leafletState.map.removeLayer(leafletState.routeLine);
+      if (leafletState.etaMarker) leafletState.map.removeLayer(leafletState.etaMarker);
+
+      const color = isNight ? '#38bdf8' : '#0284c7';
+      leafletState.routeGlow = L.polyline(coords, {
+        color,
+        weight: 9,
+        opacity: 0.22,
+        lineCap: 'round'
+      }).addTo(leafletState.map);
+
+      leafletState.routeLine = L.polyline(coords, {
+        color,
+        weight: 3.6,
+        opacity: 0.95,
+        className: 'route-anim',
+        lineCap: 'round'
+      }).addTo(leafletState.map);
+
+      const midPt = coords[Math.floor(coords.length / 2)] || [activeRest.lat, activeRest.lng];
+      const etaIcon = L.divIcon({
+        className: 'lg-leaflet-divicon',
+        iconSize: [140, 32],
+        iconAnchor: [70, 16],
+        html: `
+          <div class="flex justify-center">
+            <button type="button" class="lg-float-island px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shadow-lg whitespace-nowrap">
+              ${ic('taxi', 'w-3.5 h-3.5 text-sky-500')}
+              <span>${activeRest.etaMin} min · MXN ${activeRest.taxiFare}</span>
+            </button>
+          </div>
+        `
+      });
+      leafletState.etaMarker = L.marker(midPt, { icon: etaIcon, zIndexOffset: 250 }).addTo(leafletState.map);
+      leafletState.etaMarker.on('click', () => {
+        state.hxDrawerOpen = false;
+        state.quickTaxiSheet = true;
+        renderAfterPhone();
+      });
+    }
+
+    async function syncLeafletMap(canvasEl) {
+      if (!canvasEl) return;
+      const isNight = state.glassTheme === 'night';
+      const activeRest = getActiveRest();
+
+      if (!window.L) {
+        const coordsMap = {
+          cello: { x: 248, y: 205 },
+          meztizza: { x: 132, y: 245 },
+          lavela: { x: 268, y: 315 },
+          marcos: { x: 102, y: 355 }
+        };
+        const uX = 72, uY = 445;
+        const rPos = coordsMap[activeRest.id] || coordsMap.cello;
+        const cX = Math.round((uX + rPos.x) / 2) - 22;
+        const cY = Math.round((uY + rPos.y) / 2) - 24;
+        const bLeft = Math.round(((0.25 * uX + 0.5 * cX + 0.25 * rPos.x) / 360) * 100);
+        const bTop = Math.round(((0.25 * uY + 0.5 * cY + 0.25 * rPos.y) / 700) * 100);
+
+        canvasEl.innerHTML = `
+          <svg viewBox="0 0 360 700" preserveAspectRatio="xMidYMid slice" class="w-full h-full">
+            <rect width="360" height="700" fill="${isNight ? '#0b192c' : '#e4efe9'}" />
+            <path d="M 210,0 Q 275,95 360,155 L 360,0 Z" fill="${isNight ? '#0f293a' : '#cde7d8'}" opacity="0.85" />
+            <path d="M 0,515 Q 115,465 225,505 T 360,475 L 360,700 L 0,700 Z" fill="${isNight ? '#07263d' : '#bae6fd'}" opacity="0.92" />
+            <path d="M 45,35 L 145,500 M 175,20 L 245,490 M 285,40 L 325,470 M 0,195 L 360,245 M 0,310 L 360,365" stroke="${isNight ? '#172a42' : '#f4f8f6'}" stroke-width="4.5" fill="none" />
+            <path d="M -15,470 Q 95,410 185,320 T 370,120" stroke="${isNight ? '#334155' : '#ffffff'}" stroke-width="10" fill="none" stroke-linecap="round" />
+            <path d="M ${uX},${uY} Q ${cX},${cY} ${rPos.x},${rPos.y}" stroke="${isNight ? '#38bdf8' : '#0284c7'}" stroke-width="8" fill="none" opacity="0.2" stroke-linecap="round" />
+            <path d="M ${uX},${uY} Q ${cX},${cY} ${rPos.x},${rPos.y}" stroke="${isNight ? '#38bdf8' : '#0284c7'}" stroke-width="3.5" fill="none" class="route-anim" stroke-linecap="round" />
+            <circle cx="${uX}" cy="${uY}" r="14" fill="#0ea5e9" opacity="0.25" />
+            <circle cx="${uX}" cy="${uY}" r="5.5" fill="#0284c7" stroke="#ffffff" stroke-width="2" />
+          </svg>
+          <div style="left:20%; top:66%;" class="absolute lg-pill px-2 py-0.5 rounded-full text-xs font-semibold">${state.userCoords.label}</div>
+          <div style="left:${bLeft}%; top:${bTop}%;" class="absolute lg-float-island px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1 shadow-lg">
+            ${ic('taxi', 'w-3.5 h-3.5 text-sky-500')}<span>${activeRest.etaMin} min · MXN ${activeRest.taxiFare}</span>
+          </div>
+          ${Object.values(RESTAURANTS).map(r => {
+            const p = coordsMap[r.id];
+            const isSel = r.id === state.selectedPinId;
+            return `<button data-pin="${r.id}" style="left:${Math.round((p.x/360)*100)}%; top:${Math.round((p.y/700)*100)}%;" class="fb-pin-btn pointer-events-auto absolute px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shadow-lg ${isSel ? 'lg-pill-active ring-2 ring-sky-400' : 'lg-float-island'}">${ic('utensils', 'w-3.5 h-3.5')}<span>${r.short}</span></button>`;
+          }).join('')}
+        `;
+        canvasEl.querySelectorAll('.fb-pin-btn').forEach(b => {
+          b.addEventListener('click', () => { state.selectedPinId = b.dataset.pin; state.pinCardMinimized = false; renderAfterPhone(); });
+        });
+        return;
+      }
+      const L = window.L;
+
+      if (leafletState.map && leafletState.canvasEl !== canvasEl) {
+        destroyLeafletMap();
+      }
+
+      if (!leafletState.map) {
+        leafletState.canvasEl = canvasEl;
+        leafletState.map = L.map(canvasEl, {
+          zoomControl: false,
+          attributionControl: true,
+          center: [16.804, -99.839],
+          zoom: 13
+        });
+      }
+
+      // Update CartoDB Day (Positron) / Night (Dark Matter) tiles
+      if (leafletState.theme !== state.glassTheme) {
+        if (leafletState.tileLayer) {
+          leafletState.map.removeLayer(leafletState.tileLayer);
+        }
+        const tileUrl = isNight
+          ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+          : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+        leafletState.tileLayer = L.tileLayer(tileUrl, {
+          subdomains: 'abcd',
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap &copy; CARTO'
+        }).addTo(leafletState.map);
+        leafletState.theme = state.glassTheme;
+      }
+
+      // User GPS Beacon Marker
+      if (leafletState.userMarker) {
+        leafletState.map.removeLayer(leafletState.userMarker);
+      }
+      const userIcon = L.divIcon({
+        className: 'lg-leaflet-divicon',
+        iconSize: [140, 46],
+        iconAnchor: [70, 14],
+        html: `
+          <div class="flex flex-col items-center pointer-events-none">
+            <div class="relative w-7 h-7 flex items-center justify-center">
+              <span class="gps-pulse-ring absolute inset-0 rounded-full bg-sky-400/55"></span>
+              <span class="relative w-3.5 h-3.5 rounded-full bg-sky-600 border-2 border-white shadow"></span>
+            </div>
+            <span class="mt-0.5 px-2 py-0.5 rounded-full lg-pill text-xs font-semibold whitespace-nowrap shadow">
+              ${state.userCoords.label}
+            </span>
+          </div>
+        `
+      });
+      leafletState.userMarker = L.marker([state.userCoords.lat, state.userCoords.lng], {
+        icon: userIcon,
+        zIndexOffset: 200
+      }).addTo(leafletState.map);
+
+      // Restaurant Liquid Glass Markers
+      Object.values(leafletState.restMarkers).forEach(m => leafletState.map.removeLayer(m));
+      leafletState.restMarkers = {};
+
+      Object.values(RESTAURANTS).forEach(r => {
+        const isSel = r.id === state.selectedPinId;
+        const pinIcon = L.divIcon({
+          className: 'lg-leaflet-divicon',
+          iconSize: [120, 36],
+          iconAnchor: [60, 18],
+          html: `
+            <div class="flex justify-center">
+              <button type="button" class="px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110 ring-2 ring-sky-400' : 'lg-float-island hover:scale-105'}">
+                ${ic('utensils', 'w-3.5 h-3.5')}
+                <span>${r.short}</span>
+              </button>
+            </div>
+          `
+        });
+        const marker = L.marker([r.lat, r.lng], {
+          icon: pinIcon,
+          zIndexOffset: isSel ? 400 : 300
+        }).addTo(leafletState.map);
+
+        marker.on('click', () => {
+          state.selectedPinId = r.id;
+          state.pinCardMinimized = false;
+          window.trackUXEvent?.('ux_select_map_pin', { restaurant_id: r.id, restaurant_name: r.name });
+          renderAfterPhone();
+        });
+        leafletState.restMarkers[r.id] = marker;
+      });
+
+      // Route Polyline (Cached OSRM real road geometry with immediate curved fallback)
+      const cacheKey = `${state.userCoords.lat.toFixed(4)},${state.userCoords.lng.toFixed(4)}->${activeRest.id}`;
+      const fallbackPts = buildCurvedFallbackCoords(state.userCoords.lat, state.userCoords.lng, activeRest.lat, activeRest.lng);
+
+      if (leafletState.routeCache[cacheKey]) {
+        const cached = leafletState.routeCache[cacheKey];
+        if (cached.etaMin) activeRest.etaMin = cached.etaMin;
+        drawRouteAndEta(cached.coords, activeRest, isNight);
+      } else {
+        drawRouteAndEta(fallbackPts, activeRest, isNight);
+        const token = ++leafletState.fetchToken;
+        try {
+          const url = `https://router.project-osrm.org/route/v1/driving/${state.userCoords.lng},${state.userCoords.lat};${activeRest.lng},${activeRest.lat}?overview=full&geometries=geojson`;
+          const resp = await fetch(url);
+          if (resp.ok) {
+            const data = await resp.json();
+            const route = data?.routes?.[0];
+            if (route?.geometry?.coordinates?.length) {
+              const latLngs = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+              const realMin = Math.max(4, Math.round(route.duration / 60));
+              leafletState.routeCache[cacheKey] = { coords: latLngs, etaMin: realMin };
+              if (token === leafletState.fetchToken && leafletState.map && state.screen === 'home') {
+                activeRest.etaMin = realMin;
+                drawRouteAndEta(latLngs, activeRest, state.glassTheme === 'night');
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      // Smooth camera fit when restaurant pin or user GPS changes
+      const focusKey = `${cacheKey}|${state.nativeMode}`;
+      setTimeout(() => {
+        if (!leafletState.map) return;
+        leafletState.map.invalidateSize();
+        if (leafletState.lastFocusedKey !== focusKey) {
+          leafletState.lastFocusedKey = focusKey;
+          const bounds = L.latLngBounds(
+            [state.userCoords.lat, state.userCoords.lng],
+            [activeRest.lat, activeRest.lng]
+          );
+          leafletState.map.flyToBounds(bounds, {
+            paddingTopLeft: [42, 108],
+            paddingBottomRight: [42, state.pinCardMinimized ? 110 : 215],
+            maxZoom: 15,
+            duration: 0.65
+          });
+        }
+      }, 60);
+    }
+
+    function fmtTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function getActiveRest() {
+      return RESTAURANTS[state.selectedPinId] || RESTAURANTS.cello;
+    }
+
+    function getPickupSuggestion(slotStr, etaMin) {
+      if (slotStr.includes('7:00')) return `6:${60 - etaMin - 10} p. m.`;
+      if (slotStr.includes('8:00')) return `7:${60 - etaMin - 10} p. m.`;
+      if (slotStr.includes('8:30')) return `8:${30 - etaMin - 10 < 10 ? '0' : ''}${30 - etaMin - 10} p. m.`;
+      if (slotStr.includes('9:30')) return `9:${30 - etaMin - 10 < 10 ? '0' : ''}${30 - etaMin - 10} p. m.`;
+      return `10:${60 - etaMin - 10} p. m.`;
+    }
+
+    function buildKitchenPreview() {
+      const ownerPart = (state.allergyScope !== 'guests_only' && state.checkedBookingProfileAllergies.length > 0)
+        ? `Titular (Pedro): ${state.checkedBookingProfileAllergies.join(', ')}`
+        : '';
+      const guestPart = (state.allergyScope !== 'owner_only' && state.guests > 1 && state.guestAllergies.length > 0)
+        ? `Invitados (${state.guests - 1}): ${state.guestAllergies.join(', ')}`
+        : '';
+      if (ownerPart && guestPart) return `${ownerPart} · ${guestPart}`;
+      if (ownerPart) return `${ownerPart} (solo titular)`;
+      if (guestPart) return `${guestPart} (solo invitados)`;
+      return 'Sin alergias reportadas para esta mesa';
+    }
+
+    setInterval(() => {
+      if (state.screen === 'checkout' && state.checkoutStep === 'form' && !state.timerExpired) {
+        if (state.timerSec > 0) {
+          state.timerSec--;
+          const el = document.getElementById('live-timer-val');
+          if (el) el.textContent = fmtTime(state.timerSec);
+        } else {
+          state.timerExpired = true;
+      
+    document.getElementById('enter-native-btn')?.addEventListener('click', () => {
+      state.nativeMode = true;
+      renderPhones();
+    });
+
+    document.getElementById('exit-native-btn')?.addEventListener('click', () => {
+      state.nativeMode = false;
+      renderPhones();
+    });
+
+    renderPhones();
+        }
+      }
+    }, 1000);
+
+    // ================= BEFORE SCREENS (Baseline Reference) =================
+    function renderBeforePhone() {
+      const box = document.getElementById('phone-before');
+      if (!box) return;
+
+      if (state.screen === 'home') {
+        box.innerHTML = `
+          <div class="px-3.5 pt-3 pb-2 border-b border-neutral-200 space-y-2 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold">Ubicación actual</span><span>Notificaciones</span>
+            </div>
+            <div class="flex justify-between text-neutral-500 pt-1">
+              <span class="text-red-600 line-through">Entrega</span>
+              <span>Viajes</span>
+              <span class="text-red-600 line-through">Recolección</span>
+              <span class="text-neutral-900 font-bold border-b-2 border-neutral-900 pb-1">Sal a comer</span>
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
+            <div class="h-20 rounded-xl bg-neutral-100 border-2 border-red-400 flex flex-col items-center justify-center p-2 text-center">
+              <span class="bg-white px-3 py-1 rounded-full shadow-sm font-medium">Consultar el mapa</span>
+              <span class="text-red-700 font-semibold mt-1">Imagen estática sin pins ni FABs flotantes</span>
+            </div>
+            <div class="bg-amber-50 border border-amber-300 p-2.5 rounded-lg text-amber-900">
+              Diseño plano pegado a los bordes, con reparto mezclado y sin funciones del Home de HX bajo el mapa.
+            </div>
+            <div class="rounded-xl border border-neutral-200 p-2.5 space-y-1.5">
+              <div class="h-20 rounded-lg bg-amber-100 flex items-center justify-center text-neutral-600 font-medium">Tarjeta plana · Meztizza</div>
+              <div class="font-semibold">Meztizza Restaurante</div>
+              <div class="flex gap-1.5">
+                <span class="border border-neutral-300 rounded px-2 py-1">7:00 PM</span>
+                <span class="border border-neutral-300 rounded px-2 py-1">8:00 PM</span>
+              </div>
+            </div>
+          </div>
+          <div class="p-2.5 bg-white border-t border-neutral-200 flex items-center gap-2 text-xs">
+            <div class="px-2.5 py-1.5 rounded-full border">Perfil</div>
+            <div class="flex-1 rounded-full border px-3 py-1.5 text-neutral-400">Buscar</div>
+            <div class="px-2.5 py-1.5 rounded-full border-2 border-red-500 bg-red-50 text-red-700 font-semibold">Carrito (1)</div>
+          </div>
+        `;
+      } else if (state.screen === 'account') {
+        box.innerHTML = `
+          <div class="p-4 border-b border-red-200 bg-red-50/30 flex items-center justify-between shrink-0">
+            <div>
+              <div class="text-xl font-bold">Pedro Salgado</div>
+              <span class="text-xs text-red-700 font-medium">Header plano fijo + contraste 1.5:1</span>
+            </div>
+            <div class="w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm" style="background:#0E8345; color:#545454;">PS</div>
+          </div>
+          <div class="flex-1 overflow-y-auto p-3.5 space-y-2.5 text-xs">
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="bg-neutral-100 p-2.5 rounded-xl">Favoritos</div>
+              <div class="bg-neutral-100 p-2.5 rounded-xl">Billetera</div>
+              <div class="bg-red-50 border border-red-300 text-red-700 p-2.5 rounded-xl font-semibold">Pedidos (Reparto)</div>
+            </div>
+            <div class="border-2 border-amber-400 rounded-xl p-2 space-y-1.5 bg-amber-50/40">
+              <div class="text-amber-800 font-semibold">4 Promos apiladas (incluyendo envíos MXN 0)</div>
+            </div>
+            <div class="border border-red-300 rounded-xl p-2.5">
+              <div class="text-red-700 font-semibold">18 filas planas sin tarjetas flotantes ni alergias sincronizadas</div>
+            </div>
+          </div>
+        `;
+      } else if (state.screen === 'onboarding') {
+        const d = state.partnerDraft;
+        const partnerType = window.HypeServices.PARTNER_TYPES[d.category];
+        const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        const field = (scope, name, label, type = 'text', placeholder = '') => `
+          <label class="block space-y-1">
+            <span class="font-semibold">${label}</span>
+            <input data-scope="${scope}" data-field="${name}" type="${type}" value="${esc(scope === 'root' ? d[name] : d[scope]?.[name])}" placeholder="${placeholder}" class="partner-input w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" />
+          </label>`;
+        const inviteLink = window.HypeServices.buildInviteLink(window.location.href, {
+          role: d.category === 'staff' ? 'staff' : 'aliado', category: d.category,
+          inviteCode: d.profile.inviteCode || '', claimBusiness: d.claimBusiness || ''
+        });
+        box.innerHTML = `
+          <div class="px-3 pt-3 pb-1 shrink-0 z-10">
+            <div class="lg-float-island rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <button id="onb-back-home" class="w-8 h-8 rounded-full lg-fab flex items-center justify-center shrink-0">${ic('arrowLeft', 'w-4 h-4')}</button>
+                <div class="min-w-0">
+                  <div class="font-bold truncate">Registro Colaborador / Aliado</div>
+                  <div class="lg-muted">Cuenta única · Paso ${state.onboardingStep} de 3</div>
+                </div>
+              </div>
+              <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${d.status}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 mt-2">
+              ${['Identidad', 'Categoría', 'Pagos'].map((label, i) => `<div class="rounded-full py-1.5 text-center font-bold ${state.onboardingStep === i + 1 ? 'lg-pill-active' : 'lg-fab lg-muted'}">${i + 1}. ${label}</div>`).join('')}
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+            <div class="lg-float-card rounded-2xl p-3 flex gap-2.5">
+              <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('shield', 'w-4 h-4')}</span>
+              <div><strong>Solo ACTIVE aparece público en el mapa.</strong><div class="lg-muted">DRAFT guarda tu avance y PENDING_REVIEW espera verificación Hype.</div></div>
+            </div>
+            ${state.onboardingErrors.length ? `<div class="lg-float-card rounded-2xl p-3 space-y-1" role="alert">${state.onboardingErrors.map(e => `<div class="font-semibold">• ${e}</div>`).join('')}</div>` : ''}
+            ${state.onboardingSubmitted ? `
+              <div class="lg-emerald rounded-2xl p-4 space-y-2 text-center">
+                ${ic('check', 'w-8 h-8 mx-auto')}
+                <div class="font-bold text-sm">Registro enviado a revisión</div>
+                <div>Estado: <strong>PENDING_REVIEW</strong>. Tu perfil aún no aparece en el mapa; se publicará al pasar a ACTIVE.</div>
+                <button id="onb-go-home" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Volver al mapa</button>
+              </div>` : ''}
+            ${state.onboardingStep === 1 ? `
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
+                ${field('identity', 'name', 'Nombre completo')}
+                ${field('identity', 'whatsapp', 'WhatsApp', 'tel', '744 000 0000')}
+                <div class="flex gap-2">
+                  <button id="onb-send-otp" class="flex-1 py-2.5 rounded-full lg-fab font-bold">Enviar OTP</button>
+                  <div class="flex-1">${field('identity', 'otp', 'OTP', 'numeric', '6 dígitos')}</div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button data-provider="google" class="onb-provider-btn py-2.5 rounded-full font-bold ${d.identity.provider === 'google' ? 'lg-pill-active' : 'lg-fab'}">Continuar con Google</button>
+                  <button data-provider="facebook" class="onb-provider-btn py-2.5 rounded-full font-bold ${d.identity.provider === 'facebook' ? 'lg-pill-active' : 'lg-fab'}">Continuar con Facebook</button>
+                </div>
+                <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
+                  <button data-onb-mode="explorador" class="onb-mode-btn py-2 rounded-full font-bold ${d.identity.mode === 'explorador' ? 'lg-pill-active' : 'lg-muted'}">Soy Explorador</button>
+                  <button data-onb-mode="aliado" class="onb-mode-btn py-2 rounded-full font-bold ${d.identity.mode === 'aliado' ? 'lg-pill-active' : 'lg-muted'}">Soy Colaborador / Aliado</button>
+                </div>
+              </div>` : ''}
+            ${state.onboardingStep === 2 ? `
+              <div class="space-y-3">
+                <div class="grid grid-cols-2 gap-2">
+                  ${Object.values(window.HypeServices.PARTNER_TYPES).map(type => `
+                    <button data-partner-category="${type.id}" class="partner-category-btn ${d.category === type.id ? 'lg-pill-active' : 'lg-float-card'} rounded-2xl p-3 text-left font-bold min-h-[58px]">${type.title}</button>
+                  `).join('')}
+                </div>
+                <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
+                  <div class="font-bold">${partnerType.title}</div>
+                  ${partnerType.fields.map(([name, label]) => field('profile', name, label, name === 'capacity' ? 'number' : 'text')).join('')}
+                  ${d.category !== 'staff' ? field('root', 'claimBusiness', 'Reclamar negocio existente (opcional)', 'text', 'Nombre tal como aparece en Hype') : '<div class="lg-muted font-semibold">Staff entra solo por QR o link de invitación de un Aliado y no tendrá acceso financiero.</div>'}
+                  <label class="block space-y-1">
+                    <span class="font-semibold">Link de invitación pre-llenado</span>
+                    <input readonly value="${esc(inviteLink)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-mono text-[11px]" />
+                  </label>
+                </div>
+              </div>` : ''}
+            ${state.onboardingStep === 3 ? `
+              ${d.category === 'staff' ? `
+                <div class="lg-emerald rounded-2xl p-4 space-y-2">
+                  <div class="font-bold">Staff sin acceso financiero</div>
+                  <div>Tu cuenta quedará vinculada al Aliado que te invitó. No configuras CLABE, Stripe ni comisiones.</div>
+                </div>` : `
+                <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
+                  <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
+                    <button data-payment-method="clabe" class="payment-method-btn py-2 rounded-full font-bold ${d.payments.method === 'clabe' ? 'lg-pill-active' : 'lg-muted'}">CLABE (SPEI)</button>
+                    <button data-payment-method="stripe" class="payment-method-btn py-2 rounded-full font-bold ${d.payments.method === 'stripe' ? 'lg-pill-active' : 'lg-muted'}">Stripe Connect</button>
+                  </div>
+                  ${d.payments.method === 'clabe'
+                    ? field('payments', 'clabe', 'CLABE interbancaria', 'numeric', '18 dígitos')
+                    : field('payments', 'stripeConnect', 'Cuenta Stripe Connect', 'text', 'acct_… o correo de conexión')}
+                  <label class="flex gap-2.5 items-start lg-fab rounded-2xl p-3 cursor-pointer">
+                    <input id="onb-accept-commissions" type="checkbox" ${d.payments.acceptsCommissions ? 'checked' : ''} class="w-4 h-4 mt-0.5" />
+                    <span><strong>Acepto el esquema de comisiones Hype.</strong><br><span class="lg-muted">Las propinas son 100% libres para el equipo.</span></span>
+                  </label>
+                </div>`}
+            ` : ''}
+          </div>
+          <div class="absolute bottom-3 inset-x-4 z-10 flex gap-2">
+            ${state.onboardingStep > 1 ? '<button id="onb-prev" class="px-5 py-3 rounded-full lg-fab font-bold">Atrás</button>' : ''}
+            <button id="onb-next" class="flex-1 py-3 rounded-full lg-pill-active font-bold shadow-xl">${state.onboardingStep === 3 ? 'Enviar a revisión' : 'Continuar'}</button>
+          </div>
+        `;
+        const syncInputs = () => {
+          box.querySelectorAll('.partner-input').forEach(input => {
+            const { scope, field: name } = input.dataset;
+            if (scope === 'root') d[name] = input.value;
+            else d[scope][name] = input.value;
+          });
+          const accept = document.getElementById('onb-accept-commissions');
+          if (accept) d.payments.acceptsCommissions = accept.checked;
+        };
+        box.querySelectorAll('.partner-input').forEach(input => input.addEventListener('input', syncInputs));
+        document.getElementById('onb-back-home')?.addEventListener('click', () => setScreen('home'));
+        document.getElementById('onb-go-home')?.addEventListener('click', () => setScreen('home'));
+        document.getElementById('onb-send-otp')?.addEventListener('click', () => {
+          syncInputs();
+          state.onboardingErrors = d.identity.whatsapp.replace(/\D/g, '').length >= 10
+            ? ['OTP de demostración: escribe cualquier código de 6 dígitos. En producción lo envía el proveedor de WhatsApp.']
+            : ['Escribe un WhatsApp válido para enviar el OTP'];
+          renderAfterPhone();
+        });
+        box.querySelectorAll('.onb-provider-btn').forEach(b => b.addEventListener('click', () => { syncInputs(); d.identity.provider = b.dataset.provider; renderAfterPhone(); }));
+        box.querySelectorAll('.onb-mode-btn').forEach(b => b.addEventListener('click', () => {
+          syncInputs(); d.identity.mode = b.dataset.onbMode; state.accountMode = d.identity.mode; renderAfterPhone();
+        }));
+        box.querySelectorAll('.partner-category-btn').forEach(b => b.addEventListener('click', () => {
+          syncInputs(); d.category = b.dataset.partnerCategory; state.onboardingErrors = []; renderAfterPhone();
+        }));
+        box.querySelectorAll('.payment-method-btn').forEach(b => b.addEventListener('click', () => {
+          syncInputs(); d.payments.method = b.dataset.paymentMethod; renderAfterPhone();
+        }));
+        document.getElementById('onb-prev')?.addEventListener('click', () => {
+          syncInputs(); state.onboardingStep -= 1; state.onboardingErrors = []; renderAfterPhone();
+        });
+        document.getElementById('onb-next')?.addEventListener('click', () => {
+          syncInputs();
+          if (state.onboardingStep === 1 && d.identity.mode === 'explorador') {
+            state.accountMode = 'explorador'; state.onboardingErrors = []; setScreen('home'); return;
+          }
+          const errors = window.HypeServices.validatePartnerStep(d, state.onboardingStep);
+          if (errors.length) { state.onboardingErrors = errors; renderAfterPhone(); return; }
+          state.onboardingErrors = [];
+          if (state.onboardingStep < 3) { state.onboardingStep += 1; renderAfterPhone(); return; }
+          const submitted = window.HypeServices.submitPartnerDraft(d);
+          state.partnerDraft = submitted;
+          state.onboardingSubmitted = submitted.status === 'PENDING_REVIEW';
+          state.onboardingErrors = submitted.errors || [];
+          try {
+            const safeCopy = JSON.parse(JSON.stringify(submitted));
+            if (safeCopy.payments?.clabe) safeCopy.payments.clabe = '••••' + safeCopy.payments.clabe.slice(-4);
+            localStorage.setItem('hype_partner_draft', JSON.stringify(safeCopy));
+          } catch (_) {}
+          renderAfterPhone();
+        });
+      } else if (state.screen === 'detail') {
+        box.innerHTML = `
+          <div class="px-3 pt-2.5 pb-2 border-b text-xs flex justify-between">
+            <span>Atrás</span><span class="font-bold">La Vela Camino Real</span><span>Compartir</span>
+          </div>
+          <div class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
+            <div class="flex gap-2">
+              <span class="px-2.5 py-1 rounded bg-red-50 border border-red-300 text-red-600 line-through">Entrega</span>
+              <span class="px-2.5 py-1 rounded border font-bold">Sal a comer</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-center">
+              <div class="border rounded py-1.5">10:15 p.m.</div>
+              <div class="border rounded py-1.5">10:30 p.m.</div>
+              <div class="border-2 border-red-500 bg-red-50 rounded py-1.5 text-red-600 font-semibold">Celda vacía</div>
+            </div>
+            <div class="bg-neutral-200 p-2 rounded-xl pr-8">
+              <div class="bg-white rounded-xl p-2.5 border-2 border-red-500">
+                <div class="font-bold">Encuentra una reserva</div>
+                <div class="text-red-700">Modal desalineado al margen izquierdo</div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="px-3.5 py-2.5 border-b flex justify-between text-xs">
+            <span>Cerrar</span><span class="font-bold">Haz una reserva</span><span></span>
+          </div>
+          <div class="flex-1 overflow-y-auto p-3.5 space-y-2.5 text-xs">
+            <div class="font-bold text-base">Cello at Banyan Tree</div>
+            <div class="text-red-700 bg-red-50 p-2 rounded border border-red-300">
+              "Hoy en 11:00 PM" · "Standard asientos"
+            </div>
+            <div class="bg-orange-100 border border-red-400 p-2.5 rounded-xl">
+              Política contradictoria sin monto MXN visible.
+            </div>
+            <div class="border border-red-300 bg-red-50 p-2.5 rounded-xl text-red-800">
+              Sin flujo opcional para pedir Taxi ni verificación de alergias por invitados.
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // ================= AFTER SCREENS (VECTOR ICONS + FLOATING GLASS CARDS & FABS) =================
+    function renderAfterPhone() {
+      const labBox = document.getElementById('phone-after');
+      const natBox = document.getElementById('phone-native');
+      const nativeShell = document.getElementById('native-app-shell');
+      const labShell = document.getElementById('lab-shell');
+
+      if (state.nativeMode) {
+        nativeShell?.classList.remove('hidden');
+        labShell?.classList.add('hidden');
+        if (labBox && labBox.innerHTML !== '') {
+          if (leafletState.canvasEl && labBox.contains(leafletState.canvasEl)) destroyLeafletMap();
+          labBox.innerHTML = '';
+        }
+      } else {
+        nativeShell?.classList.add('hidden');
+        labShell?.classList.remove('hidden');
+        if (natBox && natBox.innerHTML !== '') {
+          if (leafletState.canvasEl && natBox.contains(leafletState.canvasEl)) destroyLeafletMap();
+          natBox.innerHTML = '';
+        }
+      }
+
+      const box = state.nativeMode ? natBox : labBox;
+      if (!box) return;
+
+      if (state.screen !== 'home' && leafletState.map) {
+        destroyLeafletMap();
+      }
+
+      const isNight = state.glassTheme === 'night';
+      box.className = state.nativeMode
+        ? `w-full h-full flex flex-col relative overflow-hidden transition-all duration-300 ${isNight ? 'lg-backdrop-night lg-night' : 'lg-backdrop-day lg-day'}`
+        : `w-full h-[700px] rounded-[36px] border-[6px] border-slate-900 shadow-2xl overflow-hidden flex flex-col relative transition-all duration-300 ${isNight ? 'lg-backdrop-night lg-night' : 'lg-backdrop-day lg-day'}`;
+
+      if (state.screen === 'home') {
+        const activeRest = getActiveRest();
+
+        if (!box.querySelector('#leaflet-map-canvas')) {
+          destroyLeafletMap();
+          box.innerHTML = `
+            <div id="leaflet-map-canvas" class="absolute inset-0 w-full h-full z-[1]"></div>
+            <div id="home-ui-layer" class="relative z-[500] w-full h-full flex flex-col justify-between pointer-events-none"></div>
+          `;
+        }
+
+        const mapCanvas = box.querySelector('#leaflet-map-canvas');
+        const uiLayer = box.querySelector('#home-ui-layer');
+
+        uiLayer.innerHTML = `
+          <!-- CAPA 1 SUPERIOR: PÍLDORAS DE CONTEXTO + AVATAR (SIN BÚSQUEDA SUPERIOR) -->
+          <div class="px-3 pt-3 pointer-events-none">
+            <div class="flex items-center gap-1.5 pointer-events-none">
+              <button id="home-open-date" class="lg-float-island px-3 h-9 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 pointer-events-auto active:scale-95 transition">
+                ${ic('users', 'w-3.5 h-3.5')}
+                <span>${state.guests} pers. · Hoy</span>
+                ${ic('chevDown', 'w-3 h-3 opacity-70')}
+              </button>
+              <button id="live-gps-fab" class="${state.usingLiveGps ? 'lg-pill-active' : 'lg-float-island'} px-3 h-9 rounded-full text-xs font-semibold inline-flex items-center gap-1 pointer-events-auto active:scale-95 transition" title="Alternar entre tu GPS real y demo Acapulco">
+                ${ic('pin', 'w-3.5 h-3.5')}
+                <span>${state.usingLiveGps ? 'Acapulco' : 'Mi GPS'}</span>
+              </button>
+              <button id="recenter-map-fab" class="lg-float-island w-9 h-9 rounded-full flex items-center justify-center pointer-events-auto active:scale-95 transition" title="Centrar mapa / siguiente lugar">
+                ${ic('compass', 'w-4 h-4')}
+              </button>
+              <div class="flex-1"></div>
+              <button id="go-account-btn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shadow-sm border border-white/75 shrink-0 pointer-events-auto active:scale-95 transition" style="background:#0E8345; color:#FFFFFF;" title="Cuenta y modo Explorador / Aliado">
+                PS
+              </button>
+            </div>
+          </div>
+
+          <!-- ESPACIO CENTRAL 100 % LIBRE PARA ARRASTRAR Y HACER ZOOM EN LEAFLET -->
+          <div class="flex-1 pointer-events-none"></div>
+
+          <!-- CAPA 2 INFERIOR (ESENCIAL): TARJETA CONTEXTUAL DEL PIN + DOCK MÍNIMO -->
+          <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
+
+            ${state.pinCardMinimized ? `
+              <div class="flex justify-start pointer-events-auto">
+                <button id="expand-pin-card" class="lg-float-island px-3.5 py-2 rounded-full font-bold inline-flex items-center gap-2 shadow-xl">
+                  ${ic('utensils', 'w-3.5 h-3.5')}
+                  <span>${activeRest.short} · ${activeRest.slots[0]}</span>
+                  ${ic('chevUp', 'w-3.5 h-3.5')}
+                </button>
+              </div>
+            ` : `
+              <!-- Tarjeta Flotante Única del Restaurante Seleccionado -->
+              <div class="lg-float-card rounded-3xl p-3 space-y-2.5 pointer-events-auto">
+                <div class="flex items-start justify-between gap-2">
+                  <button id="open-detail-from-card" class="text-left min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                      <span class="font-bold text-sm truncate">${activeRest.name}</span>
+                      ${ic('chevRight', 'w-3.5 h-3.5 opacity-65')}
+                    </div>
+                    <div class="lg-muted flex items-center gap-1.5 truncate mt-0.5">
+                      <span class="inline-flex items-center gap-0.5 font-semibold">${ic('star', 'w-3 h-3')} ${activeRest.rating}</span>
+                      <span>·</span>
+                      <span>${activeRest.cuisine}</span>
+                    </div>
+                  </button>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <span class="lg-pill px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
+                      ${ic(activeRest.badgeIcon, 'w-3 h-3')}
+                      <span>${activeRest.badgeText}</span>
+                    </span>
+                    <button id="minimize-pin-card" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center" title="Despejar vista del mapa">
+                      ${ic('chevDown', 'w-3.5 h-3.5')}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Acciones inmediatas: Horarios 1-toque + Taxi directo -->
+                <div class="flex items-center gap-1.5">
+                  ${activeRest.slots.map(s => `
+                    <button data-restid="${activeRest.id}" data-slot="${s}" class="pin-slot-btn flex-1 py-2 rounded-full lg-pill-active font-semibold text-center active:scale-95 transition">${s}</button>
+                  `).join('')}
+                  <button id="pin-taxi-direct" class="px-3 py-2 rounded-full lg-fab font-semibold shrink-0 inline-flex items-center gap-1.5 active:scale-95 transition" title="Pedir Taxi a este restaurante">
+                    ${ic('taxi', 'w-3.5 h-3.5')}
+                    <span>MXN ${activeRest.taxiFare}</span>
+                  </button>
+                </div>
+              </div>
+            `}
+
+            ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${state.searchFeedback}</div>` : ''}
+            <!-- BÚSQUEDA AURA SOBRE LA NAVEGACIÓN INFERIOR -->
+            <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2 pointer-events-auto">
+              <button id="aura-orb-btn" class="aura-orb shrink-0" title="Abrir chat con Aura" aria-label="Abrir chat con Aura"><span></span></button>
+              <input id="aura-search-input" class="aura-search-input flex-1 min-w-0 bg-transparent outline-none font-semibold" type="search" autocomplete="off" placeholder="¿A dónde vas o qué experiencia buscamos?" value="${state.auraDraft.replace(/"/g, '&quot;')}" />
+              <button id="aura-search-submit" class="lg-pill-active w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition" title="Buscar">${ic('search', 'w-4 h-4')}</button>
+            </div>
+            <!-- Cápsula Flotante Inferior Mínima (Servicios Hype bajo demanda | Mi Reserva | Taxi Rápido) -->
+            <div class="flex items-center gap-2 pointer-events-auto">
+              <div class="flex-1 lg-float-island rounded-full p-1.5 grid grid-cols-2 gap-1 text-center">
+                <button id="open-hx-drawer-btn" class="py-1.5 px-2 rounded-full lg-fab font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition">
+                  ${ic('grid', 'w-3.5 h-3.5')}<span>Servicios</span>
+                </button>
+                <button id="go-checkout-fab" class="py-1.5 px-2 rounded-full font-semibold lg-muted inline-flex items-center justify-center gap-1.5 active:scale-95 transition">
+                  ${ic('calendar', 'w-3.5 h-3.5')}<span>Mi Reserva</span>
+                </button>
+              </div>
+              <button id="bottom-floating-taxi-fab" class="lg-pill-active px-4 py-3 rounded-full font-bold inline-flex items-center gap-1.5 shadow-xl active:scale-95 transition shrink-0">
+                ${ic('taxi', 'w-4 h-4')}<span>Pedir Taxi</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- NIVEL 2 (BAJO DEMANDA): CAJÓN SERVICIOS Y DESTINOS HYPE -->
+          ${state.hxDrawerOpen ? `
+            <div class="absolute inset-0 bg-slate-950/35 backdrop-blur-xs z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
+              <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[88%] overflow-y-auto">
+                <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sm">Servicios y Destinos Hype</span>
+                  <button id="close-hx-drawer" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
+                </div>
+                <div class="grid grid-cols-2 grid-rows-3 gap-2">
+                  ${window.HypeServices.SERVICE_CATEGORIES.map(cat => `
+                    <button data-category="${cat.id}" class="hype-category-btn ${state.selectedCategory === cat.id ? 'lg-pill-active' : 'lg-float-card'} hover-lift p-3 rounded-2xl flex items-center gap-2.5 text-left min-h-[64px]">
+                      <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic(cat.icon, 'w-4.5 h-4.5')}</span>
+                      <span class="min-w-0">
+                        <span class="font-bold block leading-tight">${cat.title}</span>
+                        <span class="opacity-75 block truncate">${cat.items.slice(0, 3).join(' · ')}</span>
+                      </span>
+                    </button>
+                  `).join('')}
+                </div>
+                ${(() => {
+                  const cat = window.HypeServices.SERVICE_CATEGORIES.find(c => c.id === state.selectedCategory) || window.HypeServices.SERVICE_CATEGORIES[0];
+                  if (cat.id === 'movilidad') {
+                    const tab = cat.tabs.find(x => x.id === state.mobilityTab) || cat.tabs[0];
+                    return `
+                      <div class="lg-float-card rounded-2xl p-3 space-y-2.5">
+                        <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
+                          ${cat.tabs.map(x => `<button data-mobility-tab="${x.id}" class="mobility-tab-btn py-1.5 rounded-full font-semibold ${state.mobilityTab === x.id ? 'lg-pill-active' : 'lg-muted'}">${x.title}</button>`).join('')}
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                          ${tab.items.map(item => `<button data-service-item="${item}" class="service-item-btn lg-pill px-3 py-1.5 rounded-full font-semibold">${item}</button>`).join('')}
+                        </div>
+                      </div>`;
+                  }
+                  return `
+                    <div class="lg-float-card rounded-2xl p-3 space-y-2">
+                      <div class="font-bold">${cat.title}</div>
+                      <div class="flex flex-wrap gap-1.5">
+                        ${cat.items.map(item => `<button data-service-item="${item}" class="service-item-btn lg-pill px-3 py-1.5 rounded-full font-semibold">${item}</button>`).join('')}
+                      </div>
+                    </div>`;
+                })()}
+                <button id="open-onboarding-from-drawer" class="w-full py-2.5 rounded-full lg-fab font-bold">Soy Colaborador / Aliado · Registrarme</button>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- CHAT AURA -->
+          ${state.auraOpen ? `
+            <div class="absolute inset-0 bg-slate-950/45 backdrop-blur-xs z-[650] flex flex-col justify-end p-2.5 pointer-events-auto">
+              <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[86%] flex flex-col">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sm inline-flex items-center gap-2"><span class="aura-orb aura-orb-small"><span></span></span>Aura · Concierge Hype</span>
+                  <button id="close-aura" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
+                </div>
+                <div class="space-y-2 overflow-y-auto pr-1">
+                  ${state.auraMessages.map(m => `<div class="${m.from === 'aura' ? 'lg-float-card' : 'lg-pill-active'} rounded-2xl px-3 py-2 ${m.from === 'user' ? 'ml-10' : 'mr-10'}">${m.text}</div>`).join('')}
+                </div>
+                <div class="flex gap-1.5">
+                  <input id="aura-chat-input" class="aura-search-input flex-1 min-w-0 lg-fab rounded-full px-3.5 py-2.5 outline-none font-semibold" placeholder="Cuéntame el plan…" autocomplete="off" />
+                  <button id="aura-chat-send" class="lg-pill-active px-4 rounded-full font-bold">Enviar</button>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- HOJA FLOTANTE DE COTIZACIÓN DIRECTA DE TAXI -->
+          ${state.quickTaxiSheet ? `
+            <div class="absolute inset-0 bg-slate-950/45 backdrop-blur-xs z-[700] flex flex-col justify-end p-2.5 pointer-events-auto">
+              <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sm inline-flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-lg lg-icon-orb flex items-center justify-center">${ic('taxi', 'w-4 h-4')}</span>
+                    <span>Pedir Taxi hacia ${activeRest.short}</span>
+                  </span>
+                  <button id="close-qtaxi" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
+                </div>
+                <div class="space-y-2">
+                  <div class="lg-float-card rounded-2xl p-2.5 flex justify-between items-center">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center">${ic('taxi', 'w-4 h-4')}</span>
+                      <div><strong>Taxi / HX</strong><div class="lg-muted">Llega en 3 min · ${activeRest.etaMin} min de ruta</div></div>
+                    </div>
+                    <strong class="font-mono">MXN ${activeRest.taxiFare}</strong>
+                  </div>
+                  <div class="lg-float-card rounded-2xl p-2.5 flex justify-between items-center">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center">${ic('car', 'w-4 h-4')}</span>
+                      <div><strong>HX Confort</strong><div class="lg-muted">Cabina amplia y silenciosa</div></div>
+                    </div>
+                    <strong class="font-mono">MXN ${activeRest.comfortFare}</strong>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                  <button id="qtaxi-book-table-first" class="py-2.5 rounded-full lg-fab font-semibold inline-flex items-center justify-center gap-1.5">
+                    ${ic('utensils', 'w-3.5 h-3.5')}<span>Mesa + Taxi</span>
+                  </button>
+                  <button id="qtaxi-confirm-now" class="py-2.5 rounded-full lg-pill-active font-semibold inline-flex items-center justify-center gap-1.5">
+                    ${ic('taxi', 'w-3.5 h-3.5')}<span>Pedir Taxi ya</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+        `;
+
+        // Sync Real Geographic Map (Leaflet + CartoDB + OSRM)
+        syncLeafletMap(mapCanvas);
+
+        document.getElementById('live-gps-fab')?.addEventListener('click', () => {
+          if (state.usingLiveGps) {
+            state.usingLiveGps = false;
+            state.userCoords = { ...DEFAULT_USER_COORDS };
+            leafletState.lastFocusedKey = null;
+            renderAfterPhone();
+            return;
+          }
+          if (!navigator.geolocation) return;
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              state.usingLiveGps = true;
+              state.userCoords = {
+                lat: pos.coords.latitude,
+                lng: pos.coords.longitude,
+                label: 'Tú · GPS actual'
+              };
+              leafletState.lastFocusedKey = null;
+              renderAfterPhone();
+            },
+            () => {
+              // If permission denied, gently keep Acapulco base and re-fit bounds
+              leafletState.lastFocusedKey = null;
+              renderAfterPhone();
+            },
+            { enableHighAccuracy: true, timeout: 6000 }
+          );
+        });
+
+        document.getElementById('recenter-map-fab')?.addEventListener('click', () => {
+          const keys = Object.keys(RESTAURANTS);
+          state.selectedPinId = keys[(keys.indexOf(state.selectedPinId) + 1) % keys.length];
+          state.pinCardMinimized = false;
+          leafletState.lastFocusedKey = null;
+          renderAfterPhone();
+        });
+        document.getElementById('minimize-pin-card')?.addEventListener('click', () => {
+          state.pinCardMinimized = true;
+          renderAfterPhone();
+        });
+        document.getElementById('expand-pin-card')?.addEventListener('click', () => {
+          state.pinCardMinimized = false;
+          renderAfterPhone();
+        });
+        document.getElementById('open-detail-from-card')?.addEventListener('click', () => setScreen('detail'));
+        uiLayer.querySelectorAll('.pin-slot-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const r = RESTAURANTS[btn.dataset.restid];
+            state.selectedPinId = r.id;
+            state.restaurant = r.name;
+            state.paymentVariant = r.variant;
+            state.timeSlot = btn.dataset.slot;
+            state.checkoutStep = 'form';
+            setScreen('checkout');
+          });
+        });
+
+        const openHxDrawer = () => { state.hxDrawerOpen = true; renderAfterPhone(); };
+        document.getElementById('open-hx-drawer-btn')?.addEventListener('click', openHxDrawer);
+        document.getElementById('close-hx-drawer')?.addEventListener('click', () => { state.hxDrawerOpen = false; renderAfterPhone(); });
+        uiLayer.querySelectorAll('.hype-category-btn').forEach(btn => {
+          btn.addEventListener('click', () => { state.selectedCategory = btn.dataset.category; renderAfterPhone(); });
+        });
+        uiLayer.querySelectorAll('.mobility-tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => { state.mobilityTab = btn.dataset.mobilityTab; renderAfterPhone(); });
+        });
+        uiLayer.querySelectorAll('.service-item-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const item = btn.dataset.serviceItem;
+            state.hxDrawerOpen = false;
+            if (state.selectedCategory === 'movilidad') { state.quickTaxiSheet = true; }
+            else if (state.selectedCategory === 'mesas-clubes') { setScreen('detail'); return; }
+            else { state.searchFeedback = `${item} · filtrado en el mapa Hype`; }
+            renderAfterPhone();
+          });
+        });
+        document.getElementById('open-onboarding-from-drawer')?.addEventListener('click', () => {
+          state.hxDrawerOpen = false; state.accountMode = 'aliado'; state.partnerDraft.identity.mode = 'aliado'; setScreen('onboarding');
+        });
+
+        const openAura = (seedText) => {
+          state.auraOpen = true;
+          if (seedText) {
+            state.auraMessages.push({ from: 'user', text: seedText });
+            state.auraMessages.push({ from: 'aura', text: `Para “${seedText}” te propongo empezar por ${activeRest.name} (${activeRest.cuisine}) y sumar traslado Hype. ¿Lo armamos para ${state.guests} personas hoy?` });
+          }
+          renderAfterPhone();
+        };
+        const runAuraSearch = () => {
+          const input = document.getElementById('aura-search-input');
+          const query = (input?.value || '').trim();
+          state.auraDraft = query;
+          const result = window.HypeServices.classifySearch(query);
+          if (result.kind === 'place') {
+            const match = Object.values(RESTAURANTS).find(r => query.toLowerCase().includes(r.short.toLowerCase()));
+            if (match) { state.selectedPinId = match.id; state.pinCardMinimized = false; leafletState.lastFocusedKey = null; }
+            state.searchFeedback = `Mapa filtrado: ${query}`;
+            state.auraOpen = false;
+            renderAfterPhone();
+          } else {
+            state.searchFeedback = '';
+            openAura(query || null);
+          }
+        };
+        document.getElementById('aura-orb-btn')?.addEventListener('click', () => openAura(null));
+        document.getElementById('aura-search-submit')?.addEventListener('click', runAuraSearch);
+        document.getElementById('aura-search-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') runAuraSearch(); });
+        document.getElementById('close-aura')?.addEventListener('click', () => { state.auraOpen = false; renderAfterPhone(); });
+        const sendAuraChat = () => {
+          const input = document.getElementById('aura-chat-input');
+          const text = (input?.value || '').trim();
+          if (!text) return;
+          state.auraMessages.push({ from: 'user', text });
+          state.auraMessages.push({ from: 'aura', text: 'Lo reviso contra el catálogo activo de Hype y te confirmo disponibilidad antes de reservar. ¿Fecha, personas y alguna alergia?' });
+          renderAfterPhone();
+        };
+        document.getElementById('aura-chat-send')?.addEventListener('click', sendAuraChat);
+        document.getElementById('aura-chat-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendAuraChat(); });
+
+        const openQuickTaxi = () => { state.hxDrawerOpen = false; state.quickTaxiSheet = true; renderAfterPhone(); };
+        document.getElementById('pin-taxi-direct')?.addEventListener('click', openQuickTaxi);
+        document.getElementById('bottom-floating-taxi-fab')?.addEventListener('click', openQuickTaxi);
+        document.getElementById('close-qtaxi')?.addEventListener('click', () => { state.quickTaxiSheet = false; renderAfterPhone(); });
+        document.getElementById('qtaxi-book-table-first')?.addEventListener('click', () => {
+          state.quickTaxiSheet = false;
+          state.restaurant = activeRest.name;
+          state.paymentVariant = activeRest.variant;
+          state.checkoutStep = 'form';
+          setScreen('checkout');
+        });
+        document.getElementById('qtaxi-confirm-now')?.addEventListener('click', () => {
+          state.quickTaxiSheet = false;
+          state.restaurant = activeRest.name;
+          state.taxiTimingMode = 'now';
+          state.taxiDecision = 'added';
+          state.checkoutStep = 'final_pass';
+          setScreen('checkout');
+        });
+        document.getElementById('home-open-date')?.addEventListener('click', () => {
+          state.showDateModal = true;
+          setScreen('detail');
+        });
+        document.getElementById('go-account-btn')?.addEventListener('click', () => setScreen('account'));
+        document.getElementById('go-checkout-fab')?.addEventListener('click', () => setScreen('checkout'));
+
+      } else if (state.screen === 'account') {
+        const p = promos[state.promoIndex];
+        box.innerHTML = `
+          <!-- DETACHED FLOATING PROFILE HEADER ISLAND -->
+          <div class="px-3 pt-3 pb-1 shrink-0 z-10">
+            <div id="acc-header" class="lg-float-island rounded-2xl px-3.5 ${state.accountCompact ? 'py-2' : 'py-3.5'} flex items-center justify-between transition-all duration-200">
+              <div class="flex items-center gap-2.5">
+                <button id="acc-back-home" class="w-8 h-8 rounded-full lg-fab flex items-center justify-center">${ic('arrowLeft', 'w-4 h-4')}</button>
+                <div>
+                  <div class="${state.accountCompact ? 'text-sm' : 'text-base'} font-bold">Pedro Salgado</div>
+                  ${state.accountCompact ? '' : '<div class="text-xs lg-muted">Viajes y Sal a comer</div>'}
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs lg-pill px-2.5 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
+                  ${ic('check', 'w-3 h-3')}<span>AA 4.8:1</span>
+                </span>
+                <div class="${state.accountCompact ? 'w-8 h-8 text-xs' : 'w-10 h-10 text-sm'} rounded-full flex items-center justify-center font-bold shadow-md border border-white/70" style="background:#0E8345; color:#FFFFFF;">PS</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="acc-scroll" class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-24 space-y-3.5 text-xs">
+            <!-- 3 Floating Quick Action Glass Cards -->
+            <div class="grid grid-cols-3 gap-2.5 text-center">
+              <button id="acc-go-res" class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
+                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('utensils', 'w-4 h-4')}</span>
+                <span>Reservas</span>
+              </button>
+              <button id="acc-go-rides" class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
+                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('taxi', 'w-4 h-4')}</span>
+                <span>Viajes</span>
+              </button>
+              <div class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
+                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('wallet', 'w-4 h-4')}</span>
+                <span>Billetera</span>
+              </div>
+            </div>
+
+            <!-- Cuenta única: selector Explorador / Aliado -->
+            <div class="lg-float-card rounded-2xl p-3 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold">Modo de cuenta</div>
+                  <div class="lg-muted">Una sola cuenta para explorar y colaborar</div>
+                </div>
+                <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${state.partnerDraft.status}</span>
+              </div>
+              <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
+                <button data-account-mode="explorador" class="account-mode-btn py-2 rounded-full font-bold ${state.accountMode === 'explorador' ? 'lg-pill-active' : 'lg-muted'}">Explorador</button>
+                <button data-account-mode="aliado" class="account-mode-btn py-2 rounded-full font-bold ${state.accountMode === 'aliado' ? 'lg-pill-active' : 'lg-muted'}">Colaborador / Aliado</button>
+              </div>
+              ${state.accountMode === 'aliado' ? '<button id="acc-open-onboarding" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Continuar registro de Aliado / Staff</button>' : ''}
+            </div>
+
+            <!-- Floating Emerald Allergy Card (Checked by Default) -->
+            <div class="lg-emerald rounded-2xl p-3.5 space-y-2.5">
+              <div class="flex items-start gap-2.5">
+                <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('leaf', 'w-4 h-4')}</span>
+                <div>
+                  <div class="font-bold">Alergias de tu perfil (Por defecto)</div>
+                  <div class="opacity-85">Marcadas automáticamente al reservar mesa</div>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${ALL_PROFILE_ALLERGIES.map(alg => {
+                  const isOn = state.profileAllergies.includes(alg);
+                  return `
+                    <button data-palg="${alg}" class="prof-alg-btn px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1 transition ${isOn ? 'lg-pill-active' : 'lg-pill opacity-75'}">
+                      ${ic(isOn ? 'check' : 'plus', 'w-3 h-3')}<span>${alg}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Floating Single Promo Carousel Card -->
+            ${state.promoDismissed ? '' : `
+              <div class="lg-float-card rounded-2xl p-3 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold inline-flex items-center gap-1.5">${ic('sparkles', 'w-3.5 h-3.5')}<span>${p.title}</span></span>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button id="prev-promo" class="lg-fab w-6 h-6 rounded-full flex items-center justify-center">${ic('chevLeft', 'w-3.5 h-3.5')}</button>
+                    <span class="font-mono px-1">${p.badge}</span>
+                    <button id="next-promo" class="lg-fab w-6 h-6 rounded-full flex items-center justify-center">${ic('chevRight', 'w-3.5 h-3.5')}</button>
+                    <button id="close-promo" class="w-6 h-6 rounded-full flex items-center justify-center opacity-70">${ic('close', 'w-3.5 h-3.5')}</button>
+                  </div>
+                </div>
+                <p class="lg-muted">${p.desc}</p>
+              </div>
+            `}
+
+            <!-- Floating Category Cards -->
+            <div class="space-y-1.5">
+              <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Movilidad y Experiencias</div>
+              <div class="lg-float-card rounded-2xl divide-y divide-white/25">
+                <div class="p-3 flex items-center justify-between">
+                  <span class="inline-flex items-center gap-2.5">${ic('utensils', 'w-4 h-4')}<span>Mis reservas para salir a comer</span></span>
+                  <span class="font-semibold inline-flex items-center gap-1">1 activa ${ic('chevRight', 'w-3.5 h-3.5')}</span>
+                </div>
+                <div class="p-3 flex items-center justify-between">
+                  <span class="inline-flex items-center gap-2.5">${ic('taxi', 'w-4 h-4')}<span>Mis viajes y taxis programados</span></span>
+                  ${ic('chevRight', 'w-3.5 h-3.5 opacity-60')}
+                </div>
+                <div class="p-3 flex items-center justify-between">
+                  <span class="inline-flex items-center gap-2.5">${ic('heart', 'w-4 h-4')}<span>Restaurantes y destinos guardados</span></span>
+                  ${ic('chevRight', 'w-3.5 h-3.5 opacity-60')}
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Cuenta y Seguridad</div>
+              <div class="lg-float-card rounded-2xl divide-y divide-white/25">
+                <div class="p-3 flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    ${ic('shield', 'w-4 h-4')}
+                    <div>
+                      <div class="font-semibold">Cuenta y seguridad HX</div>
+                      <div class="lg-muted">Configuración unificada</div>
+                    </div>
+                  </div>
+                  ${ic('chevRight', 'w-3.5 h-3.5 opacity-60')}
+                </div>
+                <div class="p-3 flex items-center justify-between">
+                  <span class="inline-flex items-center gap-2.5">${ic('help', 'w-4 h-4')}<span>Ayuda con Viajes o Reservas</span></span>
+                  ${ic('chevRight', 'w-3.5 h-3.5 opacity-60')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FLOATING ACTION CAPSULE AT BOTTOM OF ACCOUNT -->
+          <div class="absolute bottom-3 inset-x-4 z-10">
+            <button id="test-sync-checkout" class="w-full py-2.5 px-4 rounded-full lg-pill-active font-semibold text-xs shadow-xl flex items-center justify-between active:scale-95 transition">
+              <span class="inline-flex items-center gap-2">${ic('leaf', 'w-4 h-4')}<span>Aplicar ${state.profileAllergies.length} alergias en mi reserva</span></span>
+              ${ic('arrowRight', 'w-4 h-4')}
+            </button>
+          </div>
+        `;
+
+        const scroller = document.getElementById('acc-scroll');
+        scroller?.addEventListener('scroll', () => {
+          const shouldCompact = scroller.scrollTop > 22;
+          if (shouldCompact !== state.accountCompact) {
+            state.accountCompact = shouldCompact;
+            const hdr = document.getElementById('acc-header');
+            if (hdr) hdr.className = `lg-float-island rounded-2xl px-3.5 ${shouldCompact ? 'py-2' : 'py-3.5'} flex items-center justify-between transition-all duration-200`;
+          }
+        });
+        document.getElementById('acc-back-home')?.addEventListener('click', () => setScreen('home'));
+        document.getElementById('acc-go-res')?.addEventListener('click', () => setScreen('checkout'));
+        document.getElementById('acc-go-rides')?.addEventListener('click', () => setScreen('home'));
+        box.querySelectorAll('.prof-alg-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            const alg = b.dataset.palg;
+            if (state.profileAllergies.includes(alg)) {
+              state.profileAllergies = state.profileAllergies.filter(x => x !== alg);
+              state.checkedBookingProfileAllergies = state.checkedBookingProfileAllergies.filter(x => x !== alg);
+            } else {
+              state.profileAllergies.push(alg);
+              if (!state.checkedBookingProfileAllergies.includes(alg)) state.checkedBookingProfileAllergies.push(alg);
+            }
+            renderAfterPhone();
+          });
+        });
+        box.querySelectorAll('.account-mode-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            state.accountMode = b.dataset.accountMode;
+            state.partnerDraft.identity.mode = state.accountMode;
+            renderAfterPhone();
+          });
+        });
+        document.getElementById('acc-open-onboarding')?.addEventListener('click', () => setScreen('onboarding'));
+        document.getElementById('test-sync-checkout')?.addEventListener('click', () => {
+          state.checkedBookingProfileAllergies = [...state.profileAllergies];
+          state.checkoutStep = 'form';
+          setScreen('checkout');
+        });
+        document.getElementById('prev-promo')?.addEventListener('click', () => { state.promoIndex = (state.promoIndex + promos.length - 1) % promos.length; renderAfterPhone(); });
+        document.getElementById('next-promo')?.addEventListener('click', () => { state.promoIndex = (state.promoIndex + 1) % promos.length; renderAfterPhone(); });
+        document.getElementById('close-promo')?.addEventListener('click', () => { state.promoDismissed = true; renderAfterPhone(); });
+
+      } else if (state.screen === 'detail') {
+        const activeRest = getActiveRest();
+        const slots = ['7:00 p. m.', '7:30 p. m.', '8:00 p. m.', '8:30 p. m.', '9:00 p. m.', '9:30 p. m.', '10:00 p. m.', '10:30 p. m.'];
+        box.innerHTML = `
+          <!-- FLOATING TOP FABS + FLOATING SEGMENTED TAB CAPSULE -->
+          <div class="px-3 pt-3 pb-1.5 space-y-2 text-xs shrink-0 z-10">
+            <div class="flex items-center justify-between gap-2">
+              <button id="back-home" class="lg-fab w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition">${ic('arrowLeft', 'w-4 h-4')}</button>
+              <div class="lg-float-island px-3.5 py-1.5 rounded-full font-bold truncate max-w-[200px]">${activeRest.name}</div>
+              <div class="flex items-center gap-1.5">
+                <button class="lg-fab w-9 h-9 rounded-full flex items-center justify-center">${ic('heart', 'w-4 h-4')}</button>
+                <button class="lg-fab w-9 h-9 rounded-full flex items-center justify-center">${ic('share', 'w-4 h-4')}</button>
+              </div>
+            </div>
+
+            <!-- Floating Segmented Scrollspy Capsule -->
+            <div class="lg-float-island p-1 rounded-full grid grid-cols-3 gap-1 text-center">
+              <button data-dtab="reservas" class="dtab-btn py-1 rounded-full font-semibold transition ${state.detailTab === 'reservas' ? 'lg-pill-active' : 'lg-muted'}">Reservas</button>
+              <button data-dtab="info" class="dtab-btn py-1 rounded-full font-semibold transition ${state.detailTab === 'info' ? 'lg-pill-active' : 'lg-muted'}">Información</button>
+              <button data-dtab="soporte" class="dtab-btn py-1 rounded-full font-semibold transition ${state.detailTab === 'soporte' ? 'lg-pill-active' : 'lg-muted'}">Traslado</button>
+            </div>
+          </div>
+
+          <div id="detail-scroll" class="flex-1 overflow-y-auto px-3.5 pt-2 pb-24 space-y-3.5 text-xs">
+            <div id="sec-reservas" class="space-y-3">
+              <!-- Floating Restaurant Overview Card -->
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-sm">${activeRest.name}</div>
+                    <div class="lg-muted mt-0.5">${activeRest.cuisine}</div>
+                  </div>
+                  <span class="lg-pill px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1 shrink-0">
+                    ${ic('star', 'w-3.5 h-3.5')}<span>${activeRest.rating}</span>
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 pt-1">
+                  <span class="lg-pill px-2.5 py-1 rounded-full font-medium inline-flex items-center gap-1">
+                    ${ic(activeRest.badgeIcon, 'w-3.5 h-3.5')}<span>${activeRest.badgeText}</span>
+                  </span>
+                  <span class="lg-pill px-2.5 py-1 rounded-full font-medium inline-flex items-center gap-1">
+                    ${ic('taxi', 'w-3.5 h-3.5')}<span>A ${activeRest.etaMin} min en taxi</span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- Floating Time Slots Grid Card -->
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sm">Horarios disponibles</span>
+                  <span class="lg-subtle font-medium">OpenTable</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  ${slots.map(s => `
+                    <button data-slot="${s}" class="pick-detail-slot py-2 rounded-xl lg-fab font-semibold hover-lift active:scale-95 transition text-center">${s}</button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div id="sec-info" class="lg-float-card rounded-2xl p-3.5 space-y-2">
+              <div class="font-bold text-sm">Detalles del lugar</div>
+              <div class="divide-y divide-white/25">
+                <div class="py-2 flex justify-between items-center">
+                  <span class="lg-subtle inline-flex items-center gap-2">${ic('share', 'w-3.5 h-3.5')}<span>Sitio web oficial</span></span>
+                  <span class="font-semibold">caminoreal.com</span>
+                </div>
+                <div class="py-2 flex justify-between items-center">
+                  <span class="lg-subtle inline-flex items-center gap-2">${ic('sparkles', 'w-3.5 h-3.5')}<span>Código de vestimenta</span></span>
+                  <span class="font-medium">Casual elegante</span>
+                </div>
+                <div class="py-2 flex justify-between items-center">
+                  <span class="lg-subtle inline-flex items-center gap-2">${ic('taxi', 'w-3.5 h-3.5')}<span>Punto de descenso</span></span>
+                  <span class="font-medium">Bahía frente a recepción</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="sec-soporte" class="lg-float-card rounded-2xl p-3.5 space-y-2.5">
+              <div class="font-bold text-sm">Mapa y movilidad</div>
+              <button id="explore-more-btn" class="w-full py-2.5 rounded-full lg-fab font-semibold inline-flex items-center justify-center gap-1.5">
+                ${ic('pin', 'w-3.5 h-3.5')}<span>Volver al mapa de restaurantes</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- DETACHED FLOATING DUAL ACTION BAR AT BOTTOM -->
+          <div class="absolute bottom-3 inset-x-3.5 z-10 flex items-center gap-2 text-xs">
+            <button id="detail-quote-ride" class="lg-float-island px-3.5 py-2.5 rounded-full font-semibold inline-flex items-center gap-1.5 active:scale-95 transition shrink-0">
+              ${ic('taxi', 'w-4 h-4')}<span>MXN ${activeRest.taxiFare}</span>
+            </button>
+            <button id="open-sheet-btn" class="flex-1 lg-pill-active py-2.5 px-4 rounded-full font-semibold inline-flex items-center justify-between shadow-xl active:scale-95 transition">
+              <span class="inline-flex items-center gap-1.5">${ic('calendar', 'w-4 h-4')}<span>${state.guests} pers. · ${state.dateLabel}</span></span>
+              ${ic('chevDown', 'w-3.5 h-3.5')}
+            </button>
+          </div>
+
+          <!-- DETACHED SPATIAL FLOATING BOTTOM SHEET -->
+          ${state.showDateModal ? `
+            <div class="absolute inset-0 bg-slate-950/45 backdrop-blur-xs z-20 flex flex-col justify-end p-2.5">
+              <div class="w-full lg-float-island rounded-3xl p-4 space-y-3.5 text-xs">
+                <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sm">Encuentra una reserva</span>
+                  <button id="close-sheet-btn" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
+                </div>
+                <div class="flex items-center justify-between py-1">
+                  <span class="font-semibold inline-flex items-center gap-2">${ic('users', 'w-4 h-4')}<span>Comensales</span></span>
+                  <div class="flex items-center gap-3">
+                    <button id="dec-g" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('minus', 'w-3.5 h-3.5')}</button>
+                    <span class="font-bold text-sm w-4 text-center">${state.guests}</span>
+                    <button id="inc-g" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('plus', 'w-3.5 h-3.5')}</button>
+                  </div>
+                </div>
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="font-semibold inline-flex items-center gap-1.5">${ic('calendar', 'w-4 h-4')}<span>${state.dateLabel}</span></span>
+                    <button id="toggle-cal-btn" class="font-semibold underline">
+                      ${state.showFullCalendar ? 'Vista semanal' : 'Calendario mensual'}
+                    </button>
+                  </div>
+                  <div class="grid grid-cols-7 gap-1 text-center lg-subtle font-medium">
+                    <span>Dom</span><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span>
+                  </div>
+                  <div class="grid grid-cols-7 gap-1 text-center">
+                    ${(state.showFullCalendar
+                      ? [29,30,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+                      : [29,30,1,2,3,4,5]
+                    ).map(d => `
+                      <button data-day="${d}" class="day-pill py-1.5 rounded-full font-semibold ${state.selectedDay === d ? 'lg-pill-active' : 'lg-fab'}">${d}</button>
+                    `).join('')}
+                  </div>
+                </div>
+                <button id="apply-sheet-btn" class="w-full py-2.5 rounded-full lg-pill-active font-semibold">
+                  Aplicar · ${state.guests} ${state.guests === 1 ? 'comensal' : 'comensales'}
+                </button>
+              </div>
+            </div>
+          ` : ''}
+        `;
+
+        document.getElementById('back-home')?.addEventListener('click', () => setScreen('home'));
+        document.getElementById('explore-more-btn')?.addEventListener('click', () => setScreen('home'));
+        document.getElementById('detail-quote-ride')?.addEventListener('click', () => {
+          state.quickTaxiSheet = true;
+          setScreen('home');
+        });
+        document.getElementById('open-sheet-btn')?.addEventListener('click', () => { state.showDateModal = true; renderAfterPhone(); });
+        document.getElementById('close-sheet-btn')?.addEventListener('click', () => { state.showDateModal = false; renderAfterPhone(); });
+        document.getElementById('apply-sheet-btn')?.addEventListener('click', () => { state.showDateModal = false; renderAfterPhone(); });
+        document.getElementById('dec-g')?.addEventListener('click', () => { if (state.guests > 1) state.guests--; renderAfterPhone(); });
+        document.getElementById('inc-g')?.addEventListener('click', () => { if (state.guests < 10) state.guests++; renderAfterPhone(); });
+        document.getElementById('toggle-cal-btn')?.addEventListener('click', () => { state.showFullCalendar = !state.showFullCalendar; renderAfterPhone(); });
+        box.querySelectorAll('.day-pill').forEach(b => {
+          b.addEventListener('click', () => {
+            const d = Number(b.dataset.day);
+            state.selectedDay = d;
+            state.dateLabel = d === 29 ? 'Hoy, 29 nov' : (d === 30 ? 'Lun, 30 nov' : `${d} dic`);
+            renderAfterPhone();
+          });
+        });
+        box.querySelectorAll('.pick-detail-slot').forEach(b => {
+          b.addEventListener('click', () => {
+            state.restaurant = activeRest.name;
+            state.paymentVariant = activeRest.variant;
+            state.timeSlot = b.dataset.slot;
+            state.checkoutStep = 'form';
+            setScreen('checkout');
+          });
+        });
+        const dScroll = document.getElementById('detail-scroll');
+        dScroll?.addEventListener('scroll', () => {
+          const st = dScroll.scrollTop;
+          const nextTab = st > 235 ? 'soporte' : (st > 140 ? 'info' : 'reservas');
+          if (nextTab !== state.detailTab) {
+            state.detailTab = nextTab;
+            box.querySelectorAll('.dtab-btn').forEach(btn => {
+              const active = btn.dataset.dtab === nextTab;
+              btn.className = `dtab-btn py-1 rounded-full font-semibold transition ${active ? 'lg-pill-active' : 'lg-muted'}`;
+            });
+          }
+        });
+        box.querySelectorAll('.dtab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.detailTab = btn.dataset.dtab;
+            const targetId = state.detailTab === 'reservas' ? 'sec-reservas' : (state.detailTab === 'info' ? 'sec-info' : 'sec-soporte');
+            document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' });
+          });
+        });
+
+      } else {
+        // SCREEN 4: FLOATING LIQUID GLASS CHECKOUT -> FLOATING TAXI FLOW -> FLOATING UNIFIED PASS
+        const activeRest = getActiveRest();
+        const isPrepay = state.paymentVariant === 'prepay';
+        const prepayTotal = state.guests * state.prepayPerGuest;
+        const holdTotal = state.guests * state.holdPerGuest;
+        const kitchenLine = buildKitchenPreview();
+        const suggestedPickup = getPickupSuggestion(state.timeSlot, activeRest.etaMin);
+        const baseFare = activeRest.taxiFare;
+        const chosenTierObj = TAXI_TIERS.find(t => t.id === state.selectedTaxiTier) || TAXI_TIERS[0];
+        const chosenFare = Math.round(baseFare * chosenTierObj.mult);
+        const totalTaxiFare = state.includeReturnTaxi ? Math.round(chosenFare * 1.85) : chosenFare;
+
+        // STEP 4B: FLOATING POST-RESERVATION TAXI FLOW
+        if (state.checkoutStep === 'taxi_offer') {
+          box.innerHTML = `
+            <div class="px-3 pt-3 pb-1 shrink-0 z-10">
+              <div class="lg-float-island rounded-2xl px-3 py-2 flex items-center justify-between text-xs">
+                <button id="back-to-form" class="w-8 h-8 rounded-full lg-fab flex items-center justify-center">${ic('arrowLeft', 'w-4 h-4')}</button>
+                <span class="font-bold">Traslado opcional a tu mesa</span>
+                <span class="lg-pill px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1">
+                  ${ic('check', 'w-3.5 h-3.5')}<span>Mesa lista</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-32 space-y-3 text-xs">
+              <div class="lg-emerald rounded-2xl p-3 flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('check', 'w-4 h-4')}</span>
+                <div>
+                  <div class="font-bold">Mesa confirmada en ${isPrepay ? 'Cello at Banyan Tree' : state.restaurant}</div>
+                  <div class="opacity-90">${state.dateLabel} · ${state.timeSlot} · ${state.guests} personas</div>
+                </div>
+              </div>
+
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
+                <div class="flex items-start gap-2.5">
+                  <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('taxi', 'w-4 h-4')}</span>
+                  <div>
+                    <div class="font-bold text-sm">¿Pedir o programar un taxi?</div>
+                    <p class="lg-muted mt-0.5">Llega puntual sin preocuparte por estacionamiento.</p>
+                  </div>
+                </div>
+
+                <div class="lg-float-card p-1 rounded-full grid grid-cols-2 gap-1 text-center">
+                  <button data-tmode="scheduled" class="tmode-btn py-1.5 px-2 rounded-full font-semibold inline-flex items-center justify-center gap-1 transition ${state.taxiTimingMode === 'scheduled' ? 'lg-pill-active' : 'lg-muted'}">
+                    ${ic('clock', 'w-3.5 h-3.5')}<span>Recogida ${suggestedPickup}</span>
+                  </button>
+                  <button data-tmode="now" class="tmode-btn py-1.5 px-2 rounded-full font-semibold inline-flex items-center justify-center gap-1 transition ${state.taxiTimingMode === 'now' ? 'lg-pill-active' : 'lg-muted'}">
+                    ${ic('taxi', 'w-3.5 h-3.5')}<span>Salir ahora (3 min)</span>
+                  </button>
+                </div>
+
+                <div class="space-y-2">
+                  ${TAXI_TIERS.map(tier => {
+                    const fare = Math.round(baseFare * tier.mult);
+                    const sel = state.selectedTaxiTier === tier.id;
+                    return `
+                      <button data-tier="${tier.id}" class="tier-btn w-full p-2.5 rounded-2xl flex items-center justify-between text-left hover-lift transition ${sel ? 'lg-pill-active' : 'lg-fab'}">
+                        <div class="flex items-center gap-2.5">
+                          <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic(tier.icon, 'w-4 h-4')}</span>
+                          <div>
+                            <div class="font-bold">${tier.name}</div>
+                            <div class="opacity-80">${tier.desc}</div>
+                          </div>
+                        </div>
+                        <span class="font-mono font-bold">MXN ${fare}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+
+                <label class="lg-fab rounded-2xl p-2.5 flex items-center justify-between cursor-pointer">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('refresh', 'w-4 h-4')}</span>
+                    <div>
+                      <div class="font-semibold">Incluir taxi de regreso (-15 %)</div>
+                      <div class="lg-muted">Al concluir tu estancia (~2 h 30 min)</div>
+                    </div>
+                  </div>
+                  <input id="toggle-return-taxi" type="checkbox" ${state.includeReturnTaxi ? 'checked' : ''} class="w-4 h-4" />
+                </label>
+              </div>
+            </div>
+
+            <!-- DETACHED FLOATING ACTION ISLAND -->
+            <div class="absolute bottom-3 inset-x-3.5 z-10 lg-float-island rounded-3xl p-2.5 space-y-1.5 text-xs">
+              <button id="accept-taxi-btn" class="w-full py-2.5 rounded-full lg-pill-active font-bold inline-flex items-center justify-center gap-2 active:scale-95 transition">
+                ${ic('taxi', 'w-4 h-4')}
+                <span>${state.taxiTimingMode === 'now' ? 'Pedir Taxi ahora' : `Programar ${chosenTierObj.name}`} · MXN ${totalTaxiFare}</span>
+              </button>
+              <button id="skip-taxi-btn" class="w-full py-2 rounded-full lg-fab font-semibold inline-flex items-center justify-center gap-1.5">
+                <span>Llegaré por mi cuenta · Omitir</span>
+                ${ic('arrowRight', 'w-3.5 h-3.5')}
+              </button>
+            </div>
+          `;
+
+          document.getElementById('back-to-form')?.addEventListener('click', () => { state.checkoutStep = 'form'; renderAfterPhone(); });
+          box.querySelectorAll('.tmode-btn').forEach(b => {
+            b.addEventListener('click', () => { state.taxiTimingMode = b.dataset.tmode; renderAfterPhone(); });
+          });
+          box.querySelectorAll('.tier-btn').forEach(b => {
+            b.addEventListener('click', () => { state.selectedTaxiTier = b.dataset.tier; renderAfterPhone(); });
+          });
+          document.getElementById('toggle-return-taxi')?.addEventListener('change', e => {
+            state.includeReturnTaxi = e.target.checked;
+            renderAfterPhone();
+          });
+          const persistPass = async (decision) => {
+            state.taxiDecision = decision;
+            state.checkoutStep = 'final_pass';
+            state.firebaseFolio = 'Sincronizando con Firebase...';
+            renderAfterPhone();
+            window.trackUXEvent?.('ux_post_booking_taxi', {
+              decision,
+              restaurant: isPrepay ? 'Cello at Banyan Tree' : state.restaurant,
+              payment_variant: state.paymentVariant,
+              guests: state.guests,
+              allergy_scope: state.allergyScope,
+              taxi_tier: decision === 'added' ? chosenTierObj.id : 'none',
+              include_return: decision === 'added' ? state.includeReturnTaxi : false
+            });
+            if (window.saveReservationToFirebase) {
+              const res = await window.saveReservationToFirebase({
+                restaurant: isPrepay ? 'Cello at Banyan Tree' : state.restaurant,
+                date: state.dateLabel,
+                timeSlot: state.timeSlot,
+                guests: state.guests,
+                paymentVariant: state.paymentVariant,
+                paidTodayMXN: isPrepay ? prepayTotal : 0,
+                kitchenAllergyNote: kitchenLine,
+                taxiDecision: decision,
+                taxiTier: decision === 'added' ? chosenTierObj.name : null,
+                taxiFareMXN: decision === 'added' ? totalTaxiFare : 0
+              });
+              state.firebaseFolio = res.ok ? `RTDB ${res.id}` : `Folio ${res.id}`;
+              renderAfterPhone();
+            }
+          };
+
+          document.getElementById('accept-taxi-btn')?.addEventListener('click', () => persistPass('added'));
+          document.getElementById('skip-taxi-btn')?.addEventListener('click', () => persistPass('skipped'));
+          return;
+        }
+
+        // STEP 4C: FLOATING UNIFIED PASS
+        if (state.checkoutStep === 'final_pass') {
+          box.innerHTML = `
+            <div class="flex-1 overflow-y-auto px-4 pt-6 pb-24 space-y-3.5 text-xs flex flex-col justify-center">
+              <div class="text-center space-y-1.5">
+                <div class="w-12 h-12 rounded-2xl lg-emerald mx-auto flex items-center justify-center">${ic('check', 'w-6 h-6')}</div>
+                <div class="text-base font-bold">Pase Unificado de Salida</div>
+                <div class="lg-muted">${isPrepay ? 'Cello at Banyan Tree' : state.restaurant} · ${state.dateLabel}</div>
+                ${state.firebaseFolio ? `<div class="inline-block lg-pill px-2.5 py-0.5 rounded-full font-mono text-xs">${state.firebaseFolio}</div>` : ''}
+              </div>
+
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
+                <div class="flex items-center gap-2 font-bold">
+                  <span class="w-7 h-7 rounded-lg lg-icon-orb flex items-center justify-center">${ic('utensils', 'w-3.5 h-3.5')}</span>
+                  <span>Mesa Confirmada (${state.timeSlot} · ${state.guests} pers.)</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="lg-muted">Cobrado hoy en mesa:</span>
+                  <strong>${isPrepay ? `MXN ${prepayTotal}.00 (100 % abonado)` : 'MXN 0.00'}</strong>
+                </div>
+                <div class="pt-1.5 border-t border-white/25 flex items-start gap-1.5">
+                  ${ic('leaf', 'w-3.5 h-3.5 mt-0.5')}
+                  <span><strong>Cocina:</strong> ${kitchenLine}</span>
+                </div>
+              </div>
+
+              ${state.taxiDecision === 'added' ? `
+                <div class="lg-emerald rounded-2xl p-3.5 space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold inline-flex items-center gap-2">${ic(chosenTierObj.icon, 'w-4 h-4')}<span>${chosenTierObj.name} ${state.taxiTimingMode === 'now' ? 'en camino' : 'programado'}</span></span>
+                    <span class="font-mono font-bold">MXN ${totalTaxiFare}</span>
+                  </div>
+                  <div>
+                    ${state.taxiTimingMode === 'now'
+                      ? 'Conductor asignado a 3 min de Hotel Princess.'
+                      : `Recogida automática a las <strong>${suggestedPickup}</strong>${state.includeReturnTaxi ? ' + Regreso incluido' : ''}.`}
+                  </div>
+                </div>
+              ` : `
+                <div class="lg-float-card rounded-2xl p-3 flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center">${ic('taxi', 'w-4 h-4')}</span>
+                    <div>
+                      <div class="font-semibold">Sin taxi asignado</div>
+                      <div class="lg-muted">Solicítalo en 1 toque cuando gustes</div>
+                    </div>
+                  </div>
+                  <button id="reopen-taxi-offer" class="lg-pill-active px-3 py-1.5 rounded-full font-semibold">Pedir Taxi</button>
+                </div>
+              `}
+            </div>
+
+            <!-- Floating Bottom Action Capsules -->
+            <div class="absolute bottom-3 inset-x-4 z-10 grid grid-cols-2 gap-2 text-xs">
+              <button id="go-map-from-pass" class="py-2.5 rounded-full lg-float-island font-semibold inline-flex items-center justify-center gap-1.5">
+                ${ic('pin', 'w-3.5 h-3.5')}<span>Ver en Mapa</span>
+              </button>
+              <button id="reset-checkout" class="py-2.5 rounded-full lg-pill-active font-semibold inline-flex items-center justify-center gap-1.5">
+                ${ic('refresh', 'w-3.5 h-3.5')}<span>Editar flujo</span>
+              </button>
+            </div>
+          `;
+          document.getElementById('reopen-taxi-offer')?.addEventListener('click', () => { state.checkoutStep = 'taxi_offer'; renderAfterPhone(); });
+          document.getElementById('go-map-from-pass')?.addEventListener('click', () => setScreen('home'));
+          document.getElementById('reset-checkout')?.addEventListener('click', () => {
+            state.checkoutStep = 'form';
+            state.timerSec = 290;
+            state.timerExpired = false;
+            renderAfterPhone();
+          });
+          return;
+        }
+
+        // STEP 4A: SPATIAL FLOATING CHECKOUT
+        box.innerHTML = `
+          <!-- FLOATING TOP ISLAND WITH VARIANT CAPSULES -->
+          <div class="px-3 pt-3 pb-1 shrink-0 z-10">
+            <div class="lg-float-island rounded-2xl p-2.5 space-y-2 text-xs">
+              <div class="flex items-center justify-between">
+                <button id="chk-back" class="w-8 h-8 rounded-full lg-fab flex items-center justify-center">${ic('arrowLeft', 'w-4 h-4')}</button>
+                <span class="font-bold">Confirmar reservación</span>
+                <div class="flex items-center gap-1.5">
+                  <button id="jump-taxi-step" class="lg-fab px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1" title="Ver paso opcional de Taxi">
+                    ${ic('taxi', 'w-3.5 h-3.5')}<span>Taxi</span>
+                  </button>
+                  <button id="sim-expire" class="lg-fab px-2 py-1 rounded-full font-mono" title="Simular expiración 0:00">0:00</button>
+                </div>
+              </div>
+              <div class="lg-float-card p-1 rounded-full grid grid-cols-2 gap-1">
+                <button data-pvar="hold" class="pvar-btn py-1 px-2 rounded-full font-semibold inline-flex items-center justify-center gap-1.5 transition ${!isPrepay ? 'lg-pill-active' : 'lg-muted'}">
+                  ${ic('shield', 'w-3.5 h-3.5')}<span>A: Garantía MXN 0</span>
+                </button>
+                <button data-pvar="prepay" class="pvar-btn py-1 px-2 rounded-full font-semibold inline-flex items-center justify-center gap-1.5 transition ${isPrepay ? 'lg-pill-active' : 'lg-muted'}">
+                  ${ic('card', 'w-3.5 h-3.5')}<span>B: Prepago consumo</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- SCROLLABLE FLOATING CARDS (Clears Floating Payment Island at bottom) -->
+          <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-36 space-y-3 text-xs">
+            <!-- Floating Summary Card -->
+            <div class="lg-float-card rounded-2xl p-3 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="space-y-0.5">
+                  <div class="font-bold text-sm">${isPrepay ? 'Cello at Banyan Tree' : state.restaurant}</div>
+                  <div class="lg-muted flex items-center gap-1.5">${ic('calendar', 'w-3.5 h-3.5')}<span>${state.dateLabel} a las <strong>${state.timeSlot}</strong></span></div>
+                  <div class="lg-muted flex items-center gap-1.5">${ic('users', 'w-3.5 h-3.5')}<span>${state.guests} ${state.guests === 1 ? 'comensal' : 'comensales'} · Mesa estándar</span></div>
+                </div>
+                <button id="toggle-inline-edit" class="lg-fab px-3 py-1 rounded-full font-semibold shrink-0">
+                  ${state.editingSlot ? 'Listo' : 'Cambiar'}
+                </button>
+              </div>
+
+              ${state.editingSlot ? `
+                <div class="pt-2 border-t border-white/25 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="font-medium">Comensales:</span>
+                    <div class="flex items-center gap-2">
+                      <button id="chk-dec-g" class="w-6 h-6 rounded-full lg-fab flex items-center justify-center">${ic('minus', 'w-3 h-3')}</button>
+                      <span class="font-bold">${state.guests}</span>
+                      <button id="chk-inc-g" class="w-6 h-6 rounded-full lg-fab flex items-center justify-center">${ic('plus', 'w-3 h-3')}</button>
+                    </div>
+                  </div>
+                  <div class="flex gap-1.5">
+                    ${['9:30 p. m.', '11:00 p. m.', '11:15 p. m.'].map(t => `
+                      <button data-ts="${t}" class="chk-slot flex-1 py-1 rounded-full font-semibold ${state.timeSlot === t ? 'lg-pill-active' : 'lg-fab'}">${t}</button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+
+            <!-- Floating Financial Policy Card -->
+            ${!isPrepay ? `
+              <div class="lg-emerald rounded-2xl p-3.5 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold inline-flex items-center gap-1.5">${ic('shield', 'w-4 h-4')}<span>Garantía sin cobro hoy</span></span>
+                  <button id="open-help-btn" class="font-semibold underline inline-flex items-center gap-1">${ic('help', 'w-3.5 h-3.5')}<span>Detalle</span></button>
+                </div>
+                <div class="flex justify-between"><span>Cobro hoy:</span><strong class="font-mono">MXN 0.00</strong></div>
+                <div class="flex justify-between"><span>Cancelación gratis:</span><strong>Hasta 24 h antes</strong></div>
+                <div class="opacity-90 pt-1 border-t border-current/15">
+                  Solo ante inasistencia aplica <strong>MXN ${state.holdPerGuest} / persona</strong> (Total: <strong>MXN ${holdTotal}</strong>).
+                </div>
+              </div>
+            ` : `
+              <div class="lg-indigo rounded-2xl p-3.5 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold inline-flex items-center gap-1.5">${ic('card', 'w-4 h-4')}<span>Prepago 100 % abonado al consumo</span></span>
+                  <button id="open-help-btn" class="font-semibold underline inline-flex items-center gap-1">${ic('help', 'w-3.5 h-3.5')}<span>Detalle</span></button>
+                </div>
+                <div class="lg-float-card rounded-xl p-2.5 space-y-1">
+                  <div class="flex justify-between"><span>Prepago (MXN ${state.prepayPerGuest} × ${state.guests}):</span><strong class="font-mono">MXN ${prepayTotal}.00</strong></div>
+                  <div class="flex justify-between font-semibold"><span>Saldo a favor en tu mesa:</span><span class="font-mono">-MXN ${prepayTotal}.00 (100 %)</span></div>
+                </div>
+                <label class="flex items-start gap-2 pt-1 border-t border-current/15 cursor-pointer">
+                  <input id="prepay-ack" type="checkbox" ${state.prepayAccepted ? 'checked' : ''} class="mt-0.5" />
+                  <span class="font-medium">Acepto el prepago hoy de <strong>MXN ${prepayTotal}.00</strong> acreditable a mi consumo.</span>
+                </label>
+              </div>
+            `}
+
+            <!-- Floating Default Allergies + Scope Verification Card -->
+            <div class="lg-float-card rounded-2xl p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold inline-flex items-center gap-1.5">${ic('leaf', 'w-4 h-4')}<span>Alergias (Por defecto)</span></span>
+                <button id="edit-prof-link" class="font-semibold underline">Editar perfil</button>
+              </div>
+              <div class="lg-float-card p-1 rounded-full grid grid-cols-3 gap-1 text-center">
+                <button data-scope="owner_only" class="scope-btn py-1 px-1 rounded-full font-semibold transition ${state.allergyScope === 'owner_only' ? 'lg-pill-active' : 'lg-muted'}">Solo a mí</button>
+                <button data-scope="owner_and_guests" class="scope-btn py-1 px-1 rounded-full font-semibold transition ${state.allergyScope === 'owner_and_guests' ? 'lg-pill-active' : 'lg-muted'}">Mías + Inv.</button>
+                <button data-scope="guests_only" class="scope-btn py-1 px-1 rounded-full font-semibold transition ${state.allergyScope === 'guests_only' ? 'lg-pill-active' : 'lg-muted'}">Solo Inv.</button>
+              </div>
+
+              ${state.allergyScope !== 'guests_only' ? `
+                <div class="flex flex-wrap gap-1.5">
+                  ${state.profileAllergies.map(alg => {
+                    const checked = state.checkedBookingProfileAllergies.includes(alg);
+                    return `
+                      <button data-bkalg="${alg}" class="bk-alg-btn px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1 transition ${checked ? 'lg-pill-active' : 'lg-fab opacity-65'}">
+                        ${ic(checked ? 'check' : 'plus', 'w-3 h-3')}<span>${alg} (Pedro)</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              ` : '<div class="lg-muted">Alergias del titular omitidas solo en esta reserva.</div>'}
+
+              ${state.allergyScope !== 'owner_only' ? (
+                state.guests > 1 ? `
+                  <div class="space-y-1.5 pt-1.5 border-t border-white/25">
+                    <div class="lg-muted">Alergias de tus <strong>${state.guests - 1} ${state.guests - 1 === 1 ? 'invitado' : 'invitados'}</strong>:</div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${GUEST_ALLERGY_OPTIONS.map(galg => {
+                        const active = state.guestAllergies.includes(galg);
+                        return `
+                          <button data-galg="${galg}" class="g-alg-btn px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1 transition ${active ? 'lg-pill-active' : 'lg-fab'}">
+                            ${ic(active ? 'check' : 'plus', 'w-3 h-3')}<span>${galg}</span>
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                ` : `
+                  <div class="flex items-center justify-between pt-1">
+                    <span class="lg-muted">Mesa de 1 persona.</span>
+                    <button id="add-guest-quick" class="font-bold underline">+ Añadir invitado</button>
+                  </div>
+                `
+              ) : ''}
+
+              <div class="lg-pill rounded-xl p-2 flex items-start gap-1.5">
+                ${ic('utensils', 'w-3.5 h-3.5 mt-0.5')}
+                <span><strong>Cocina:</strong> ${kitchenLine}</span>
+              </div>
+            </div>
+
+            <!-- Floating Scannable Rules Card -->
+            <div class="lg-float-card rounded-2xl p-3 space-y-2">
+              <div class="font-semibold">Reglas clave y movilidad</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <div class="lg-pill p-2 rounded-xl flex items-center gap-1.5">${ic('clock', 'w-3.5 h-3.5')}<span><strong>15 min</strong> tolerancia</span></div>
+                <div class="lg-pill p-2 rounded-xl flex items-center gap-1.5">${ic('calendar', 'w-3.5 h-3.5')}<span><strong>2 h 30 m</strong> estancia</span></div>
+                <div class="lg-pill p-2 rounded-xl flex items-center gap-1.5">${ic('sparkles', 'w-3.5 h-3.5')}<span><strong>Casual</strong> formal</span></div>
+                <div class="lg-pill p-2 rounded-xl flex items-center gap-1.5">${ic('taxi', 'w-3.5 h-3.5')}<span><strong>Paso 2:</strong> Taxi</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- DETACHED FLOATING PAYMENT & TIMER ISLAND AT BOTTOM -->
+          <div class="absolute bottom-2.5 inset-x-3 z-10 lg-float-island rounded-3xl p-3 space-y-2 text-xs">
+            ${state.timerExpired ? `
+              <div class="space-y-2">
+                <div class="font-bold flex items-center gap-1.5">${ic('clock', 'w-4 h-4')}<span>Bloqueo expirado — Tus datos siguen intactos</span></div>
+                <div class="flex gap-1.5">
+                  <button id="recover-same" class="flex-1 py-2 rounded-full lg-pill-active font-semibold">Revalidar ${state.timeSlot}</button>
+                  <button id="recover-next" class="py-2 px-3 rounded-full lg-fab font-semibold">11:15 p. m.</button>
+                </div>
+              </div>
+            ` : `
+              <div class="flex items-center justify-between px-1">
+                <span class="lg-muted inline-flex items-center gap-1.5">${ic('clock', 'w-3.5 h-3.5')}<span>Mesa bloqueada <strong id="live-timer-val" class="font-mono">${fmtTime(state.timerSec)}</strong></span></span>
+                <div class="flex items-center gap-2">
+                  <span class="font-medium inline-flex items-center gap-1">${ic('wallet', 'w-3.5 h-3.5')}<span>Visa ••4242</span></span>
+                  <button id="extend-timer" class="font-semibold underline">+2 min</button>
+                </div>
+              </div>
+              <button id="confirm-booking-btn" ${isPrepay && !state.prepayAccepted ? 'disabled' : ''} class="w-full py-2.5 px-4 rounded-full font-bold flex items-center justify-between transition ${isPrepay && !state.prepayAccepted ? 'opacity-40 cursor-not-allowed lg-pill' : 'lg-pill-active active:scale-95'}">
+                <span>${isPrepay ? `Pagar MXN ${prepayTotal} y ver opción Taxi` : 'Confirmar (MXN 0) y ver opción Taxi'}</span>
+                ${ic('arrowRight', 'w-4 h-4')}
+              </button>
+            `}
+          </div>
+
+          <!-- DETACHED FLOATING MICRO-HELP SHEET -->
+          ${state.showHelpSheet ? `
+            <div class="absolute inset-0 bg-slate-950/45 backdrop-blur-xs z-20 flex flex-col justify-end p-2.5">
+              <div class="lg-float-island rounded-3xl p-4 space-y-2.5 text-xs">
+                <div class="flex justify-between items-center">
+                  <span class="font-bold text-sm">${isPrepay ? '¿Cómo se abona mi prepago?' : '¿Cómo funciona la garantía?'}</span>
+                  <button id="close-help-btn" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
+                </div>
+                <div class="space-y-1.5">
+                  ${isPrepay
+                    ? `<div>1. Se cobra hoy MXN ${prepayTotal} y se descuenta al 100 % de tu cuenta final en el restaurante.</div><div>2. Reembolso íntegro cancelando hasta 24 h antes.</div>`
+                    : `<div>1. Hoy pagas MXN 0; tu tarjeta solo respalda tu asistencia.</div><div>2. Cancelación gratuita hasta 24 h antes.</div>`}
+                  <div>3. En el siguiente paso podrás pedir o programar un taxi opcional hacia el local.</div>
+                </div>
+                <button id="ok-help-btn" class="w-full py-2 rounded-full lg-pill-active font-semibold">Entendido</button>
+              </div>
+            </div>
+          ` : ''}
+        `;
+
+        document.getElementById('chk-back')?.addEventListener('click', () => setScreen('home'));
+        document.getElementById('edit-prof-link')?.addEventListener('click', () => setScreen('account'));
+        document.getElementById('jump-taxi-step')?.addEventListener('click', () => { state.checkoutStep = 'taxi_offer'; renderAfterPhone(); });
+        box.querySelectorAll('.pvar-btn').forEach(b => {
+          b.addEventListener('click', () => { state.paymentVariant = b.dataset.pvar; renderAfterPhone(); });
+        });
+        document.getElementById('prepay-ack')?.addEventListener('change', e => { state.prepayAccepted = e.target.checked; renderAfterPhone(); });
+        box.querySelectorAll('.scope-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            state.allergyScope = b.dataset.scope;
+            if (state.allergyScope !== 'guests_only' && state.checkedBookingProfileAllergies.length === 0) {
+              state.checkedBookingProfileAllergies = [...state.profileAllergies];
+            }
+            renderAfterPhone();
+          });
+        });
+        box.querySelectorAll('.bk-alg-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            const alg = b.dataset.bkalg;
+            if (state.checkedBookingProfileAllergies.includes(alg)) {
+              state.checkedBookingProfileAllergies = state.checkedBookingProfileAllergies.filter(x => x !== alg);
+            } else {
+              state.checkedBookingProfileAllergies.push(alg);
+            }
+            renderAfterPhone();
+          });
+        });
+        box.querySelectorAll('.g-alg-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            const galg = b.dataset.galg;
+            if (state.guestAllergies.includes(galg)) {
+              state.guestAllergies = state.guestAllergies.filter(x => x !== galg);
+            } else {
+              state.guestAllergies.push(galg);
+            }
+            renderAfterPhone();
+          });
+        });
+        document.getElementById('add-guest-quick')?.addEventListener('click', () => { state.guests = 2; renderAfterPhone(); });
+        document.getElementById('toggle-inline-edit')?.addEventListener('click', () => { state.editingSlot = !state.editingSlot; renderAfterPhone(); });
+        document.getElementById('chk-dec-g')?.addEventListener('click', () => { if (state.guests > 1) state.guests--; renderAfterPhone(); });
+        document.getElementById('chk-inc-g')?.addEventListener('click', () => { if (state.guests < 10) state.guests++; renderAfterPhone(); });
+        box.querySelectorAll('.chk-slot').forEach(b => {
+          b.addEventListener('click', () => { state.timeSlot = b.dataset.ts; renderAfterPhone(); });
+        });
+        document.getElementById('open-help-btn')?.addEventListener('click', () => { state.showHelpSheet = true; renderAfterPhone(); });
+        document.getElementById('close-help-btn')?.addEventListener('click', () => { state.showHelpSheet = false; renderAfterPhone(); });
+        document.getElementById('ok-help-btn')?.addEventListener('click', () => { state.showHelpSheet = false; renderAfterPhone(); });
+        document.getElementById('extend-timer')?.addEventListener('click', () => { state.timerSec += 120; renderAfterPhone(); });
+        document.getElementById('sim-expire')?.addEventListener('click', () => { state.timerExpired = true; renderAfterPhone(); });
+        document.getElementById('recover-same')?.addEventListener('click', () => { state.timerExpired = false; state.timerSec = 300; renderAfterPhone(); });
+        document.getElementById('recover-next')?.addEventListener('click', () => { state.timeSlot = '11:15 p. m.'; state.timerExpired = false; state.timerSec = 300; renderAfterPhone(); });
+        document.getElementById('confirm-booking-btn')?.addEventListener('click', () => {
+          if (isPrepay && !state.prepayAccepted) return;
+          state.checkoutStep = 'taxi_offer';
+          renderAfterPhone();
+        });
+      }
+    }
+
+    function renderSidebar() {
+      const info = heuristicsByScreen[state.screen];
+      document.getElementById('panel-title').textContent = info.title;
+      document.getElementById('heuristics-list').innerHTML = info.items.map(it => `
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-[var(--foreground)]">${it.name}</span>
+            <span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono font-semibold text-[var(--success)]">${it.code}</span>
+          </div>
+          <div class="text-[var(--muted-foreground)] flex items-start gap-1.5">
+            <span class="text-[var(--warning)] mt-0.5">${ic('alert', 'w-3.5 h-3.5')}</span>
+            <span>${it.before}</span>
+          </div>
+          <div class="text-[var(--foreground)] font-medium pt-1.5 border-t border-[var(--border)] flex items-start gap-1.5">
+            <span class="text-[var(--success)] mt-0.5">${ic('check', 'w-3.5 h-3.5')}</span>
+            <span>${it.after}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderPhones() {
+      const bCol = document.getElementById('before-col');
+      const aCol = document.getElementById('after-col');
+
+      if (state.mode === 'after') {
+        bCol.classList.add('hidden');
+        aCol.classList.remove('hidden');
+      } else if (state.mode === 'before') {
+        aCol.classList.add('hidden');
+        bCol.classList.remove('hidden');
+      } else {
+        bCol.classList.remove('hidden');
+        aCol.classList.remove('hidden');
+      }
+
+      const themeBtn = document.getElementById('glass-theme-btn');
+      if (themeBtn) {
+        themeBtn.innerHTML = state.glassTheme === 'day'
+          ? `${ic('sun', 'w-3.5 h-3.5')}<span>Cristal Día</span>`
+          : `${ic('moon', 'w-3.5 h-3.5')}<span>Cristal Noche</span>`;
+      }
+
+      renderBeforePhone();
+      renderAfterPhone();
+      renderSidebar();
+
+      document.querySelectorAll('.scr-btn').forEach(btn => {
+        const active = btn.dataset.screen === state.screen;
+        btn.className = active
+          ? 'scr-btn text-xs px-3 py-1.5 rounded-lg font-semibold border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] transition'
+          : 'scr-btn text-xs px-3 py-1.5 rounded-lg font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition';
+      });
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const active = btn.dataset.mode === state.mode;
+        btn.className = active
+          ? 'mode-btn text-xs px-3 py-1.5 rounded-md font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition'
+          : 'mode-btn text-xs px-3 py-1.5 rounded-md font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition';
+      });
+    }
+
+    function setScreen(scr) {
+      state.screen = scr;
+      window.trackUXEvent?.('ux_screen_view', { screen_name: scr });
+      renderPhones();
+    }
+
+    document.getElementById('glass-theme-btn')?.addEventListener('click', () => {
+      state.glassTheme = state.glassTheme === 'day' ? 'night' : 'day';
+      renderPhones();
+    });
+
+    document.querySelectorAll('.scr-btn').forEach(btn => {
+      btn.addEventListener('click', () => setScreen(btn.dataset.screen));
+    });
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.mode = btn.dataset.mode;
+        renderPhones();
+      });
+    });
+
+    renderPhones();

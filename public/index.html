@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>HX Liquid Glass — Viajes + Sal a comer</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/tailwind-fallback.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+
+  <!-- Full-Bleed Native Mobile Mode Container (Optional 1-click mode for mobile devices on Firebase) -->
+  <div id="native-app-shell" class="hidden fixed inset-0 z-50 flex flex-col">
+    <div id="phone-native" class="w-full h-full flex flex-col relative overflow-hidden lg-backdrop-day lg-day"></div>
+    <button id="exit-native-btn" class="fixed top-3 right-3 z-50 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-900/80 text-white backdrop-blur border border-white/25 shadow-lg">
+      Salir modo pantalla completa
+    </button>
+  </div>
+
+  <!-- Laboratory Presentation Mode -->
+  <div id="lab-shell" class="max-w-6xl mx-auto p-3 sm:p-6 space-y-5">
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold text-[var(--foreground)]">Prototipo Espacial Liquid Glass — HX Viajes + Sal a comer</h1>
+            <span id="firebase-status-badge" class="text-xs px-2.5 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">Conectando Firebase...</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Mapa 100 % pantalla completa, iconografía vectorial monolínea, islas flotantes y flujo opcional de Taxi post-reserva.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="enter-native-btn" class="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-semibold text-[var(--foreground)] transition">
+            Modo App Móvil
+          </button>
+          <button id="glass-theme-btn" class="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-semibold text-[var(--foreground)] flex items-center gap-1.5 transition"></button>
+          <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--background)] p-1">
+            <button data-mode="after" class="mode-btn text-xs px-3 py-1.5 rounded-md font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition">Después (Liquid Glass)</button>
+            <button data-mode="before" class="mode-btn text-xs px-3 py-1.5 rounded-md font-medium text-[var(--muted-foreground)] transition">Antes (Original)</button>
+            <button data-mode="split" class="mode-btn text-xs px-3 py-1.5 rounded-md font-medium text-[var(--muted-foreground)] transition">Lado a Lado</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-[var(--border)] whitespace-nowrap">
+        <button data-screen="home" class="scr-btn text-xs px-3 py-1.5 rounded-lg font-medium border transition">1. Home (Mapa Pantalla Completa)</button>
+        <button data-screen="account" class="scr-btn text-xs px-3 py-1.5 rounded-lg font-medium border transition">2. Cuenta (Tarjetas Flotantes)</button>
+        <button data-screen="detail" class="scr-btn text-xs px-3 py-1.5 rounded-lg font-medium border transition">3. Ficha + Hoja Flotante</button>
+        <button data-screen="checkout" class="scr-btn text-xs px-3 py-1.5 rounded-lg font-medium border transition">4. Checkout + Flujo Taxi</button>
+        <button data-screen="onboarding" class="scr-btn text-xs px-3 py-1.5 rounded-lg font-medium border transition">5. Registro Aliado / Staff</button>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div id="phones-wrapper" class="xl:col-span-8 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-5">
+        <div id="before-col" class="hidden w-full max-w-[360px] shrink-0 space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-xs font-semibold text-[var(--error)]">ANTES (UI plana pegada a bordes + Reparto)</span>
+            <span class="text-xs text-[var(--muted-foreground)] font-mono">v6.350</span>
+          </div>
+          <div id="phone-before" class="w-full h-[700px] rounded-[36px] border-[6px] border-neutral-800 bg-white text-neutral-900 shadow-xl overflow-hidden flex flex-col relative"></div>
+        </div>
+
+        <div id="after-col" class="w-full max-w-[360px] shrink-0 space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-xs font-semibold text-[var(--success)]">DESPUÉS (Mapa 100 % Pantalla Completa + Lo Esencial)</span>
+            <span class="text-xs text-[var(--muted-foreground)] font-mono">Interactivo</span>
+          </div>
+          <div id="phone-after" class="w-full h-[700px] rounded-[36px] border-[6px] border-slate-900 shadow-2xl overflow-hidden flex flex-col relative transition-colors duration-300 lg-backdrop-day lg-day"></div>
+        </div>
+      </div>
+
+      <aside class="xl:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+        <div class="pb-3 border-b border-[var(--border)]">
+          <span class="text-xs uppercase tracking-wider font-semibold text-[var(--muted-foreground)]">Sistema Espacial y Heurísticas</span>
+          <h2 id="panel-title" class="text-sm sm:text-base font-bold text-[var(--foreground)] mt-0.5">Mejoras en esta pantalla</h2>
+        </div>
+        <div id="heuristics-list" class="space-y-3"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="/firebase-init.js"></script>
+  <script src="/hype-services.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
