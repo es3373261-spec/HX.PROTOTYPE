@@ -158,6 +158,7 @@
     }
     const state = {
       screen: urlParams.get('admin') === '1' ? 'admin-review'
+        : ['auth','partner-interview','partner-dashboard'].includes(urlParams.get('screen')) ? urlParams.get('screen')
         : ['aliado', 'staff'].includes(inviteParams.role) ? 'onboarding' : 'home',
       partnerRegistry: loadPartnerRegistry(),
       session: loadSession(),
@@ -1748,20 +1749,88 @@
         } else {
           const modules = H.dashboardModules(myAccount);
           const lines = Object.values(myAccount.lines);
+          const activeLines = lines.filter(l => l.status === 'ACTIVE');
+          const previewLines = lines.filter(l => l.status !== 'ACTIVE');
+          const panelFor = (line) => {
+            const a = line.answers || {};
+            const locked = line.status !== 'ACTIVE';
+            const head = `<div class="flex items-center justify-between gap-2">
+                <div class="font-bold">${catTitle(line.categoryId)}</div>${statusChip(line.status)}</div>
+              ${locked ? '<div class="lg-muted font-semibold">Vista previa: se desbloquea cuando One By Pro acepte esta línea.</div>' : ''}`;
+            const bar = (label, pct, detail) => `<div class="space-y-1">
+                <div class="flex justify-between gap-2"><span class="font-semibold">${label}</span><span class="lg-muted">${detail}</span></div>
+                <div class="h-2 rounded-full" style="background:rgba(120,120,128,.25)"><div class="h-2 rounded-full" style="width:${pct}%;background:#0E8345"></div></div></div>`;
+            const rows = {
+              'mar-tours': `
+                <div class="lg-muted">${escHtml(a.serviceName || 'Tu embarcación')} · Muelle: ${escHtml(a.dock || 'por definir')} · Capacidad: ${escHtml(a.capacity || '—')} pasajeros</div>
+                ${bar('Salida 11:00', 72, 'cupo por horario')}
+                ${bar('Salida 13:00', 45, 'cupo por horario')}
+                ${bar('Salida 16:30', 88, 'casi llena')}
+                <div class="grid grid-cols-3 gap-2 text-center">
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Boletos QR</div><div class="lg-muted">escanear al abordar</div></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Manifiesto</div><div class="lg-muted">pasajeros por salida</div></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Corte</div><div class="lg-muted">del día por embarcación</div></div>
+                </div>`,
+              'movilidad': `
+                <div class="lg-muted">${escHtml(a.model || 'Tu unidad')} · Placas ${escHtml(a.plates || '—')} · Gama ${escHtml(a.tier || '—')}</div>
+                ${bar('Viajes de hoy', 60, 'estado en línea')}
+                <div class="grid grid-cols-3 gap-2 text-center">
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Viajes</div><div class="lg-muted">solicitudes</div></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Mi unidad</div><div class="lg-muted">documentos</div></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Ganancias</div><div class="lg-muted">y comisión</div></div>
+                </div>`,
+              'mesas-clubes': `
+                <div class="lg-muted">${escHtml(a.businessName || 'Tu negocio')} · ${escHtml(a.schedule || '')}</div>
+                ${bar('Mesas ocupadas', 64, 'mapa de mesas')}
+                <div class="grid grid-cols-3 gap-2 text-center">
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Cocina</div><div class="lg-muted">comandas</div></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Mesas</div><div class="lg-muted">turnos</div></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Menú</div><div class="lg-muted">precios con IVA</div></div>
+                </div>`,
+              'playa-day-pass': `
+                <div class="lg-muted">${escHtml(a.businessName || 'Tu club')} · ${escHtml(a.schedule || '')}</div>
+                ${bar('Camastros de hoy', 55, 'inventario day pass')}
+                <div class="grid grid-cols-2 gap-2 text-center">
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Accesos del día</div><div class="lg-muted">QR de entrada</div></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Inventario</div><div class="lg-muted">disponibilidad</div></div>
+                </div>`,
+              'eventos': `
+                <div class="lg-muted">${escHtml(a.brand || 'Tu evento')} · ${escHtml(a.venue || '')} · Aforo ${escHtml(a.capacity || '—')}</div>
+                ${bar('Boletos vendidos', 70, 'aforo en vivo')}
+                <div class="grid grid-cols-2 gap-2 text-center">
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Escáner QR</div><div class="lg-muted">acceso</div></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Corte</div><div class="lg-muted">por evento</div></div>
+                </div>`,
+              'estancias-villa': `
+                <div class="lg-muted">${escHtml(a.businessName || 'Tu propiedad')} · ${escHtml(a.zone || '')}</div>
+                ${bar('Ocupación del mes', 58, 'calendario de noches')}
+                <div class="grid grid-cols-3 gap-2 text-center">
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Noches</div><div class="lg-muted">tarifas</div></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Limpieza</div><div class="lg-muted">tareas</div></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Check-in</div><div class="lg-muted">huéspedes</div></div>
+                </div>`
+            };
+            return `<div class="lg-float-card rounded-2xl p-3.5 space-y-3 ${locked ? 'opacity-80' : ''}">${head}${rows[line.categoryId] || ''}</div>`;
+          };
           box.innerHTML = `
-            ${header('Dashboard de Aliado', escHtml(myAccount.name || 'Tu cuenta') + ' · módulos según categorías ACTIVE')}
+            ${header('Dashboard de Aliado', escHtml(myAccount.name || 'Tu cuenta') + ' · vista previa con datos de ejemplo')}
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
-              <div class="grid grid-cols-2 gap-2">
-                ${modules.map(m => `<div class="lg-float-card rounded-2xl p-3.5 font-bold min-h-[58px] flex items-center">${m}</div>`).join('')}
+              <div class="grid grid-cols-4 gap-2 text-center">
+                <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">12</div><div class="lg-muted">Reservas hoy</div></div>
+                <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">$4,850</div><div class="lg-muted">Ingresos MXN</div></div>
+                <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">68%</div><div class="lg-muted">Ocupación</div></div>
+                <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">4.9</div><div class="lg-muted">Calificación</div></div>
               </div>
-              <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
-                <div class="font-bold">Tus líneas de servicio</div>
-                ${lines.length ? lines.map(line => `
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="font-semibold">${catTitle(line.categoryId)}</span>${statusChip(line.status)}
-                  </div>`).join('') : '<div class="lg-muted">Aún no agregas categorías. Empieza la entrevista con Aura.</div>'}
-                <div class="lg-muted">Los módulos operativos de cada categoría se desbloquean cuando One By Pro la acepta (ACTIVE). En revisión o pausada, no aparece en el mapa.</div>
+              ${activeLines.map(panelFor).join('')}
+              ${previewLines.map(panelFor).join('')}
+              ${!lines.length ? '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no agregas categorías. Empieza la entrevista con Aura y tu dashboard se genera con los módulos de cada servicio.</div>' : ''}
+              <div>
+                <div class="font-bold px-1 pb-1.5">Módulos de tu cuenta</div>
+                <div class="grid grid-cols-2 gap-2">
+                  ${modules.map(m => `<div class="lg-float-card rounded-2xl p-3 font-bold min-h-[50px] flex items-center">${m}</div>`).join('')}
+                </div>
               </div>
+              <div class="lg-muted px-1">Cifras de vista previa. Al conectar reservas y pagos reales, este dashboard mostrará tus datos en vivo.</div>
               <button id="dash-go-interview" class="w-full py-3 rounded-full lg-pill-active font-bold">Entrevista / agregar categorías</button>
               <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
             </div>`;
