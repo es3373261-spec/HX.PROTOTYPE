@@ -1055,15 +1055,15 @@
             <!-- Cápsula Flotante Inferior Mínima (Servicios Hype bajo demanda | Mi Reserva | Taxi Rápido) -->
             <div class="flex items-center gap-2 pointer-events-auto">
               <div class="flex-1 lg-float-island rounded-full p-1.5 grid grid-cols-2 gap-1 text-center">
-                <button id="open-hx-drawer-btn" class="py-1.5 px-2 rounded-full lg-fab font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 transition">
-                  ${ic('grid', 'w-3.5 h-3.5')}<span>Servicios</span>
+                <button id="open-hx-drawer-btn" class="py-2.5 px-2 rounded-full lg-fab inline-flex items-center justify-center active:scale-95 transition" title="Servicios" aria-label="Servicios">
+                  ${ic('grid', 'w-5 h-5')}
                 </button>
-                <button id="go-checkout-fab" class="py-1.5 px-2 rounded-full font-semibold lg-muted inline-flex items-center justify-center gap-1.5 active:scale-95 transition">
-                  ${ic('calendar', 'w-3.5 h-3.5')}<span>Mi Reserva</span>
+                <button id="go-checkout-fab" class="py-2.5 px-2 rounded-full lg-muted inline-flex items-center justify-center active:scale-95 transition" title="Mis reservas" aria-label="Mis reservas">
+                  ${ic('calendar', 'w-5 h-5')}
                 </button>
               </div>
-              <button id="bottom-floating-taxi-fab" class="lg-pill-active px-4 py-3 rounded-full font-bold inline-flex items-center gap-1.5 shadow-xl active:scale-95 transition shrink-0">
-                ${ic('taxi', 'w-4 h-4')}<span>Pedir Taxi</span>
+              <button id="bottom-floating-taxi-fab" class="lg-pill-active w-12 h-12 rounded-full inline-flex items-center justify-center shadow-xl active:scale-95 transition shrink-0" title="Pedir taxi" aria-label="Pedir taxi">
+                ${ic('taxi', 'w-5 h-5')}
               </button>
             </div>
           </div>
