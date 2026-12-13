@@ -160,6 +160,11 @@
       const digest = await crypto.subtle.digest('SHA-256', data);
       return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
     }
+    function roleSuitcaseClass() {
+      const acc = state.partnerRegistry.find(x => x.id === state.session?.accountId);
+      if (!acc) return '';
+      return (Object.keys(acc.lines).length || state.accountMode === 'aliado') ? 'maleta-aliado' : '';
+    }
     const state = {
       screen: urlParams.get('admin') === '1' ? 'admin-review'
         : ['auth','partner-interview','partner-dashboard'].includes(urlParams.get('screen')) ? urlParams.get('screen')
@@ -992,7 +997,7 @@
               </button>
               <div class="flex-1"></div>
               <button id="go-account-btn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shadow-sm border border-white/75 shrink-0 pointer-events-auto active:scale-95 transition" style="background:#0E8345; color:#FFFFFF;" title="Cuenta y modo Explorador / Aliado">
-                ${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? escHtml(acc.name.split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase()) : ic('user', 'w-4.5 h-4.5'); })()}
+                ${state.session ? `<span class="maleta-avatar ${roleSuitcaseClass()}" style="width:24px;height:32px"></span>` : ic('user', 'w-4.5 h-4.5')}
               </button>
             </div>
           </div>
@@ -1053,7 +1058,7 @@
             ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${state.searchFeedback}</div>` : ''}
             <!-- BÚSQUEDA AURA SOBRE LA NAVEGACIÓN INFERIOR -->
             <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2 pointer-events-auto">
-              <button id="aura-orb-btn" class="aura-orb shrink-0" title="Abrir chat con Aura" aria-label="Abrir chat con Aura"><span></span></button>
+              <button id="aura-orb-btn" class="aura-orb shrink-0 ${roleSuitcaseClass()}" title="Abrir chat con Aura" aria-label="Abrir chat con Aura"><span></span></button>
               <input id="aura-search-input" class="aura-search-input flex-1 min-w-0 bg-transparent outline-none font-semibold" type="search" autocomplete="off" placeholder="¿A dónde vas o qué experiencia buscamos?" value="${state.auraDraft.replace(/"/g, '&quot;')}" />
               <button id="aura-search-submit" class="lg-pill-active w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition" title="Buscar">${ic('search', 'w-4 h-4')}</button>
             </div>
@@ -1136,7 +1141,7 @@
             <div class="absolute inset-0 bg-slate-950/45 backdrop-blur-xs z-[650] flex flex-col justify-end p-2.5 pointer-events-auto">
               <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[86%] flex flex-col">
                 <div class="flex items-center justify-between">
-                  <span class="font-bold text-sm inline-flex items-center gap-2"><span class="aura-orb aura-orb-small"><span></span></span>Aura · Concierge Hype</span>
+                  <span class="font-bold text-sm inline-flex items-center gap-2"><span class="aura-orb aura-orb-small ${roleSuitcaseClass()}"><span></span></span>Aura · Concierge Hype</span>
                   <button id="close-aura" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
                 </div>
                 <div class="space-y-2 overflow-y-auto pr-1">
@@ -1361,7 +1366,7 @@
                 <span class="text-xs lg-pill px-2.5 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
                   ${ic('check', 'w-3 h-3')}<span>AA 4.8:1</span>
                 </span>
-                <div class="${state.accountCompact ? 'w-8 h-8 text-xs' : 'w-10 h-10 text-sm'} rounded-full flex items-center justify-center font-bold shadow-md border border-white/70" style="background:#0E8345; color:#FFFFFF;">${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? escHtml(acc.name.split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase()) : ic('user', 'w-5 h-5'); })()}</div>
+                ${state.session ? `<span class="maleta-avatar ${roleSuitcaseClass()}"></span>` : `<div class="w-10 h-10 rounded-full flex items-center justify-center shadow-md border border-white/70" style="background:#0E8345; color:#FFFFFF;">${ic('user', 'w-5 h-5')}</div>`}
               </div>
             </div>
           </div>
@@ -1730,6 +1735,11 @@
             .map(line => ({ acc, line })));
           box.innerHTML = `
             ${header('Admin One By Pro', 'Interruptor de registros de aliados · acceso separado')}
+            <div class="px-3.5 pt-2.5"><div class="lg-float-card rounded-2xl p-3 flex items-center gap-3">
+              <span class="maleta-avatar maleta-admin" style="width:38px;height:50px"></span>
+              <div><div class="font-bold text-xs">One By Pro · Administrador</div>
+              <div class="lg-muted text-xs">Perfil predeterminado: maleta de piel de cocodrilo café</div></div>
+            </div></div>
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               <div class="lg-float-card rounded-2xl p-3"><strong>Cola de revisión.</strong><div class="lg-muted">Acepta, declina o pausa cada línea de servicio. El agente armó el expediente; la decisión es tuya y queda en auditoría.</div></div>
               ${rows.length ? rows.map(({ acc, line }) => {
