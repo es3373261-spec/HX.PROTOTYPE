@@ -211,18 +211,21 @@ body {
   animation: dashMove 1.4s linear infinite;
 }
 
-/* Leaflet + Liquid Glass Custom Integration */
-.leaflet-container {
+/* Mapbox GL / MapLibre + Liquid Glass Custom Integration */
+.mapboxgl-map,
+.maplibregl-map {
   font-family: inherit;
   background: transparent;
 }
 
-.lg-leaflet-divicon {
-  background: transparent !important;
-  border: none !important;
+.lg-map-marker {
+  background: transparent;
+  border: none;
+  cursor: pointer;
 }
 
-.leaflet-control-attribution {
+.mapboxgl-ctrl-attrib,
+.maplibregl-ctrl-attrib {
   font-size: 9px !important;
   background: rgba(15, 23, 42, 0.35) !important;
   color: rgba(255, 255, 255, 0.75) !important;
@@ -233,7 +236,8 @@ body {
   margin-right: 12px !important;
 }
 
-.leaflet-control-attribution a {
+.mapboxgl-ctrl-attrib a,
+.maplibregl-ctrl-attrib a {
   color: rgba(255, 255, 255, 0.9) !important;
 }
 

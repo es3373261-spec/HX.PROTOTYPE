@@ -197,9 +197,9 @@
 
     const heuristicsByScreen = {
       home: {
-        title: '1. Mapa Geográfico Real (Leaflet + CartoDB + OSRM)',
+        title: '1. Mapa Geográfico Real (Mapbox GL + OSRM)',
         items: [
-          { code: 'MAP', name: 'Mapa Real Interactivo (Zoom, Pan y Ruteo Vial)', before: 'Imagen estática sin navegación geográfica real', after: 'Integración con Leaflet + CartoDB (Positron Día / Dark Matter Noche) y trazo vial real OSRM en Acapulco Diamante.' },
+          { code: 'MAP', name: 'Mapa Real Interactivo (Zoom, Pan y Ruteo Vial)', before: 'Imagen estática sin navegación geográfica real', after: 'Integración con Mapbox GL JS (oscuro noche / claro día; MapLibre + CARTO Dark Matter sin token) y trazo vial real OSRM en Acapulco Diamante.' },
           { code: 'H8', name: 'Pantalla Completa + Divulgación Progresiva', before: 'Mitad de pantalla bloqueada por listas fijas', after: '100 % del viewport dedicado al mapa; el cajón Servicios y Destinos Hype despliega la cuadrícula 2x3 bajo demanda; Aura vive sobre la navegación inferior.' },
           { code: 'H1+H6', name: 'Etiqueta Viva de Ruta + GPS Real', before: 'Sin costo ni tiempo de traslado sobre el mapa', after: 'Cápsula flotante con minutos y tarifa de Taxi sobre la ruta real, más botón para alternar tu GPS real.' }
         ]
@@ -234,36 +234,62 @@
       }
     };
 
-    // ================= LEAFLET + CARTODB + OSRM REAL MAP ENGINE =================
-    const leafletState = {
+    // ================= MAPBOX GL + MAPLIBRE FALLBACK + OSRM REAL MAP ENGINE =================
+    // Con token público Mapbox (pk.) en mapbox-config.js usa Mapbox GL JS y
+    // los estilos dark-v11 / light-v11. Sin token usa MapLibre GL JS con los
+    // estilos vectoriales CARTO Dark Matter / Positron (gratis, sin token).
+    // La interfaz, marcadores y ruta son los mismos en ambos casos.
+    const mapState = {
       map: null,
-      tileLayer: null,
+      gl: null,
+      provider: null,
       theme: null,
       canvasEl: null,
       restMarkers: {},
       userMarker: null,
-      routeGlow: null,
-      routeLine: null,
       etaMarker: null,
+      styleReady: false,
+      pendingRoute: null,
       lastFocusedKey: null,
       routeCache: {},
       fetchToken: 0
     };
 
-    function destroyLeafletMap() {
-      if (leafletState.map) {
-        try { leafletState.map.remove(); } catch (_) {}
+    function mapProvider() {
+      const token = String(window.HX_MAPBOX_TOKEN || '').trim();
+      if (token.startsWith('pk.') && window.mapboxgl) {
+        return { name: 'mapbox', gl: window.mapboxgl, token };
       }
-      leafletState.map = null;
-      leafletState.tileLayer = null;
-      leafletState.theme = null;
-      leafletState.canvasEl = null;
-      leafletState.restMarkers = {};
-      leafletState.userMarker = null;
-      leafletState.routeGlow = null;
-      leafletState.routeLine = null;
-      leafletState.etaMarker = null;
-      leafletState.lastFocusedKey = null;
+      if (window.maplibregl) {
+        return { name: 'maplibre', gl: window.maplibregl, token: '' };
+      }
+      return null;
+    }
+
+    function mapStyleUrl(provider, isNight) {
+      if (provider.name === 'mapbox') {
+        return isNight ? 'mapbox://styles/mapbox/dark-v11' : 'mapbox://styles/mapbox/light-v11';
+      }
+      return isNight
+        ? 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+        : 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
+    }
+
+    function destroyMap() {
+      if (mapState.map) {
+        try { mapState.map.remove(); } catch (_) {}
+      }
+      mapState.map = null;
+      mapState.gl = null;
+      mapState.provider = null;
+      mapState.theme = null;
+      mapState.canvasEl = null;
+      mapState.restMarkers = {};
+      mapState.userMarker = null;
+      mapState.etaMarker = null;
+      mapState.styleReady = false;
+      mapState.pendingRoute = null;
+      mapState.lastFocusedKey = null;
     }
 
     function buildCurvedFallbackCoords(uLat, uLng, rLat, rLng) {
@@ -279,57 +305,88 @@
       return pts;
     }
 
-    function drawRouteAndEta(coords, activeRest, isNight) {
-      if (!leafletState.map || !window.L) return;
-      const L = window.L;
-      if (leafletState.routeGlow) leafletState.map.removeLayer(leafletState.routeGlow);
-      if (leafletState.routeLine) leafletState.map.removeLayer(leafletState.routeLine);
-      if (leafletState.etaMarker) leafletState.map.removeLayer(leafletState.etaMarker);
-
+    function drawRouteLine(coords, isNight) {
+      const map = mapState.map;
+      if (!map) return;
+      if (!mapState.styleReady) {
+        mapState.pendingRoute = { coords, isNight };
+        return;
+      }
       const color = isNight ? '#38bdf8' : '#0284c7';
-      leafletState.routeGlow = L.polyline(coords, {
-        color,
-        weight: 9,
-        opacity: 0.22,
-        lineCap: 'round'
-      }).addTo(leafletState.map);
-
-      leafletState.routeLine = L.polyline(coords, {
-        color,
-        weight: 3.6,
-        opacity: 0.95,
-        className: 'route-anim',
-        lineCap: 'round'
-      }).addTo(leafletState.map);
-
-      const midPt = coords[Math.floor(coords.length / 2)] || [activeRest.lat, activeRest.lng];
-      const etaIcon = L.divIcon({
-        className: 'lg-leaflet-divicon',
-        iconSize: [140, 32],
-        iconAnchor: [70, 16],
-        html: `
-          <div class="flex justify-center">
-            <button type="button" class="lg-float-island px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shadow-lg whitespace-nowrap">
-              ${ic('taxi', 'w-3.5 h-3.5 text-sky-500')}
-              <span>${activeRest.etaMin} min · MXN ${activeRest.taxiFare}</span>
-            </button>
-          </div>
-        `
+      const data = {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: coords.map(([lat, lng]) => [lng, lat])
+        }
+      };
+      const source = map.getSource('hx-route');
+      if (source) {
+        source.setData(data);
+        map.setPaintProperty('hx-route-glow', 'line-color', color);
+        map.setPaintProperty('hx-route-line', 'line-color', color);
+        return;
+      }
+      map.addSource('hx-route', { type: 'geojson', data });
+      map.addLayer({
+        id: 'hx-route-glow',
+        type: 'line',
+        source: 'hx-route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': color, 'line-width': 9, 'line-opacity': 0.22 }
       });
-      leafletState.etaMarker = L.marker(midPt, { icon: etaIcon, zIndexOffset: 250 }).addTo(leafletState.map);
-      leafletState.etaMarker.on('click', () => {
+      map.addLayer({
+        id: 'hx-route-line',
+        type: 'line',
+        source: 'hx-route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': color,
+          'line-width': 3.6,
+          'line-opacity': 0.95,
+          'line-dasharray': [2.2, 1.4]
+        }
+      });
+    }
+
+    function drawRouteAndEta(coords, activeRest, isNight) {
+      if (!mapState.map || !mapState.gl) return;
+      drawRouteLine(coords, isNight);
+
+      if (mapState.etaMarker) {
+        mapState.etaMarker.remove();
+        mapState.etaMarker = null;
+      }
+      const midPt = coords[Math.floor(coords.length / 2)] || [activeRest.lat, activeRest.lng];
+      const etaEl = document.createElement('div');
+      etaEl.className = 'lg-map-marker';
+      etaEl.style.zIndex = '250';
+      etaEl.innerHTML = `
+        <div class="flex justify-center">
+          <button type="button" class="lg-float-island px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shadow-lg whitespace-nowrap">
+            ${ic('taxi', 'w-3.5 h-3.5 text-sky-500')}
+            <span>${activeRest.etaMin} min · MXN ${activeRest.taxiFare}</span>
+          </button>
+        </div>
+      `;
+      etaEl.addEventListener('click', () => {
         state.hxDrawerOpen = false;
         state.quickTaxiSheet = true;
         renderAfterPhone();
       });
+      mapState.etaMarker = new mapState.gl.Marker({ element: etaEl, anchor: 'center' })
+        .setLngLat([midPt[1], midPt[0]])
+        .addTo(mapState.map);
     }
 
-    async function syncLeafletMap(canvasEl) {
+    async function syncMap(canvasEl) {
       if (!canvasEl) return;
       const isNight = state.glassTheme === 'night';
       const activeRest = getActiveRest();
+      const provider = mapProvider();
 
-      if (!window.L) {
+      if (!provider) {
         const coordsMap = {
           cello: { x: 248, y: 205 },
           meztizza: { x: 132, y: 245 },
@@ -370,107 +427,109 @@
         });
         return;
       }
-      const L = window.L;
 
-      if (leafletState.map && leafletState.canvasEl !== canvasEl) {
-        destroyLeafletMap();
+      if (mapState.map && mapState.canvasEl !== canvasEl) {
+        destroyMap();
       }
 
-      if (!leafletState.map) {
-        leafletState.canvasEl = canvasEl;
-        leafletState.map = L.map(canvasEl, {
-          zoomControl: false,
-          attributionControl: true,
-          center: [16.804, -99.839],
-          zoom: 13
-        });
-      }
-
-      // Update CartoDB Day (Positron) / Night (Dark Matter) tiles
-      if (leafletState.theme !== state.glassTheme) {
-        if (leafletState.tileLayer) {
-          leafletState.map.removeLayer(leafletState.tileLayer);
+      if (!mapState.map) {
+        mapState.canvasEl = canvasEl;
+        mapState.gl = provider.gl;
+        mapState.provider = provider.name;
+        if (provider.name === 'mapbox') {
+          provider.gl.accessToken = provider.token;
         }
-        const tileUrl = isNight
-          ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-          : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-        leafletState.tileLayer = L.tileLayer(tileUrl, {
-          subdomains: 'abcd',
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap &copy; CARTO'
-        }).addTo(leafletState.map);
-        leafletState.theme = state.glassTheme;
+        mapState.styleReady = false;
+        mapState.map = new provider.gl.Map({
+          container: canvasEl,
+          style: mapStyleUrl(provider, isNight),
+          center: [-99.839, 16.804],
+          zoom: 13,
+          attributionControl: { compact: true }
+        });
+        mapState.theme = state.glassTheme;
+        const onStyleReady = () => {
+          mapState.styleReady = true;
+          if (mapState.pendingRoute) {
+            const pending = mapState.pendingRoute;
+            mapState.pendingRoute = null;
+            drawRouteLine(pending.coords, pending.isNight);
+          }
+        };
+        mapState.map.on('load', onStyleReady);
+        mapState.map.on('style.load', onStyleReady);
+      }
+
+      // Tema día/noche: Mapbox dark-v11/light-v11 o CARTO Dark Matter/Positron
+      if (mapState.theme !== state.glassTheme) {
+        mapState.theme = state.glassTheme;
+        mapState.styleReady = false;
+        mapState.map.setStyle(mapStyleUrl(provider, isNight));
       }
 
       // User GPS Beacon Marker
-      if (leafletState.userMarker) {
-        leafletState.map.removeLayer(leafletState.userMarker);
+      if (mapState.userMarker) {
+        mapState.userMarker.remove();
+        mapState.userMarker = null;
       }
-      const userIcon = L.divIcon({
-        className: 'lg-leaflet-divicon',
-        iconSize: [140, 46],
-        iconAnchor: [70, 14],
-        html: `
-          <div class="flex flex-col items-center pointer-events-none">
-            <div class="relative w-7 h-7 flex items-center justify-center">
-              <span class="gps-pulse-ring absolute inset-0 rounded-full bg-sky-400/55"></span>
-              <span class="relative w-3.5 h-3.5 rounded-full bg-sky-600 border-2 border-white shadow"></span>
-            </div>
-            <span class="mt-0.5 px-2 py-0.5 rounded-full lg-pill text-xs font-semibold whitespace-nowrap shadow">
-              ${state.userCoords.label}
-            </span>
+      const userEl = document.createElement('div');
+      userEl.className = 'lg-map-marker';
+      userEl.style.zIndex = '200';
+      userEl.innerHTML = `
+        <div class="flex flex-col items-center pointer-events-none">
+          <div class="relative w-7 h-7 flex items-center justify-center">
+            <span class="gps-pulse-ring absolute inset-0 rounded-full bg-sky-400/55"></span>
+            <span class="relative w-3.5 h-3.5 rounded-full bg-sky-600 border-2 border-white shadow"></span>
           </div>
-        `
-      });
-      leafletState.userMarker = L.marker([state.userCoords.lat, state.userCoords.lng], {
-        icon: userIcon,
-        zIndexOffset: 200
-      }).addTo(leafletState.map);
+          <span class="mt-0.5 px-2 py-0.5 rounded-full lg-pill text-xs font-semibold whitespace-nowrap shadow">
+            ${state.userCoords.label}
+          </span>
+        </div>
+      `;
+      mapState.userMarker = new mapState.gl.Marker({ element: userEl, anchor: 'center' })
+        .setLngLat([state.userCoords.lng, state.userCoords.lat])
+        .addTo(mapState.map);
 
       // Restaurant Liquid Glass Markers
-      Object.values(leafletState.restMarkers).forEach(m => leafletState.map.removeLayer(m));
-      leafletState.restMarkers = {};
+      Object.values(mapState.restMarkers).forEach(m => m.remove());
+      mapState.restMarkers = {};
 
       Object.values(RESTAURANTS).forEach(r => {
         const isSel = r.id === state.selectedPinId;
-        const pinIcon = L.divIcon({
-          className: 'lg-leaflet-divicon',
-          iconSize: [120, 36],
-          iconAnchor: [60, 18],
-          html: `
-            <div class="flex justify-center">
-              <button type="button" class="px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110 ring-2 ring-sky-400' : 'lg-float-island hover:scale-105'}">
-                ${ic('utensils', 'w-3.5 h-3.5')}
-                <span>${r.short}</span>
-              </button>
-            </div>
-          `
-        });
-        const marker = L.marker([r.lat, r.lng], {
-          icon: pinIcon,
-          zIndexOffset: isSel ? 400 : 300
-        }).addTo(leafletState.map);
-
-        marker.on('click', () => {
+        const pinEl = document.createElement('div');
+        pinEl.className = 'lg-map-marker';
+        pinEl.style.zIndex = isSel ? '400' : '300';
+        pinEl.innerHTML = `
+          <div class="flex justify-center">
+            <button type="button" class="px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110 ring-2 ring-sky-400' : 'lg-float-island hover:scale-105'}">
+              ${ic('utensils', 'w-3.5 h-3.5')}
+              <span>${r.short}</span>
+            </button>
+          </div>
+        `;
+        pinEl.addEventListener('click', () => {
           state.selectedPinId = r.id;
           state.pinCardMinimized = false;
           window.trackUXEvent?.('ux_select_map_pin', { restaurant_id: r.id, restaurant_name: r.name });
           renderAfterPhone();
         });
-        leafletState.restMarkers[r.id] = marker;
+        const marker = new mapState.gl.Marker({ element: pinEl, anchor: 'center' })
+          .setLngLat([r.lng, r.lat])
+          .addTo(mapState.map);
+        mapState.restMarkers[r.id] = marker;
       });
 
       // Route Polyline (Cached OSRM real road geometry with immediate curved fallback)
       const cacheKey = `${state.userCoords.lat.toFixed(4)},${state.userCoords.lng.toFixed(4)}->${activeRest.id}`;
       const fallbackPts = buildCurvedFallbackCoords(state.userCoords.lat, state.userCoords.lng, activeRest.lat, activeRest.lng);
 
-      if (leafletState.routeCache[cacheKey]) {
-        const cached = leafletState.routeCache[cacheKey];
+      if (mapState.routeCache[cacheKey]) {
+        const cached = mapState.routeCache[cacheKey];
         if (cached.etaMin) activeRest.etaMin = cached.etaMin;
         drawRouteAndEta(cached.coords, activeRest, isNight);
       } else {
         drawRouteAndEta(fallbackPts, activeRest, isNight);
-        const token = ++leafletState.fetchToken;
+        const token = ++mapState.fetchToken;
         try {
           const url = `https://router.project-osrm.org/route/v1/driving/${state.userCoords.lng},${state.userCoords.lat};${activeRest.lng},${activeRest.lat}?overview=full&geometries=geojson`;
           const resp = await fetch(url);
@@ -480,8 +539,8 @@
             if (route?.geometry?.coordinates?.length) {
               const latLngs = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
               const realMin = Math.max(4, Math.round(route.duration / 60));
-              leafletState.routeCache[cacheKey] = { coords: latLngs, etaMin: realMin };
-              if (token === leafletState.fetchToken && leafletState.map && state.screen === 'home') {
+              mapState.routeCache[cacheKey] = { coords: latLngs, etaMin: realMin };
+              if (token === mapState.fetchToken && mapState.map && state.screen === 'home') {
                 activeRest.etaMin = realMin;
                 drawRouteAndEta(latLngs, activeRest, state.glassTheme === 'night');
               }
@@ -493,19 +552,18 @@
       // Smooth camera fit when restaurant pin or user GPS changes
       const focusKey = `${cacheKey}|${state.nativeMode}`;
       setTimeout(() => {
-        if (!leafletState.map) return;
-        leafletState.map.invalidateSize();
-        if (leafletState.lastFocusedKey !== focusKey) {
-          leafletState.lastFocusedKey = focusKey;
-          const bounds = L.latLngBounds(
-            [state.userCoords.lat, state.userCoords.lng],
-            [activeRest.lat, activeRest.lng]
+        if (!mapState.map) return;
+        mapState.map.resize();
+        if (mapState.lastFocusedKey !== focusKey) {
+          mapState.lastFocusedKey = focusKey;
+          const bounds = new mapState.gl.LngLatBounds(
+            [state.userCoords.lng, state.userCoords.lat],
+            [activeRest.lng, activeRest.lat]
           );
-          leafletState.map.flyToBounds(bounds, {
-            paddingTopLeft: [42, 108],
-            paddingBottomRight: [42, state.pinCardMinimized ? 110 : 215],
+          mapState.map.fitBounds(bounds, {
+            padding: { top: 108, bottom: state.pinCardMinimized ? 110 : 215, left: 42, right: 42 },
             maxZoom: 15,
-            duration: 0.65
+            duration: 650
           });
         }
       }, 60);
@@ -839,14 +897,14 @@
         nativeShell?.classList.remove('hidden');
         labShell?.classList.add('hidden');
         if (labBox && labBox.innerHTML !== '') {
-          if (leafletState.canvasEl && labBox.contains(leafletState.canvasEl)) destroyLeafletMap();
+          if (mapState.canvasEl && labBox.contains(mapState.canvasEl)) destroyMap();
           labBox.innerHTML = '';
         }
       } else {
         nativeShell?.classList.add('hidden');
         labShell?.classList.remove('hidden');
         if (natBox && natBox.innerHTML !== '') {
-          if (leafletState.canvasEl && natBox.contains(leafletState.canvasEl)) destroyLeafletMap();
+          if (mapState.canvasEl && natBox.contains(mapState.canvasEl)) destroyMap();
           natBox.innerHTML = '';
         }
       }
@@ -854,8 +912,8 @@
       const box = state.nativeMode ? natBox : labBox;
       if (!box) return;
 
-      if (state.screen !== 'home' && leafletState.map) {
-        destroyLeafletMap();
+      if (state.screen !== 'home' && mapState.map) {
+        destroyMap();
       }
 
       const isNight = state.glassTheme === 'night';
@@ -866,15 +924,15 @@
       if (state.screen === 'home') {
         const activeRest = getActiveRest();
 
-        if (!box.querySelector('#leaflet-map-canvas')) {
-          destroyLeafletMap();
+        if (!box.querySelector('#hx-map-canvas')) {
+          destroyMap();
           box.innerHTML = `
-            <div id="leaflet-map-canvas" class="absolute inset-0 w-full h-full z-[1]"></div>
+            <div id="hx-map-canvas" class="absolute inset-0 w-full h-full z-[1]"></div>
             <div id="home-ui-layer" class="relative z-[500] w-full h-full flex flex-col justify-between pointer-events-none"></div>
           `;
         }
 
-        const mapCanvas = box.querySelector('#leaflet-map-canvas');
+        const mapCanvas = box.querySelector('#hx-map-canvas');
         const uiLayer = box.querySelector('#home-ui-layer');
 
         uiLayer.innerHTML = `
@@ -900,7 +958,7 @@
             </div>
           </div>
 
-          <!-- ESPACIO CENTRAL 100 % LIBRE PARA ARRASTRAR Y HACER ZOOM EN LEAFLET -->
+          <!-- ESPACIO CENTRAL 100 % LIBRE PARA ARRASTRAR Y HACER ZOOM EN EL MAPA -->
           <div class="flex-1 pointer-events-none"></div>
 
           <!-- CAPA 2 INFERIOR (ESENCIAL): TARJETA CONTEXTUAL DEL PIN + DOCK MÍNIMO -->
@@ -1082,14 +1140,14 @@
           ` : ''}
         `;
 
-        // Sync Real Geographic Map (Leaflet + CartoDB + OSRM)
-        syncLeafletMap(mapCanvas);
+        // Sync Real Geographic Map (Mapbox GL / MapLibre + OSRM)
+        syncMap(mapCanvas);
 
         document.getElementById('live-gps-fab')?.addEventListener('click', () => {
           if (state.usingLiveGps) {
             state.usingLiveGps = false;
             state.userCoords = { ...DEFAULT_USER_COORDS };
-            leafletState.lastFocusedKey = null;
+            mapState.lastFocusedKey = null;
             renderAfterPhone();
             return;
           }
@@ -1102,12 +1160,12 @@
                 lng: pos.coords.longitude,
                 label: 'Tú · GPS actual'
               };
-              leafletState.lastFocusedKey = null;
+              mapState.lastFocusedKey = null;
               renderAfterPhone();
             },
             () => {
               // If permission denied, gently keep Acapulco base and re-fit bounds
-              leafletState.lastFocusedKey = null;
+              mapState.lastFocusedKey = null;
               renderAfterPhone();
             },
             { enableHighAccuracy: true, timeout: 6000 }
@@ -1118,7 +1176,7 @@
           const keys = Object.keys(RESTAURANTS);
           state.selectedPinId = keys[(keys.indexOf(state.selectedPinId) + 1) % keys.length];
           state.pinCardMinimized = false;
-          leafletState.lastFocusedKey = null;
+          mapState.lastFocusedKey = null;
           renderAfterPhone();
         });
         document.getElementById('minimize-pin-card')?.addEventListener('click', () => {
@@ -1180,7 +1238,7 @@
           const result = window.HypeServices.classifySearch(query);
           if (result.kind === 'place') {
             const match = Object.values(RESTAURANTS).find(r => query.toLowerCase().includes(r.short.toLowerCase()));
-            if (match) { state.selectedPinId = match.id; state.pinCardMinimized = false; leafletState.lastFocusedKey = null; }
+            if (match) { state.selectedPinId = match.id; state.pinCardMinimized = false; mapState.lastFocusedKey = null; }
             state.searchFeedback = `Mapa filtrado: ${query}`;
             state.auraOpen = false;
             renderAfterPhone();

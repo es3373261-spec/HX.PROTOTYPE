@@ -30,6 +30,12 @@ En `firebase use --add`, selecciona el proyecto nuevo de laboratorio y usa el al
 
 Antes de desplegar ejecuta `firebase use` y confirma el proyecto activo. Si aparece `onebypro-b0d7d`, no despliegues salvo que el target `lab` apunte a un segundo sitio de Hosting creado expresamente para este laboratorio, nunca al sitio principal.
 
+## Mapa (Mapbox GL JS)
+
+El mapa usa Mapbox GL JS (estilos `dark-v11` de noche y `light-v11` de dia) cuando hay un token publico configurado en `public/mapbox-config.js`. Sin token usa MapLibre GL JS con los estilos vectoriales CARTO Dark Matter / Positron (gratis, sin token), con la misma interfaz, marcadores y ruta OSRM.
+
+Para activar Mapbox: crea una cuenta gratuita en mapbox.com (50,000 cargas web gratis al mes), crea un token **publico** (`pk.`) restringido por URL al dominio del laboratorio (por ejemplo `https://hypxapk.web.app`) y pegalo en `window.HX_MAPBOX_TOKEN` en `public/mapbox-config.js`. Nunca pongas un token secreto (`sk.`) en este repositorio: es publico y quedaria expuesto.
+
 ## Vista previa local
 
 ```bash
