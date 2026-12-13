@@ -987,7 +987,7 @@
               </button>
               <div class="flex-1"></div>
               <button id="go-account-btn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shadow-sm border border-white/75 shrink-0 pointer-events-auto active:scale-95 transition" style="background:#0E8345; color:#FFFFFF;" title="Cuenta y modo Explorador / Aliado">
-                ${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? escHtml(acc.name.split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase()) : 'PS'; })()}
+                ${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? escHtml(acc.name.split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase()) : ic('user', 'w-4.5 h-4.5'); })()}
               </button>
             </div>
           </div>
@@ -1348,15 +1348,15 @@
               <div class="flex items-center gap-2.5">
                 <button id="acc-back-home" class="w-8 h-8 rounded-full lg-fab flex items-center justify-center">${ic('arrowLeft', 'w-4 h-4')}</button>
                 <div>
-                  <div class="${state.accountCompact ? 'text-sm' : 'text-base'} font-bold">Pedro Salgado</div>
-                  ${state.accountCompact ? '' : '<div class="text-xs lg-muted">Viajes y Sal a comer</div>'}
+                  <div class="${state.accountCompact ? 'text-sm' : 'text-base'} font-bold">${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? escHtml(acc.name) : 'Invitado'; })()}</div>
+                  ${state.accountCompact ? '' : `<div class="text-xs lg-muted">${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? escHtml(acc.email) : 'Explora sin cuenta · regístrate cuando quieras'; })()}</div>`}
                 </div>
               </div>
               <div class="flex items-center gap-2">
                 <span class="text-xs lg-pill px-2.5 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
                   ${ic('check', 'w-3 h-3')}<span>AA 4.8:1</span>
                 </span>
-                <div class="${state.accountCompact ? 'w-8 h-8 text-xs' : 'w-10 h-10 text-sm'} rounded-full flex items-center justify-center font-bold shadow-md border border-white/70" style="background:#0E8345; color:#FFFFFF;">PS</div>
+                <div class="${state.accountCompact ? 'w-8 h-8 text-xs' : 'w-10 h-10 text-sm'} rounded-full flex items-center justify-center font-bold shadow-md border border-white/70" style="background:#0E8345; color:#FFFFFF;">${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? escHtml(acc.name.split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase()) : ic('user', 'w-5 h-5'); })()}</div>
               </div>
             </div>
           </div>
