@@ -165,3 +165,19 @@ test('oferta pública: solo líneas ACTIVE de aliados registrados, cualquier var
   assert.equal(offers[0].categoryId, 'eventos');
   assert.equal(offers[0].allyName, 'Grupo Total');
 });
+
+test('galería del aliado: subir fotos, portada y eliminar por categoría', () => {
+  const registry = H.createRegistry();
+  const { account } = H.registerPartner(registry, { name:'Reservas Arizmendi', email:'a@example.com', whatsapp:'7441234567', passwordHash:'h' });
+  H.addServiceLine(account, 'mar-tours');
+  const one = H.addMedia(account, 'mar-tours', { name:'yate1.jpg', dataUrl:'data:image/jpeg;base64,AAA' });
+  assert.equal(one.ok, true);
+  assert.equal(one.media.cover, true); // primera foto = portada
+  const two = H.addMedia(account, 'mar-tours', { name:'yate2.jpg', dataUrl:'data:image/jpeg;base64,BBB' });
+  assert.equal(two.media.cover, false);
+  H.setCoverMedia(account, 'mar-tours', two.media.id);
+  assert.equal(H.coverMedia(account, 'mar-tours').name, 'yate2.jpg');
+  H.removeMedia(account, 'mar-tours', two.media.id);
+  assert.equal(H.coverMedia(account, 'mar-tours').name, 'yate1.jpg'); // portada regresa a la primera
+  assert.equal(H.addMedia(account, 'mar-tours', { name:'x.txt', dataUrl:'' }).ok, false);
+});

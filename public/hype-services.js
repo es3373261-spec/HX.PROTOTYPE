@@ -227,6 +227,7 @@
       passwordHash: input.passwordHash || '',
       whatsapp: input.whatsapp || '',
       lines: {},
+      media: {},
       audit: []
     };
   }
@@ -374,11 +375,52 @@
         offers.push({
           accountId: account.id, allyName: account.name,
           categoryId: line.categoryId, categoryTitle: cat ? cat.title : line.categoryId,
-          answers: { ...line.answers }
+          answers: { ...line.answers },
+          cover: (coverMedia(account, line.categoryId) || {}).dataUrl || ''
         });
       }
     }
     return offers;
+  }
+
+
+  // ===== Galería multimedia del aliado por categoría =====
+  function mediaList(account, categoryId) {
+    if (!account.media) account.media = {};
+    if (!account.media[categoryId]) account.media[categoryId] = [];
+    return account.media[categoryId];
+  }
+  function addMedia(account, categoryId, input) {
+    const data = input || {};
+    if (!String(data.dataUrl || '').startsWith('data:image/')) return { ok: false, error: 'Selecciona una imagen válida' };
+    const list = mediaList(account, categoryId);
+    if (list.length >= 12) return { ok: false, error: 'Máximo 12 fotos por categoría' };
+    const media = {
+      id: 'med-' + Math.random().toString(36).slice(2, 9),
+      name: data.name || 'foto.jpg', dataUrl: data.dataUrl,
+      cover: list.length === 0
+    };
+    list.push(media);
+    return { ok: true, media };
+  }
+  function setCoverMedia(account, categoryId, mediaId) {
+    const list = mediaList(account, categoryId);
+    let found = false;
+    for (const m of list) { m.cover = m.id === mediaId; if (m.cover) found = true; }
+    return { ok: found };
+  }
+  function removeMedia(account, categoryId, mediaId) {
+    const list = mediaList(account, categoryId);
+    const idx = list.findIndex(m => m.id === mediaId);
+    if (idx < 0) return { ok: false };
+    const wasCover = list[idx].cover;
+    list.splice(idx, 1);
+    if (wasCover && list.length) list[0].cover = true;
+    return { ok: true };
+  }
+  function coverMedia(account, categoryId) {
+    const list = (account.media && account.media[categoryId]) || [];
+    return list.find(m => m.cover) || list[0] || null;
   }
 
 
@@ -410,6 +452,11 @@
     registerPartner,
     authenticatePartner,
     logoutSession,
-    publicOffers
+    publicOffers,
+    mediaList,
+    addMedia,
+    setCoverMedia,
+    removeMedia,
+    coverMedia
   };
 });

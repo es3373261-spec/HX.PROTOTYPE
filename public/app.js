@@ -165,6 +165,7 @@
       authTab: 'register',
       authMessage: '',
       interviewMessage: '',
+      selectedOffer: null,
       mode: 'after',
       glassTheme: 'day',
       nativeMode: new URLSearchParams(window.location.search).get('native') === '1',
@@ -986,7 +987,7 @@
               </button>
               <div class="flex-1"></div>
               <button id="go-account-btn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shadow-sm border border-white/75 shrink-0 pointer-events-auto active:scale-95 transition" style="background:#0E8345; color:#FFFFFF;" title="Cuenta y modo Explorador / Aliado">
-                PS
+                ${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? escHtml(acc.name.split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase()) : 'PS'; })()}
               </button>
             </div>
           </div>
@@ -1113,11 +1114,14 @@
                   const offers = window.HypeServices.publicOffers(state.partnerRegistry);
                   return `<div class="lg-float-card rounded-2xl p-3 space-y-1.5">
                     <div class="font-bold">Servicios ofertados por aliados</div>
-                    ${offers.length ? offers.map(o => `<div class="flex justify-between gap-2"><span class="font-semibold truncate">${escHtml(o.allyName)}</span><span class="lg-pill px-2 py-0.5 rounded-full font-bold shrink-0">${o.categoryTitle}</span></div>`).join('')
+                    ${offers.length ? offers.map(o => `<button data-offer="${o.accountId}:${o.categoryId}" class="offer-btn w-full flex items-center gap-2.5 text-left">
+                      ${o.cover ? `<img src="${o.cover}" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0" />` : `<span class="w-11 h-11 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('waves', 'w-5 h-5')}</span>`}
+                      <span class="flex-1 min-w-0"><span class="font-semibold block truncate">${escHtml(o.allyName)}</span><span class="lg-muted block truncate">${escHtml(o.answers.serviceName || o.answers.businessName || o.categoryTitle)}</span></span>
+                      <span class="lg-pill px-2 py-0.5 rounded-full font-bold shrink-0">${o.categoryTitle}</span></button>`).join('')
                       : '<div class="lg-muted">Aún no hay aliados activos. Los servicios de la app los gestionan los aliados registrados y aprobados, en cualquier categoría.</div>'}
                   </div>`;
                 })()}
-                <button id="open-onboarding-from-drawer" class="w-full py-2.5 rounded-full lg-fab font-bold">${state.session ? 'Mi cuenta de Aliado · Gestionar servicios' : 'Soy Colaborador / Aliado · Registrarme'}</button>
+                <button id="open-onboarding-from-drawer" class="w-full py-2.5 rounded-full lg-pill-active font-bold">${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? 'Mi dashboard · ' + escHtml(acc.name) : 'Soy Colaborador / Aliado · Registrarme'; })()}</button>
               </div>
             </div>
           ` : ''}
@@ -1260,8 +1264,14 @@
             renderAfterPhone();
           });
         });
+        box.querySelectorAll('.offer-btn').forEach(b => b.addEventListener('click', () => {
+          const [accountId, categoryId] = b.dataset.offer.split(':');
+          state.selectedOffer = { accountId, categoryId };
+          state.hxDrawerOpen = false;
+          setScreen('ally-profile');
+        }));
         document.getElementById('open-onboarding-from-drawer')?.addEventListener('click', () => {
-          state.hxDrawerOpen = false; state.accountMode = 'aliado'; state.partnerDraft.identity.mode = 'aliado'; setScreen(state.session ? 'partner-interview' : 'auth');
+          state.hxDrawerOpen = false; state.accountMode = 'aliado'; state.partnerDraft.identity.mode = 'aliado'; setScreen(state.session ? 'partner-dashboard' : 'auth');
         });
 
         const openAura = (seedText) => {
@@ -1537,7 +1547,7 @@
         document.getElementById('next-promo')?.addEventListener('click', () => { state.promoIndex = (state.promoIndex + 1) % promos.length; renderAfterPhone(); });
         document.getElementById('close-promo')?.addEventListener('click', () => { state.promoDismissed = true; renderAfterPhone(); });
 
-      } else if (['auth', 'partner-interview', 'admin-review', 'partner-dashboard'].includes(state.screen)) {
+      } else if (['auth', 'partner-interview', 'admin-review', 'partner-dashboard', 'ally-profile'].includes(state.screen)) {
         const H = window.HypeServices;
         const myAccount = state.partnerRegistry.find(a => a.id === state.session?.accountId);
         const catTitle = (id) => H.SERVICE_CATEGORIES.find(c => c.id === id)?.title || id;
@@ -1746,6 +1756,31 @@
             savePartnerRegistry(); renderAfterPhone();
           }));
 
+        } else if (state.screen === 'ally-profile') {
+          const acc = state.partnerRegistry.find(a => a.id === state.selectedOffer?.accountId);
+          const line = acc?.lines[state.selectedOffer?.categoryId];
+          const media = acc && line ? H.mediaList(acc, line.categoryId) : [];
+          const cover = acc && line ? H.coverMedia(acc, line.categoryId) : null;
+          const a = line?.answers || {};
+          box.innerHTML = `
+            ${header(acc ? escHtml(acc.name) : 'Aliado', line ? catTitle(line.categoryId) + ' · ficha pública' : '')}
+            <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+              ${cover ? `<img src="${cover.dataUrl}" alt="" class="w-full h-52 object-cover rounded-3xl" />`
+                : `<div class="lg-float-card rounded-3xl h-40 flex items-center justify-center font-semibold">Sin foto de portada todavía</div>`}
+              ${media.length > 1 ? `<div class="flex gap-2 overflow-x-auto pb-1">
+                ${media.map(m => `<img src="${m.dataUrl}" alt="${escHtml(m.name)}" class="w-24 h-16 object-cover rounded-2xl shrink-0" />`).join('')}
+              </div>` : ''}
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
+                <div class="font-bold text-sm">${escHtml(a.serviceName || a.businessName || a.brand || (acc && acc.name) || '')}</div>
+                ${Object.entries(a).map(([k, v]) => `<div><span class="lg-muted">${escHtml(k)}:</span> <strong>${escHtml(v)}</strong></div>`).join('')}
+                <div class="lg-muted">Operado por ${acc ? escHtml(acc.name) : ''} · verificado por One By Pro</div>
+              </div>
+              <button id="ally-reserve" class="w-full py-3 rounded-full lg-pill-active font-bold">Reservar con este aliado</button>
+              ${myAccount && acc && myAccount.id === acc.id ? '<button id="ally-my-dashboard" class="w-full py-3 rounded-full lg-fab font-bold">Este es mi servicio · Ir a mi dashboard</button>' : ''}
+            </div>`;
+          document.getElementById('ally-reserve')?.addEventListener('click', () => setScreen('checkout'));
+          document.getElementById('ally-my-dashboard')?.addEventListener('click', () => setScreen('partner-dashboard'));
+
         } else {
           const modules = H.dashboardModules(myAccount);
           const lines = Object.values(myAccount.lines);
@@ -1824,6 +1859,35 @@
               ${activeLines.map(panelFor).join('')}
               ${previewLines.map(panelFor).join('')}
               ${!lines.length ? '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no agregas categorías. Empieza la entrevista con Aura y tu dashboard se genera con los módulos de cada servicio.</div>' : ''}
+              ${lines.map(line => {
+                const media = H.mediaList(myAccount, line.categoryId);
+                const label = line.categoryId === 'mar-tours' ? 'Fotos de tus embarcaciones'
+                  : line.categoryId === 'movilidad' ? 'Fotos de tu unidad'
+                  : line.categoryId === 'mesas-clubes' ? 'Fotos de tu local y platillos'
+                  : line.categoryId === 'estancias-villa' ? 'Fotos de tu propiedad'
+                  : line.categoryId === 'eventos' ? 'Fotos y flyers del evento' : 'Fotos de tu servicio';
+                return `<div class="lg-float-card rounded-2xl p-3.5 space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="font-bold">${label}</div>
+                    <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${media.length}/12</span>
+                  </div>
+                  <div class="lg-muted">Estas fotos se muestran en tu ficha pública cuando ${catTitle(line.categoryId)} está ACTIVE. La portada es la primera que ve el viajero.</div>
+                  ${media.length ? `<div class="grid grid-cols-3 gap-2">
+                    ${media.map(m => `<div class="relative">
+                      <img src="${m.dataUrl}" alt="${escHtml(m.name)}" class="w-full h-20 object-cover rounded-2xl" />
+                      ${m.cover ? '<span class="absolute top-1 left-1 lg-pill-active px-2 py-0.5 rounded-full font-bold text-[10px]">PORTADA</span>' : ''}
+                      <div class="flex gap-1 mt-1">
+                        ${m.cover ? '' : `<button data-media-cover="${line.categoryId}:${m.id}" class="media-cover-btn flex-1 py-1 rounded-full lg-fab font-bold text-[11px]">Portada</button>`}
+                        <button data-media-remove="${line.categoryId}:${m.id}" class="media-remove-btn flex-1 py-1 rounded-full lg-fab font-bold text-[11px]">Quitar</button>
+                      </div>
+                    </div>`).join('')}
+                  </div>` : '<div class="lg-fab rounded-2xl p-3 text-center font-semibold">Aún no cargas fotos. Sube las de tus embarcaciones para que el viajero vea tu servicio.</div>'}
+                  <label class="block w-full py-3 rounded-full lg-pill-active font-bold text-center cursor-pointer">
+                    Cargar fotos
+                    <input data-media-upload="${line.categoryId}" type="file" accept="image/*" multiple class="media-upload hidden" />
+                  </label>
+                </div>`;
+              }).join('')}
               <div>
                 <div class="font-bold px-1 pb-1.5">Módulos de tu cuenta</div>
                 <div class="grid grid-cols-2 gap-2">
@@ -1835,6 +1899,37 @@
               <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
             </div>`;
           document.getElementById('dash-go-interview')?.addEventListener('click', () => setScreen('partner-interview'));
+          const shrinkImage = (file) => new Promise((resolve) => {
+            const img = new Image();
+            const url = URL.createObjectURL(file);
+            img.onload = () => {
+              const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.round(img.width * scale);
+              canvas.height = Math.round(img.height * scale);
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              URL.revokeObjectURL(url);
+              resolve(canvas.toDataURL('image/jpeg', 0.72));
+            };
+            img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+            img.src = url;
+          });
+          box.querySelectorAll('.media-upload').forEach(input => input.addEventListener('change', async () => {
+            const cat = input.dataset.mediaUpload;
+            for (const file of [...input.files].slice(0, 12)) {
+              const dataUrl = await shrinkImage(file);
+              if (dataUrl) H.addMedia(myAccount, cat, { name: file.name, dataUrl });
+            }
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('.media-cover-btn').forEach(b => b.addEventListener('click', () => {
+            const [cat, id] = b.dataset.mediaCover.split(':');
+            H.setCoverMedia(myAccount, cat, id); savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('.media-remove-btn').forEach(b => b.addEventListener('click', () => {
+            const [cat, id] = b.dataset.mediaRemove.split(':');
+            H.removeMedia(myAccount, cat, id); savePartnerRegistry(); renderAfterPhone();
+          }));
         }
         box.querySelectorAll('.back-home-btn').forEach(b => b.addEventListener('click', () => setScreen('home')));
         box.querySelectorAll('.logout-btn').forEach(b => b.addEventListener('click', () => {
