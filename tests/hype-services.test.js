@@ -181,3 +181,11 @@ test('galería del aliado: subir fotos, portada y eliminar por categoría', () =
   assert.equal(H.coverMedia(account, 'mar-tours').name, 'yate1.jpg'); // portada regresa a la primera
   assert.equal(H.addMedia(account, 'mar-tours', { name:'x.txt', dataUrl:'' }).ok, false);
 });
+
+test('registro guarda aceptación de términos y consentimiento comercial separado', () => {
+  const registry = H.createRegistry();
+  const { account } = H.registerPartner(registry, { name:'Ana', email:'ana@example.com', passwordHash:'h', termsVersion:'2026-12-13', marketingOptIn:false });
+  assert.equal(account.termsVersion, '2026-12-13');
+  assert.ok(account.termsAcceptedAt);
+  assert.equal(account.marketingOptIn, false);
+});

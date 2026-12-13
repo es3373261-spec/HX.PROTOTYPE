@@ -228,6 +228,9 @@
       whatsapp: input.whatsapp || '',
       lines: {},
       media: {},
+      termsVersion: input.termsVersion || '',
+      termsAcceptedAt: input.termsVersion ? new Date().toISOString() : '',
+      marketingOptIn: !!input.marketingOptIn,
       audit: []
     };
   }
@@ -348,10 +351,10 @@
     const email = String(data.email || '').trim().toLowerCase();
     if (!String(data.name || '').trim()) return { ok: false, error: 'Escribe tu nombre o negocio' };
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: 'Escribe un correo válido' };
-    if (String(data.whatsapp || '').replace(/\D/g, '').length < 10) return { ok: false, error: 'Escribe un WhatsApp válido' };
+    if (data.whatsapp && String(data.whatsapp).replace(/\D/g, '').length < 10) return { ok: false, error: 'Escribe un WhatsApp válido' };
     if (!data.passwordHash) return { ok: false, error: 'Crea una contraseña' };
     if (registry.some(a => a.email === email)) return { ok: false, error: 'Ya existe una cuenta con ese correo. Inicia sesión.' };
-    const account = createPartnerAccount({ name: data.name.trim(), email, whatsapp: data.whatsapp, passwordHash: data.passwordHash });
+    const account = createPartnerAccount({ name: data.name.trim(), email, whatsapp: data.whatsapp, passwordHash: data.passwordHash, termsVersion: data.termsVersion, marketingOptIn: data.marketingOptIn });
     registry.push(account);
     return { ok: true, account, session: { accountId: account.id } };
   }

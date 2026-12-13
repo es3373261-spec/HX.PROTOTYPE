@@ -173,7 +173,8 @@
       session: loadSession(),
       authTab: 'register',
       authMessage: '',
-      authIntent: null, // 'ally' | 'dashboard' | 'interview' | 'explorer'
+      authIntent: null,
+      legalDoc: null, // 'terminos' | 'privacidad' | 'contrato-aliado' // 'ally' | 'dashboard' | 'interview' | 'explorer'
       interviewMessage: '',
       selectedOffer: null,
       mode: 'after',
@@ -1580,6 +1581,11 @@
           box.innerHTML = `
             ${header(isRegister ? (allyMode ? 'Crear cuenta de Colaborador / Aliado' : 'Crear tu cuenta de Explorador') : (allyMode ? 'Iniciar sesión como Aliado' : 'Iniciar sesión como Explorador'), allyMode ? 'Gestionas el servicio que se oferta · Aura te entrevista por categoría' : 'Reservas, favoritos y experiencias en Acapulco')}
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+              <div class="flex flex-col items-center gap-1 py-1">
+                <span class="maleta-avatar ${allyMode ? 'maleta-aliado' : ''}" style="width:52px;height:68px"></span>
+                <div class="text-lg tracking-wide"><strong class="${allyMode ? 'text-[#6b3410]' : ''}">HYPE</strong> <span class="font-light tracking-[0.18em] ${allyMode ? 'text-[#b07d2b]' : ''}">XPERIENCE</span></div>
+                <div class="lg-muted">${allyMode ? 'Colaborador / Aliado · piel lisa' : 'Explorador · Acapulco'}</div>
+              </div>
               <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
                 <button data-auth-intent="explorer" class="auth-intent-btn py-2 rounded-full font-bold ${!allyMode ? 'lg-pill-active' : 'lg-muted'}">Explorador</button>
                 <button data-auth-intent="ally" class="auth-intent-btn py-2 rounded-full font-bold ${allyMode ? 'lg-pill-active' : 'lg-muted'}">Colaborador / Aliado</button>
@@ -1598,11 +1604,54 @@
                 <label class="block space-y-1"><span class="font-semibold">Correo</span>
                   <input id="auth-email" type="email" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="email" /></label>
                 <label class="block space-y-1"><span class="font-semibold">Contraseña</span>
-                  <input id="auth-password" type="password" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="${isRegister ? 'new-password' : 'current-password'}" /></label>
+                  <span class="relative block">
+                    <input id="auth-password" type="password" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 pr-20 outline-none font-semibold" autocomplete="${isRegister ? 'new-password' : 'current-password'}" />
+                    <button type="button" id="auth-toggle-pass" class="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full lg-pill font-bold">Mostrar</button>
+                  </span>
+                  ${isRegister ? '<span class="lg-muted block">Mínimo 8 caracteres, con mayúscula, número y símbolo recomendado.</span>' : ''}</label>
+                ${!isRegister ? '<button type="button" id="auth-forgot" class="font-bold underline underline-offset-2">¿Olvidaste tu contraseña?</button>' : ''}
+                ${isRegister ? `
+                <label class="flex items-start gap-2.5 cursor-pointer">
+                  <input id="auth-terms" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
+                  <span>Acepto los <button type="button" data-legal="terminos" class="legal-link font-bold underline underline-offset-2">Términos y Condiciones</button> y el <button type="button" data-legal="privacidad" class="legal-link font-bold underline underline-offset-2">Aviso de Privacidad</button>${allyMode ? ' y el <button type="button" data-legal="contrato-aliado" class="legal-link font-bold underline underline-offset-2">Contrato de Aliado</button>' : ''}.</span>
+                </label>
+                <label class="flex items-start gap-2.5 cursor-pointer">
+                  <input id="auth-marketing" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
+                  <span>Quiero recibir avisos comerciales y promociones. <span class="lg-muted">(Opcional, puedes negarte sin afectar tu cuenta.)</span></span>
+                </label>` : ''}
                 <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (allyMode ? 'Crear cuenta y empezar entrevista' : 'Crear cuenta de Explorador') : (allyMode ? 'Entrar a mi cuenta de Aliado' : 'Entrar como Explorador')}</button>
                 <div class="lg-muted">${allyMode ? 'Aura te entrevista por las categorías que operes: movilidad, mesas, mar, playa, eventos o estancias. One By Pro acepta cada línea antes de ofertarla.' : 'Una sola cuenta: si después operas un servicio, cambias a Colaborador / Aliado desde tu perfil sin crear otra cuenta.'}</div>
               </div>
               <button id="auth-explore" class="w-full py-3 rounded-full lg-fab font-bold">Explorar sin cuenta</button>
+              ${state.legalDoc ? `<div class="lg-float-card rounded-3xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="font-bold text-sm">${state.legalDoc === 'terminos' ? 'Términos y Condiciones' : state.legalDoc === 'privacidad' ? 'Aviso de Privacidad' : 'Contrato de Aliado'}</div>
+                  <button id="legal-close" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
+                </div>
+                <div class="lg-muted">Versión 2026-12-13 · Borrador para revisión legal antes del lanzamiento.</div>
+                ${state.legalDoc === 'terminos' ? `
+                  <p><strong>1. Servicio.</strong> HYPE XPERIENCE es una plataforma que conecta Exploradores con Aliados verificados de servicios turísticos en Acapulco. El servicio lo presta el Aliado; la plataforma gestiona reserva, pago y comprobante.</p>
+                  <p><strong>2. Precios.</strong> Todo precio se muestra en MXN con IVA incluido y costo total antes de pagar, conforme a la Ley Federal de Protección al Consumidor.</p>
+                  <p><strong>3. Cancelación.</strong> Cada servicio muestra su política de cancelación y reembolso antes de la compra; el comprobante electrónico detalla servicio, fecha, total y proveedor.</p>
+                  <p><strong>4. Cuenta.</strong> Eres responsable de tu contraseña. Puedes cerrar tu cuenta y ejercer tus derechos ARCO en cualquier momento.</p>`
+                : state.legalDoc === 'privacidad' ? `
+                  <p><strong>Responsable.</strong> One By Pro, operador de HYPE XPERIENCE en Acapulco, Guerrero. Domicilio y correo de contacto se publicarán en la versión final.</p>
+                  <p><strong>Datos.</strong> Nombre, correo, WhatsApp, reservas y, solo si los registras, datos de salud como alergias alimentarias, que son datos sensibles y requieren tu consentimiento expreso.</p>
+                  <p><strong>Finalidades.</strong> Crear tu cuenta, gestionar reservas y pagos, seguridad y soporte. Los avisos comerciales son opcionales y requieren tu aceptación separada.</p>
+                  <p><strong>Derechos ARCO.</strong> Puedes acceder, rectificar, cancelar u oponerte al uso de tus datos, y revocar tu consentimiento, escribiendo al correo de contacto. Respondemos en los plazos de la LFPDPPP vigente.</p>`
+                : `
+                  <p><strong>1. Verificación.</strong> Cada línea de servicio se activa solo tras evidencia y aceptación de One By Pro. Solo líneas ACTIVE se ofertan.</p>
+                  <p><strong>2. Comisión.</strong> 5% los primeros 30 días desde la activación y 10% desde el día 31, sobre el precio con IVA; las propinas son 100% del personal.</p>
+                  <p><strong>3. Precios y cupo.</strong> El Aliado mantiene precios, horarios y capacidad reales y actualizados; la plataforma muestra el total al Explorador.</p>
+                  <p><strong>4. Pagos.</strong> Liquidación periódica por SPEI a la CLABE registrada o Stripe Connect, con comprobante por corte.</p>`}
+              </div>` : ''}
+              ${state.authTab === 'recover' ? `<div class="lg-float-card rounded-3xl p-4 space-y-3">
+                <div class="font-bold text-sm">Recuperar contraseña</div>
+                <div class="lg-muted">Escribe tu correo y te enviaremos un enlace seguro de un solo uso para crear una contraseña nueva. El enlace caduca y, al usarlo, se cierran las demás sesiones.</div>
+                <input id="recover-email" type="email" placeholder="tu@correo.com" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="email" />
+                <button id="recover-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">Enviar enlace de recuperación</button>
+                <button id="recover-back" class="w-full py-2.5 rounded-full lg-fab font-bold">Volver a iniciar sesión</button>
+              </div>` : ''}
             </div>`;
           box.querySelectorAll('.auth-intent-btn').forEach(b => b.addEventListener('click', () => {
             state.authIntent = b.dataset.authIntent; state.authMessage = ''; renderAfterPhone();
@@ -1611,16 +1660,35 @@
             state.authTab = b.dataset.authTab; state.authMessage = ''; renderAfterPhone();
           }));
           document.getElementById('auth-explore')?.addEventListener('click', () => setScreen('home'));
+          document.getElementById('auth-toggle-pass')?.addEventListener('click', (e) => {
+            const input = document.getElementById('auth-password');
+            if (input) { input.type = input.type === 'password' ? 'text' : 'password'; e.target.textContent = input.type === 'password' ? 'Mostrar' : 'Ocultar'; }
+          });
+          box.querySelectorAll('.legal-link').forEach(b => b.addEventListener('click', (e) => {
+            e.preventDefault(); state.legalDoc = b.dataset.legal; renderAfterPhone();
+          }));
+          document.getElementById('legal-close')?.addEventListener('click', () => { state.legalDoc = null; renderAfterPhone(); });
+          document.getElementById('auth-forgot')?.addEventListener('click', () => { state.authTab = 'recover'; state.authMessage = ''; renderAfterPhone(); });
+          document.getElementById('recover-back')?.addEventListener('click', () => { state.authTab = 'login'; renderAfterPhone(); });
+          document.getElementById('recover-submit')?.addEventListener('click', () => {
+            const email = document.getElementById('recover-email')?.value || '';
+            if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { state.authMessage = 'Escribe un correo válido.'; renderAfterPhone(); return; }
+            state.authTab = 'login';
+            state.authMessage = 'Si existe una cuenta con ese correo, te enviamos un enlace para restablecer tu contraseña. Revisa tu bandeja y spam.';
+            renderAfterPhone();
+          });
           document.getElementById('auth-submit')?.addEventListener('click', async () => {
             const email = document.getElementById('auth-email')?.value || '';
             const password = document.getElementById('auth-password')?.value || '';
-            if (password.length < 6) { state.authMessage = 'La contraseña debe tener al menos 6 caracteres.'; renderAfterPhone(); return; }
+            if (password.length < 8) { state.authMessage = 'La contraseña debe tener al menos 8 caracteres.'; renderAfterPhone(); return; }
+            if (isRegister && !document.getElementById('auth-terms')?.checked) { state.authMessage = 'Acepta los Términos y Condiciones y el Aviso de Privacidad para crear tu cuenta.'; renderAfterPhone(); return; }
             const passwordHash = await hashPassword(password);
             const res = isRegister
               ? H.registerPartner(state.partnerRegistry, {
                   name: document.getElementById('auth-name')?.value || '',
                   whatsapp: document.getElementById('auth-whatsapp')?.value || '',
-                  email, passwordHash
+                  email, passwordHash, termsVersion: '2026-12-13',
+                  marketingOptIn: !!document.getElementById('auth-marketing')?.checked
                 })
               : H.authenticatePartner(state.partnerRegistry, email, passwordHash);
             if (!res.ok) { state.authMessage = res.error; renderAfterPhone(); return; }
