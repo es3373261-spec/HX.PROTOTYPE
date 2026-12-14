@@ -1355,9 +1355,10 @@
       } else if (state.screen === 'account') {
         const p = promos[state.promoIndex];
         box.innerHTML = `
-          <!-- DETACHED FLOATING PROFILE HEADER ISLAND -->
-          <div class="px-3 pt-3 pb-1 shrink-0 z-10">
-            <div id="acc-header" class="lg-float-island rounded-2xl px-3.5 ${state.accountCompact ? 'py-2' : 'py-3.5'} flex items-center justify-between transition-all duration-200">
+          <div id="acc-scroll" class="flex-1 overflow-y-auto px-3.5 pt-3 pb-24 space-y-3.5 text-xs">
+            <!-- Tarjeta unificada: perfil (1) + sesión (3) + modo de cuenta (4) -->
+            <div class="lg-float-card rounded-3xl p-3.5 space-y-3.5">
+            <div id="acc-header" class="flex items-center justify-between transition-all duration-200">
               <div class="flex items-center gap-2.5">
                 <button id="acc-back-home" class="w-8 h-8 rounded-full lg-fab flex items-center justify-center">${ic('arrowLeft', 'w-4 h-4')}</button>
                 <div>
@@ -1372,26 +1373,10 @@
                 ${state.session ? `<span class="maleta-avatar ${roleSuitcaseClass()}"></span>` : `<div class="w-10 h-10 rounded-full flex items-center justify-center shadow-md border border-white/70" style="background:#0E8345; color:#FFFFFF;">${ic('user', 'w-5 h-5')}</div>`}
               </div>
             </div>
-          </div>
+            <div class="border-t border-white/25"></div>
+            <!-- Sesión dentro de la tarjeta unificada -->
 
-          <div id="acc-scroll" class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-24 space-y-3.5 text-xs">
-            <!-- 3 Floating Quick Action Glass Cards -->
-            <div class="grid grid-cols-3 gap-2.5 text-center">
-              <button id="acc-go-res" class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
-                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('utensils', 'w-4 h-4')}</span>
-                <span>Reservas</span>
-              </button>
-              <button id="acc-go-rides" class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
-                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('taxi', 'w-4 h-4')}</span>
-                <span>Viajes</span>
-              </button>
-              <div class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
-                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('wallet', 'w-4 h-4')}</span>
-                <span>Billetera</span>
-              </div>
-            </div>
-
-            <div class="lg-float-card rounded-2xl p-3 space-y-2.5">
+            <div class="space-y-2.5">
               ${(() => {
                 const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId);
                 return acc ? `
@@ -1407,9 +1392,9 @@
                   <button id="acc-open-auth" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Registrarme / Iniciar sesión</button>`;
               })()}
             </div>
-
-            <!-- Cuenta única: selector Explorador / Aliado -->
-            <div class="lg-float-card rounded-2xl p-3 space-y-2.5">
+            <div class="border-t border-white/25"></div>
+            <!-- Modo de cuenta dentro de la tarjeta unificada -->
+            <div class="space-y-2.5">
               <div class="flex items-center justify-between gap-2">
                 <div>
                   <div class="font-bold">Modo de cuenta</div>
@@ -1422,6 +1407,22 @@
                 <button data-account-mode="aliado" class="account-mode-btn py-2 rounded-full font-bold ${(state.session && state.accountMode === 'aliado') ? 'lg-pill-active' : 'lg-muted'}">Colaborador / Aliado</button>
               </div>
               ${!state.session ? '<div class="lg-muted">Como invitado solo exploras. Para colaborar como aliado primero crea tu cuenta o inicia sesión; Aura te entrevista después.</div>' : state.accountMode === 'aliado' ? '<button id="acc-open-interview" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Entrevista multicategoría de Aliado</button><button id="acc-open-dashboard" class="w-full py-2.5 rounded-full lg-fab font-bold">Mi dashboard de Aliado</button><button id="acc-open-onboarding" class="w-full py-2.5 rounded-full lg-fab font-bold">Registro Aliado / Staff (clásico)</button>' : ''}
+            </div>
+            </div>
+            <!-- Tarjeta 2: acciones rápidas, después de la unificada -->
+            <div class="grid grid-cols-3 gap-2.5 text-center">
+              <button id="acc-go-res" class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
+                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('utensils', 'w-4 h-4')}</span>
+                <span>Reservas</span>
+              </button>
+              <button id="acc-go-rides" class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
+                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('taxi', 'w-4 h-4')}</span>
+                <span>Viajes</span>
+              </button>
+              <div class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
+                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('wallet', 'w-4 h-4')}</span>
+                <span>Billetera</span>
+              </div>
             </div>
 
             <!-- Floating Emerald Allergy Card (Checked by Default) -->
