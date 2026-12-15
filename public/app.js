@@ -188,6 +188,54 @@
     }
     function savePartnerRegistry() {
       try { localStorage.setItem('hx_partner_registry_v3', JSON.stringify(state.partnerRegistry)); } catch (_) {}
+      // Con Firebase conectado, cada cambio se sube a la nube (debounce).
+      if (state.cloudEnabled && state.cloudUser && window.HXCloud) {
+        window.HXCloud.cloud.queueSave(() => {
+          const mine = state.partnerRegistry.filter(a => a.id === state.cloudUser.uid && !a._cloudPartial);
+          if (!state.cloudIsAdmin) return mine;
+          return state.partnerRegistry.filter(a => !a._cloudPartial && !String(a.id).startsWith('cloud-issued-'));
+        });
+      }
+    }
+    function cloudStatusText() {
+      if (!state.cloudEnabled) return 'Modo local: tus cambios viven en este dispositivo. Falta conectar Firebase para verlos en cualquier lugar.';
+      if (!state.cloudUser) return 'Nube activa: inicia sesión y tus cambios se conservan en cualquier dispositivo.';
+      if (state.cloudStatus === 'guardando') return 'Guardando en la nube…';
+      if (state.cloudStatus === 'sin-conexion') return 'Sin conexión: se guardará en la nube al volver la señal.';
+      if (state.cloudStatus === 'guardado') return 'Guardado en la nube · disponible en cualquier dispositivo.';
+      return 'Conectando con la nube…';
+    }
+    async function cloudSignOut() {
+      if (state.cloudEnabled && window.HXCloud) { try { await window.HXCloud.cloud.signOut(); } catch (_) {} }
+      state.cloudUser = null; state.cloudIsAdmin = false;
+    }
+    // Botón del panel admin que regresa al mapa: entra como la cuenta de
+    // explorador única de Pedro. Si aún no existe, lleva a crearla con
+    // nombre y correo precargados; la contraseña la escribe él.
+    const ADMIN_EXPLORER = { name: 'Pedro Maximiliano Salgado Tenorio', email: 'es3373261@gmail.com' };
+    function adminReturnToExplorer() {
+      const existing = state.partnerRegistry.find(a => !a._cloudPartial
+        && String(a.email || '').toLowerCase() === ADMIN_EXPLORER.email);
+      if (existing && (!state.cloudEnabled
+          || (state.cloudUser && state.cloudUser.uid === existing.id))) {
+        state.session = { accountId: existing.id };
+        saveSession();
+        state.accountMode = 'explorador';
+        state.authIntent = null;
+        setScreen('home');
+        return;
+      }
+      state.authPrefill = { ...ADMIN_EXPLORER };
+      state.authIntent = 'explorer';
+      if (existing && state.cloudEnabled) {
+        // La cuenta existe pero la sesión nube es otra: iniciar sesión como él.
+        state.authTab = 'login';
+        state.authMessage = 'Inicia sesión con tu cuenta de explorador para entrar al mapa liberado.';
+      } else {
+        state.authTab = 'register';
+        state.authMessage = 'Crea tu cuenta de explorador: nombre y correo ya están precargados, solo escribe tu contraseña.';
+      }
+      setScreen('auth');
     }
     function saveSession() {
       try {
@@ -222,6 +270,12 @@
       mode: 'after',
       glassTheme: 'night',
       nativeMode: IS_NATIVE,
+      cloudEnabled: !!window.HX_CLOUD_ENABLED,
+      cloudUser: null,
+      cloudIsAdmin: false,
+      cloudStatus: window.HX_CLOUD_ENABLED ? 'conectando' : 'local',
+      cloudNotice: '',
+      authPrefill: null,
 
       userCoords: { ...DEFAULT_USER_COORDS },
       usingLiveGps: false,
@@ -1036,6 +1090,7 @@
                 <div class="lg-fab rounded-2xl p-3"><strong>Viajes</strong><div class="lg-muted">${viajes.length ? viajes.map(ps => escHtml(ps.name) + ' · ' + escHtml(ps.folio) + ' · ' + escHtml(ps.status)).join('<br>') : 'Aún no tienes viajes en tu historial.'}</div></div>
               </div>
             </div>` : ''}
+            <div class="lg-muted px-1" role="status">${escHtml(cloudStatusText())}${state.cloudNotice ? ' ' + escHtml(state.cloudNotice) : ''}</div>
             ${acc ? '<button id="acc-logout" class="w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>' : ''}
 
             <div class="space-y-1.5">
@@ -1147,6 +1202,7 @@
           else { state.authIntent = 'ally'; state.authTab = 'register'; setScreen('auth'); }
         });
         document.getElementById('acc-logout')?.addEventListener('click', () => {
+          if (state.cloudEnabled) cloudSignOut();
           state.session = H.logoutSession();
           saveSession();
           state.profileOpen = false;
@@ -1202,11 +1258,11 @@
               <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
                 ${isRegister ? `
                 <label class="block space-y-1"><span class="font-semibold">${allyMode ? 'Nombre o negocio' : 'Tu nombre'}</span>
-                  <input id="auth-name" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="name" /></label>
+                  <input id="auth-name" value="${escHtml(state.authPrefill?.name || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="name" /></label>
                 ${allyMode ? `<label class="block space-y-1"><span class="font-semibold">WhatsApp de contacto del negocio</span>
                   <input id="auth-whatsapp" type="tel" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="tel" /></label>` : ''}` : ''}
                 <label class="block space-y-1"><span class="font-semibold">Correo</span>
-                  <input id="auth-email" type="email" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="email" /></label>
+                  <input id="auth-email" type="email" value="${escHtml(state.authPrefill?.email || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="email" /></label>
                 <label class="block space-y-1"><span class="font-semibold">Contraseña</span>
                   <span class="relative block">
                     <input id="auth-password" type="password" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 pr-20 outline-none font-semibold" autocomplete="${isRegister ? 'new-password' : 'current-password'}" />
@@ -1224,6 +1280,8 @@
                   <span>Quiero recibir avisos comerciales y promociones. <span class="lg-muted">(Opcional, puedes negarte sin afectar tu cuenta.)</span></span>
                 </label>` : ''}
                 <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (allyMode ? 'Crear cuenta y hablar con Aura' : 'Crear cuenta de Explorador') : 'Iniciar sesión'}</button>
+                ${state.cloudEnabled ? '<button id="auth-google" class="w-full py-3 rounded-full lg-fab font-bold">Continuar con Google</button>' : ''}
+                <div class="lg-muted text-center">${escHtml(cloudStatusText())}</div>
                 <button id="auth-explore" class="w-full py-3 rounded-full lg-fab font-bold">Explorar sin cuenta</button>
               </div>
               ${state.legalDoc ? `<div class="lg-float-card rounded-3xl p-4 space-y-2.5">
@@ -1290,18 +1348,54 @@
           });
           document.getElementById('auth-forgot')?.addEventListener('click', () => { state.authTab = 'recover'; state.authMessage = ''; renderAfterPhone(); });
           document.getElementById('recover-back')?.addEventListener('click', () => { state.authTab = 'login'; renderAfterPhone(); });
-          document.getElementById('recover-submit')?.addEventListener('click', () => {
+          document.getElementById('recover-submit')?.addEventListener('click', async () => {
             const email = document.getElementById('recover-email')?.value || '';
             if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { state.authMessage = 'Escribe un correo válido.'; renderAfterPhone(); return; }
+            if (state.cloudEnabled && window.HXCloud) {
+              try { await window.HXCloud.cloud.resetPassword(email.trim()); } catch (_) {}
+            }
             state.authTab = 'login';
             state.authMessage = 'Si existe una cuenta con ese correo, te enviamos un enlace para restablecer tu contraseña. Revisa tu bandeja y spam.';
             renderAfterPhone();
+          });
+          document.getElementById('auth-google')?.addEventListener('click', async () => {
+            if (isRegister && !document.getElementById('auth-terms')?.checked) {
+              state.authMessage = 'Acepta los Términos y Condiciones y el Aviso de Privacidad para crear tu cuenta.';
+              renderAfterPhone(); return;
+            }
+            state.pendingAuth = {
+              isRegister, allyMode, google: true,
+              name: document.getElementById('auth-name')?.value || '',
+              whatsapp: document.getElementById('auth-whatsapp')?.value || '',
+              marketingOptIn: !!document.getElementById('auth-marketing')?.checked
+            };
+            try { await window.HXCloud.cloud.signInGoogle(); }
+            catch (err) { state.pendingAuth = null; state.authMessage = cloudAuthError(err); renderAfterPhone(); }
           });
           document.getElementById('auth-submit')?.addEventListener('click', async () => {
             const email = document.getElementById('auth-email')?.value || '';
             const password = document.getElementById('auth-password')?.value || '';
             if (password.length < 8) { state.authMessage = 'La contraseña debe tener al menos 8 caracteres.'; renderAfterPhone(); return; }
             if (isRegister && !document.getElementById('auth-terms')?.checked) { state.authMessage = 'Acepta los Términos y Condiciones y el Aviso de Privacidad para crear tu cuenta.'; renderAfterPhone(); return; }
+            if (state.cloudEnabled && window.HXCloud) {
+              // Firebase Auth: la sesión y los datos llegan por onAuthStateChanged
+              // (initCloud), que migra lo local y navega según la intención.
+              state.pendingAuth = {
+                isRegister, allyMode,
+                name: document.getElementById('auth-name')?.value || '',
+                whatsapp: document.getElementById('auth-whatsapp')?.value || '',
+                marketingOptIn: !!document.getElementById('auth-marketing')?.checked
+              };
+              try {
+                if (isRegister) await window.HXCloud.cloud.signUp(email.trim(), password, state.pendingAuth.name);
+                else await window.HXCloud.cloud.signIn(email.trim(), password);
+                state.authMessage = 'Conectando con tu cuenta en la nube…';
+              } catch (err) {
+                state.pendingAuth = null;
+                state.authMessage = cloudAuthError(err);
+              }
+              renderAfterPhone(); return;
+            }
             const passwordHash = await hashPassword(password);
             const res = isRegister
               ? H.registerPartner(state.partnerRegistry, {
@@ -1433,6 +1527,32 @@
           }));
           document.getElementById('int-go-dashboard')?.addEventListener('click', () => { syncIdentity(); savePartnerRegistry(); setScreen('partner-dashboard'); });
 
+        } else if (state.screen === 'admin-review' && state.cloudEnabled && !state.cloudIsAdmin) {
+          box.innerHTML = `
+            ${header('Admin One By Pro', 'Acceso separado · solo administradores')}
+            <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+              <div class="lg-float-card rounded-3xl p-4 space-y-3">
+                <div class="font-bold text-sm">${state.cloudUser ? 'Esta cuenta no es administradora' : 'Inicia sesión como administrador'}</div>
+                <div class="lg-muted">${state.cloudUser
+                  ? 'Tu cuenta (' + escHtml(state.cloudUser.email || '') + ') no está en admins/ de Firestore. One By Pro se habilita creando admins/{tu uid} en la consola de Firebase; nadie se autoasigna admin desde la app.'
+                  : 'Con la nube activa, el panel One By Pro exige sesión de una cuenta registrada en admins/ de Firestore. Inicia sesión con esa cuenta para aceptar, pausar y fijar comisiones.'}</div>
+                ${state.cloudUser ? '<button id="admin-logout" class="w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>'
+                  : '<button id="admin-login" class="w-full py-3 rounded-full lg-pill-active font-bold">Iniciar sesión</button>'}
+                <button id="admin-home" class="w-full py-3 rounded-full lg-fab font-bold">Ir al mapa</button>
+              </div>
+            </div>`;
+          document.getElementById('admin-login')?.addEventListener('click', () => {
+            state.authIntent = 'explorer'; state.authTab = 'login'; setScreen('auth');
+          });
+          document.getElementById('admin-logout')?.addEventListener('click', () => {
+            cloudSignOut(); state.session = null; saveSession(); renderAfterPhone();
+          });
+          document.getElementById('admin-home')?.addEventListener('click', adminReturnToExplorer);
+          box.querySelectorAll('.back-home-btn').forEach(b => {
+            b.classList.remove('back-home-btn');
+            b.addEventListener('click', adminReturnToExplorer);
+          });
+
         } else if (state.screen === 'admin-review') {
           const rows = state.partnerRegistry.flatMap(acc => Object.values(acc.lines)
             .filter(line => line.status !== 'DRAFT' || line.declineReason)
@@ -1560,6 +1680,11 @@
             if (acc) H.setLineCommission(acc, cat, value === '' ? null : Number(value));
             savePartnerRegistry(); renderAfterPhone();
           }));
+          box.querySelectorAll('.back-home-btn').forEach(b => {
+            b.classList.remove('back-home-btn');
+            b.setAttribute('aria-label', 'Volver al mapa como explorador');
+            b.addEventListener('click', adminReturnToExplorer);
+          });
           adminSvc('.admin-svc-accept-btn', 'accept');
           adminSvc('.admin-svc-decline-btn', 'decline');
           adminSvc('.admin-svc-pause-btn', 'pause');
@@ -2005,7 +2130,22 @@
             const v = document.getElementById('scan-video');
             if (v) { v.classList.add('hidden'); v.srcObject = null; }
           };
-          const verifyScan = (code) => {
+          const verifyScan = async (code) => {
+            if (state.cloudEnabled && state.cloudUser && window.HXCloud) {
+              try {
+                const res = await window.HXCloud.cloud.fetchAndMarkPassUsed(code);
+                if (res.ok) {
+                  H.verifyPass(state.partnerRegistry, code); // refleja local
+                  savePartnerRegistry();
+                  state.scanResult = { ok: true, text: 'Acceso verificado. ' + res.pass.name + ' · ' + res.pass.type + ' · ' + res.pass.folio + '. El pase quedó marcado como usado en la nube.' };
+                } else if (res.reason === 'used') {
+                  state.scanResult = { ok: false, text: 'Este pase ya fue usado. ' + res.pass.name + ' · ' + res.pass.folio + '. No se permite un segundo acceso.' };
+                } else {
+                  state.scanResult = { ok: false, text: 'Pase no válido. Ese folio no existe en HYPE WALLET.' };
+                }
+                stopScan(); renderAfterPhone(); return;
+              } catch (_) { /* sin permiso o sin red: cae a verificación local */ }
+            }
             const res = H.verifyPass(state.partnerRegistry, code);
             if (res.ok) {
               savePartnerRegistry();
@@ -2086,6 +2226,7 @@
         }
         box.querySelectorAll('.back-home-btn').forEach(b => b.addEventListener('click', () => setScreen('home')));
         box.querySelectorAll('.logout-btn').forEach(b => b.addEventListener('click', () => {
+          if (state.cloudEnabled) cloudSignOut();
           state.session = H.logoutSession(); saveSession();
           state.dashModule = '';
           state.walletOpen = false; state.hxDrawerOpen = false; state.quickTaxiSheet = false;
@@ -3410,4 +3551,154 @@
       });
     });
 
+    
+    // ===== Nube: Firebase Auth + Firestore (cualquier dispositivo) =====
+    function cloudAuthError(err) {
+      const code = (err && err.code) || '';
+      if (code.includes('email-already-in-use')) return 'Ya existe una cuenta con ese correo. Inicia sesión.';
+      if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) return 'Correo o contraseña incorrectos.';
+      if (code.includes('weak-password')) return 'La contraseña debe tener al menos 8 caracteres.';
+      if (code.includes('invalid-email')) return 'Escribe un correo válido.';
+      if (code.includes('popup-closed') || code.includes('cancelled')) return 'Se cerró la ventana de Google. Inténtalo de nuevo.';
+      if (code.includes('network')) return 'Sin conexión. Revisa tu señal e inténtalo de nuevo.';
+      if (code.includes('operation-not-allowed')) return 'Ese método de acceso aún no está habilitado en Firebase Console (Authentication).';
+      return 'No se pudo completar el acceso. Inténtalo de nuevo.';
+    }
+    function upsertAccount(account) {
+      const idx = state.partnerRegistry.findIndex(a => a.id === account.id);
+      if (idx >= 0) state.partnerRegistry[idx] = account;
+      else state.partnerRegistry.push(account);
+      return account;
+    }
+    // Pases emitidos a mi nombre: entran al registro para analítica/escaneo
+    // sin mezclarse con mi wallet (cuenta contenedora parcial, no se sube).
+    function syncIssuedIntoRegistry(ownerId, issued) {
+      const holderId = 'cloud-issued-' + ownerId;
+      const known = new Set(state.partnerRegistry.flatMap(a => (a.passes || []).map(p => p.folio)));
+      const fresh = (issued || []).filter(p => !known.has(p.folio));
+      if (!fresh.length) return;
+      let holder = state.partnerRegistry.find(a => a.id === holderId);
+      if (!holder) {
+        holder = { id: holderId, name: '', email: '', whatsapp: '', lines: {}, media: {},
+          services: [], passes: [], staff: [], profile: { photo: '', birthday: '', phone: '', allergies: [] },
+          audit: [], _cloudPartial: true };
+        state.partnerRegistry.push(holder);
+      }
+      holder.passes = window.HXCloud.mergePasses(holder.passes, fresh, null);
+    }
+    function navigateAfterCloudAuth() {
+      const pending = state.pendingAuth;
+      state.pendingAuth = null;
+      state.authMessage = '';
+      if (urlParams.get('admin') === '1') { setScreen('admin-review'); return; }
+      if (!pending) { renderPhones(); return; }
+      if (pending.allyMode || state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard') {
+        state.accountMode = 'aliado';
+        setScreen('partner-dashboard');
+      } else if (state.returnToCheckout) {
+        state.accountMode = 'explorador';
+        state.returnToCheckout = false;
+        state.checkoutStep = 'form';
+        setScreen('checkout');
+      } else {
+        state.accountMode = 'explorador';
+        state.searchFeedback = state.intent
+          ? 'Listo. Conservé tu plan: “' + state.intent + '”. Ya puedes reservar y usar Servicios, HYPE WALLET y Taxi.'
+          : 'Listo. Ya puedes reservar y usar Servicios, HYPE WALLET y Taxi.';
+        setScreen('home');
+      }
+      state.authIntent = null;
+    }
+    async function handleCloudUser(user, isAdmin) {
+      state.cloudUser = user;
+      state.cloudIsAdmin = !!isAdmin;
+      if (!user) {
+        // Sin sesión en nube no se confía la sesión local: invitado explora,
+        // y lo local queda guardado para migrar al iniciar sesión.
+        state.session = null;
+        state.cloudStatus = 'guardado';
+        renderPhones();
+        return;
+      }
+      const cloud = window.HXCloud.cloud;
+      try {
+        let account = await cloud.loadAccount(user.uid);
+        const pending = state.pendingAuth || {};
+        if (!account._existsInCloud) {
+          account.name = pending.name || user.displayName || account.name || '';
+          account.email = (user.email || '').toLowerCase();
+          if (pending.whatsapp) account.whatsapp = pending.whatsapp;
+          if (pending.isRegister) {
+            account.termsVersion = '2026-12-13';
+            account.termsAcceptedAt = new Date().toISOString();
+            account.marketingOptIn = !!pending.marketingOptIn;
+          }
+        }
+        if (!account.email) account.email = (user.email || '').toLowerCase();
+        // Migración: cuenta local de este dispositivo con el mismo correo
+        // (o la de la sesión local) se fusiona sin duplicar ni perder fotos.
+        const localSessionId = (loadSession() || {}).accountId;
+        const local = state.partnerRegistry.find(a => !a._cloudPartial && a.id !== user.uid
+          && ((a.email && a.email === account.email) || a.id === localSessionId));
+        let downgraded = [];
+        if (local && local.migratedToUid !== user.uid) {
+          const merged = window.HXCloud.mergeLocalIntoCloud(account, local);
+          const prepared = window.HXCloud.prepareForFirstCloudSave(merged, account, isAdmin);
+          account = prepared.account;
+          downgraded = prepared.downgraded;
+          account.migratedFromLocalId = local.id;
+          local.migratedToUid = user.uid;
+          if (downgraded.length) {
+            state.cloudNotice = 'Tus datos locales se subieron a la nube. Lo que estaba activo quedó en revisión para que One By Pro lo reactive una vez.';
+          } else {
+            state.cloudNotice = 'Tus datos de este dispositivo se subieron a la nube.';
+          }
+        }
+        if (pending.isRegister && state.guestPhoto && !account.profile.photo) account.profile.photo = state.guestPhoto;
+        if (pending.isRegister && state.profileAllergies.length && !account.profile.allergies.length) {
+          account.profile.allergies = state.profileAllergies.slice();
+        }
+        upsertAccount(account);
+        syncIssuedIntoRegistry(user.uid, account._issuedPasses);
+        if (isAdmin) {
+          const all = await cloud.loadAllAccounts();
+          for (const acc of all) {
+            if (acc.id === user.uid) continue;
+            upsertAccount(acc);
+            syncIssuedIntoRegistry(acc.id, acc._issuedPasses);
+          }
+        }
+        state.session = { accountId: user.uid };
+        saveSession();
+        state.profileAllergies = (account.profile.allergies || []).slice();
+        state.checkedBookingProfileAllergies = state.profileAllergies.slice();
+        // Primera escritura (crea documentos / sube migración).
+        await cloud.saveAccount(account, { allyIsNew: !account._existsInCloud, migratedFromLocalId: account.migratedFromLocalId });
+        savePartnerRegistry();
+        state.cloudStatus = 'guardado';
+      } catch (_) {
+        state.cloudStatus = 'sin-conexion';
+        state.cloudNotice = 'No se pudo cargar tu cuenta de la nube. Revisa tu conexión; tus datos locales siguen en este dispositivo.';
+      }
+      navigateAfterCloudAuth();
+    }
+    function initCloud() {
+      if (!state.cloudEnabled || !window.HXCloud) return;
+      const cloud = window.HXCloud.cloud;
+      cloud.onStatus((s) => { state.cloudStatus = s; });
+      // Catálogo público ACTIVE: el invitado ve negocios reales desde
+      // cualquier lugar, sin cuenta.
+      cloud.loadPublicCatalog().then((catalog) => {
+        for (const acc of catalog) {
+          if (state.cloudUser && acc.id === state.cloudUser.uid) continue;
+          const existing = state.partnerRegistry.find(a => a.id === acc.id);
+          if (!existing) state.partnerRegistry.push(acc);
+          else if (existing._cloudPartial) upsertAccount(acc);
+        }
+        renderPhones();
+      }).catch(() => {});
+      cloud.onAuth((user, isAdmin) => { handleCloudUser(user, isAdmin); });
+    }
+
     renderPhones();
+    initCloud();

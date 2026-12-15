@@ -1,0 +1,143 @@
+rules_version = '2';
+// HX.PROTOTYPE — cerrado por defecto.
+// Público: solo oferta ACTIVE. Cada quien escribe lo suyo sin autoactivarse
+// ni fijarse comisión. Admin One By Pro: documento admins/{uid} creado a
+// mano en consola. Alergias viven en users/{uid}: solo dueño/admin.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function lineActive(uid, categoryId) {
+      return exists(/databases/$(database)/documents/allies/$(uid)/lines/$(categoryId)) &&
+        get(/databases/$(database)/documents/allies/$(uid)/lines/$(categoryId)).data.status == 'ACTIVE';
+    }
+    function staffEmailsOf(uid) {
+      return exists(/databases/$(database)/documents/allies/$(uid))
+        ? get(/databases/$(database)/documents/allies/$(uid)).data.get('staffEmails', [])
+        : [];
+    }
+
+    // Perfil privado: datos personales, alergias, entrevista, staff.
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid);
+      allow update: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Ficha del colaborador. tieneLineaActiva solo lo cambia admin
+    // (al aceptar/pausar), para que el catálogo público sea confiable.
+    match /allies/{uid} {
+      allow read: if resource.data.get('tieneLineaActiva', false) == true
+                  || isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+                    && request.resource.data.ownerUid == uid
+                    && request.resource.data.get('tieneLineaActiva', false) == false;
+      allow update: if isAdmin()
+                    || (isOwner(uid)
+                        && request.resource.data.ownerUid == uid
+                        && request.resource.data.get('tieneLineaActiva', false)
+                           == resource.data.get('tieneLineaActiva', false));
+      allow delete: if isAdmin();
+
+      // Línea de verificación: pública solo ACTIVE. El dueño crea/edita y
+      // envía a revisión, pero no se activa ni se fija comisión.
+      match /lines/{categoryId} {
+        allow read: if resource.data.status == 'ACTIVE' || isOwner(uid) || isAdmin();
+        allow create: if isAdmin()
+                      || (isOwner(uid)
+                          && request.resource.data.status in ['DRAFT', 'PENDING_REVIEW']
+                          && request.resource.data.get('commissionPct', null) == null);
+        allow update: if isAdmin()
+                      || (isOwner(uid)
+                          && request.resource.data.get('commissionPct', null)
+                             == resource.data.get('commissionPct', null)
+                          && (request.resource.data.status in ['DRAFT', 'PENDING_REVIEW', 'SUSPENDED']
+                              || (request.resource.data.status == 'ACTIVE'
+                                  && resource.data.status == 'ACTIVE')));
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+
+      // Servicio: público solo ACTIVE. Entra ACTIVE solo si su línea ya
+      // está ACTIVE (verificada) o si ya estaba ACTIVE; comisión solo admin.
+      match /services/{serviceId} {
+        allow read: if resource.data.status == 'ACTIVE' || isOwner(uid) || isAdmin();
+        allow create: if isAdmin()
+                      || (isOwner(uid)
+                          && request.resource.data.ownerId == uid
+                          && request.resource.data.get('commissionPct', null) == null
+                          && (request.resource.data.status in ['DRAFT', 'PENDING_REVIEW']
+                              || (request.resource.data.status == 'ACTIVE'
+                                  && lineActive(uid, request.resource.data.categoryId))));
+        allow update: if isAdmin()
+                      || (isOwner(uid)
+                          && request.resource.data.ownerId == uid
+                          && request.resource.data.get('commissionPct', null)
+                             == resource.data.get('commissionPct', null)
+                          && (request.resource.data.status in ['DRAFT', 'PENDING_REVIEW', 'SUSPENDED']
+                              || (request.resource.data.status == 'ACTIVE'
+                                  && (resource.data.status == 'ACTIVE'
+                                      || lineActive(uid, request.resource.data.categoryId)))));
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+
+      // Fotos: una por documento (dataURL comprimida, máx ~900 KB).
+      // Públicas si el colaborador tiene línea activa; si no, dueño/admin.
+      match /media/{mediaId} {
+        allow read: if isOwner(uid) || isAdmin()
+                    || (exists(/databases/$(database)/documents/allies/$(uid))
+                        && get(/databases/$(database)/documents/allies/$(uid)).data.get('tieneLineaActiva', false) == true);
+        allow create, update: if (isOwner(uid) || isAdmin())
+                              && request.resource.data.dataUrl is string
+                              && request.resource.data.dataUrl.size() < 900000;
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+    }
+
+    // Pase QR: el explorador crea los suyos; lo leen explorador, colaborador
+    // dueño y su staff de escaneo (por correo, sin finanzas); marcar usado
+    // solo dueño/staff/admin y solo cambia status/usedAt.
+    match /passes/{folio} {
+      allow read: if isAdmin()
+                  || (signedIn() && (request.auth.uid == resource.data.explorerUid
+                                     || request.auth.uid == resource.data.ownerId
+                                     || request.auth.token.email in staffEmailsOf(resource.data.ownerId)));
+      allow create: if signedIn()
+                    && request.resource.data.explorerUid == request.auth.uid
+                    && request.resource.data.status == 'Activo';
+      allow update: if isAdmin()
+                    || (signedIn()
+                        && (request.auth.uid == resource.data.ownerId
+                            || request.auth.token.email in staffEmailsOf(resource.data.ownerId))
+                        && resource.data.status == 'Activo'
+                        && request.resource.data.status == 'Usado'
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['status', 'usedAt']));
+      allow delete: if isAdmin();
+    }
+
+    // Registro de reserva del checkout.
+    match /reservations/{id} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == resource.data.explorerUid);
+      allow create: if signedIn() && request.resource.data.explorerUid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    match /audit/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false; // solo consola Firebase
+    }
+
+    match /{document=**} {
+      allow read, write: if false; // cerrado por defecto
+    }
+  }
+}

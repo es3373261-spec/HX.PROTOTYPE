@@ -26,5 +26,8 @@
       }
     ],
     "target": "lab"
+  },
+  "firestore": {
+    "rules": "firestore.rules"
   }
 }
