@@ -166,9 +166,14 @@
     const inviteParams = window.HypeServices.parseInvite(window.location.search);
     const urlParams = new URLSearchParams(window.location.search);
     // URL única de la app: toda la navegación es interna; solo admin conserva su acceso separado.
-    const IS_NATIVE = urlParams.get('native') === '1';
-    if (IS_NATIVE && urlParams.get('admin') !== '1' && window.history?.replaceState) {
-      window.history.replaceState(null, '', window.location.pathname + '?native=1');
+    // Pantalla completa siempre (2026-12-15): laboratorio solo con ?lab=1.
+    const IS_LAB = urlParams.get('lab') === '1';
+    const IS_NATIVE = !IS_LAB;
+    if (window.history?.replaceState) {
+      const qs = IS_LAB
+        ? '?lab=1' + (urlParams.get('admin') === '1' ? '&admin=1' : '')
+        : '?native=1' + (urlParams.get('admin') === '1' ? '&admin=1' : '');
+      window.history.replaceState(null, '', window.location.pathname + qs);
     }
     const escHtml = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     function loadPartnerRegistry() {
@@ -297,6 +302,14 @@
       dashNotice: '',
       scanResult: null,
       checkoutStep: 'form',
+      dashModule: '',
+      showServiceForm: false,
+      staffNotice: '',
+      payMethod: 'efectivo',
+      pendingReserveCardId: '',
+      checkoutPayMethod: 'tarjeta',
+      checkoutPassFolios: [],
+      returnToCheckout: false,
       taxiTimingMode: 'scheduled',
       selectedTaxiTier: 'taxi',
       includeReturnTaxi: true,
@@ -325,12 +338,24 @@
       const meta = [card.schedule, card.cap ? 'Hasta ' + card.cap : '', card.zone, card.detail]
         .filter(Boolean).map(m => `<span class="lg-pill px-2.5 py-1 rounded-full font-semibold">${escHtml(m)}</span>`).join('');
       const actions = mode === 'owner'
-        ? `<div class="flex gap-1.5 flex-wrap pt-1">
+        ? (card.legacy
+          ? `<div class="flex gap-1.5 flex-wrap pt-1">
+               <button data-complete-line="${card.categoryId}" class="complete-line-btn px-3.5 py-2 rounded-full lg-pill-active font-bold">Completar precio y publicar</button>
+               <button data-toggle-line="${card.categoryId}" class="toggle-line-btn px-3.5 py-2 rounded-full lg-fab font-bold">${card.status === 'SUSPENDED' ? 'Activar' : 'Pausar'}</button>
+             </div>`
+          : `<div class="flex gap-1.5 flex-wrap pt-1">
              <button data-edit-service="${card.id}" class="edit-service-btn px-3.5 py-2 rounded-full lg-fab font-bold">Editar</button>
              <button data-toggle-service="${card.id}" class="toggle-service-btn px-3.5 py-2 rounded-full lg-fab font-bold">${card.status === 'SUSPENDED' ? 'Activar' : 'Pausar'}</button>
              <button data-delete-service="${card.id}" class="delete-service-btn px-3.5 py-2 rounded-full lg-fab font-bold">Eliminar</button>
-           </div>`
+           </div>`)
         : `<button data-reserve-card="${escHtml(card.id)}" class="reserve-card-btn w-full py-2.5 rounded-full lg-pill-active font-bold">Reservar · pase QR</button>`;
+      const priceHtml = mode === 'owner'
+        ? (card.reportPrice == null
+          ? `<div class="font-bold text-sm">Precio a reportar: por definir</div><div class="lg-muted">Comisión Hype ${card.commissionPct}% · el precio final se calcula al publicar tu precio.</div>`
+          : `<div class="space-y-0.5"><div class="lg-muted">Precio a reportar: <strong>${moneyMXN(card.reportPrice)}</strong>${card.unit ? ' ' + escHtml(card.unit) : ''}</div>
+             <div class="lg-muted">Comisión Hype ${card.commissionPct}%: ${moneyMXN(card.commissionAmount)}</div>
+             <div class="font-bold text-sm">Precio final al explorador: ${moneyMXN(card.finalPrice)}</div></div>`)
+        : `<div class="font-bold text-sm">${moneyMXN(card.finalPrice != null ? card.finalPrice : card.price)}${card.unit ? ` <span class="lg-muted font-semibold">${escHtml(card.unit)}</span>` : ''}</div>`;
       return `<article class="svc-card lg-float-card">
         <div class="svc-media">${media}<span class="svc-badge">${escHtml(card.type)}</span>${stateBadge}</div>
         <div class="p-3.5 space-y-2">
@@ -338,7 +363,7 @@
           ${card.desc ? `<div class="lg-muted">${escHtml(card.desc)}</div>` : ''}
           ${card.ownerName ? `<div class="lg-muted">Por ${escHtml(card.ownerName)} · verificado por One By Pro</div>` : ''}
           <div class="flex flex-wrap gap-1.5">${meta}</div>
-          <div class="font-bold text-sm">${moneyMXN(card.price)}${card.unit ? ` <span class="lg-muted font-semibold">${escHtml(card.unit)}</span>` : ''}</div>
+          ${priceHtml}
           ${actions}
         </div>
       </article>`;
@@ -346,7 +371,7 @@
     function passCardHtml(pass) {
       return `<article class="lg-float-card rounded-3xl p-4 text-center space-y-1.5">
         <div class="font-bold text-sm">${escHtml(pass.name)}</div>
-        <div class="lg-muted">${escHtml(pass.type)} · ${escHtml(pass.schedule || '')}<br>${moneyMXN(pass.price)}${pass.unit ? ' ' + escHtml(pass.unit) : ''}</div>
+        <div class="lg-muted">${escHtml(pass.type)} · ${escHtml(pass.schedule || '')}<br>${moneyMXN(pass.finalPrice != null ? pass.finalPrice : pass.price)}${pass.unit ? ' ' + escHtml(pass.unit) : ''} · Pago: ${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'}</div>
         <div class="pass-qr-box"><div class="pass-qr-code" data-qr-payload="${escHtml(H.passQrPayload(pass))}"></div></div>
         <div class="font-bold tracking-[0.14em]">${escHtml(pass.folio)}</div>
         <div><span class="lg-pill px-3 py-1 rounded-full font-bold">${escHtml(pass.status)}</span></div>
@@ -376,12 +401,48 @@
         setScreen('auth');
         return;
       }
-      const res = H.createPass(state.partnerRegistry, acc.id, card);
-      if (!res.ok) { state.searchFeedback = res.error; renderAfterPhone(); return; }
-      savePartnerRegistry();
-      state.hxDrawerOpen = false; state.quickTaxiSheet = false; state.walletOpen = true; state.homeNav = 'HYPE WALLET';
-      state.searchFeedback = 'Pase creado para ' + card.name + ' · ' + res.pass.folio + ' en tu HYPE WALLET';
+      // Primero elige cómo pagar; el pase QR se crea al confirmar.
+      state.pendingReserveCardId = cardId;
+      state.hxDrawerOpen = false; state.quickTaxiSheet = false; state.walletOpen = false;
       if (state.screen !== 'home') setScreen('home'); else renderAfterPhone();
+    }
+    function confirmReserveWithPayment() {
+      const acc = currentAccount();
+      const card = H.publicServiceCards(state.partnerRegistry).find(c => c.id === state.pendingReserveCardId);
+      if (!acc || !card) { state.pendingReserveCardId = ''; renderAfterPhone(); return; }
+      const res = H.createPass(state.partnerRegistry, acc.id, card, { paymentMethod: state.payMethod });
+      if (!res.ok) { state.searchFeedback = res.error; state.pendingReserveCardId = ''; renderAfterPhone(); return; }
+      savePartnerRegistry();
+      state.pendingReserveCardId = '';
+      state.walletOpen = true; state.homeNav = 'HYPE WALLET';
+      state.searchFeedback = 'Pase creado para ' + card.name + ' · ' + res.pass.folio + ' en tu HYPE WALLET · Pago: ' + (state.payMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta');
+      renderAfterPhone();
+    }
+    function paymentSheetHtml() {
+      const card = H.publicServiceCards(state.partnerRegistry).find(c => c.id === state.pendingReserveCardId);
+      if (!card) return '';
+      const methodBtn = (id, icon, label, desc) => `
+        <button data-pay-method="${id}" aria-pressed="${state.payMethod === id}" class="pay-method-btn w-full p-3 rounded-2xl flex items-center gap-2.5 text-left ${state.payMethod === id ? 'lg-pill-active' : 'lg-float-card'}">
+          ${ic(icon, 'w-5 h-5')}<span class="flex-1"><span class="font-bold block">${label}</span><span class="opacity-75 block">${desc}</span></span>
+          ${state.payMethod === id ? ic('check', 'w-5 h-5') : ''}
+        </button>`;
+      return `
+        <div class="absolute inset-0 bg-slate-950/40 z-[700] flex flex-col justify-end p-2.5 pointer-events-auto">
+          <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs">
+            <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
+            <div class="relative flex items-center justify-center min-h-[36px]">
+              <div class="font-bold text-sm text-center">¿Cómo quieres pagar?</div>
+              <button id="pay-cancel" class="absolute right-0 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cancelar reserva">${ic('close', 'w-4 h-4')}</button>
+            </div>
+            <div class="lg-float-card rounded-2xl p-3 flex items-center justify-between gap-2">
+              <span><span class="font-bold block">${escHtml(card.name)}</span><span class="lg-muted">${escHtml(card.type)}${card.schedule ? ' · ' + escHtml(card.schedule) : ''}</span></span>
+              <span class="font-bold text-sm shrink-0">${moneyMXN(card.finalPrice != null ? card.finalPrice : card.price)}${card.unit ? ' ' + escHtml(card.unit) : ''}</span>
+            </div>
+            ${methodBtn('efectivo', 'wallet', 'Efectivo', 'Pagas al colaborador al llegar.')}
+            ${methodBtn('tarjeta', 'card', 'Tarjeta', 'Pago simulado en el prototipo, sin datos reales.')}
+            <button id="pay-confirm" class="w-full py-3 rounded-full lg-pill-active font-bold">Confirmar reserva · pase QR</button>
+          </div>
+        </div>`;
     }
     function bindReserveButtons(root) {
       root.querySelectorAll('.reserve-card-btn').forEach(b =>
@@ -974,8 +1035,8 @@
                 <div class="lg-fab rounded-2xl p-3"><strong>Reservas</strong><div class="lg-muted">${reservas.length ? reservas.map(ps => escHtml(ps.name) + ' · ' + escHtml(ps.folio) + ' · ' + escHtml(ps.status)).join('<br>') : 'Aún no tienes reservas en tu historial.'}</div></div>
                 <div class="lg-fab rounded-2xl p-3"><strong>Viajes</strong><div class="lg-muted">${viajes.length ? viajes.map(ps => escHtml(ps.name) + ' · ' + escHtml(ps.folio) + ' · ' + escHtml(ps.status)).join('<br>') : 'Aún no tienes viajes en tu historial.'}</div></div>
               </div>
-              <button id="acc-logout" class="w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
             </div>` : ''}
+            ${acc ? '<button id="acc-logout" class="w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>' : ''}
 
             <div class="space-y-1.5">
               <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Preferencias</div>
@@ -1090,8 +1151,10 @@
           saveSession();
           state.profileOpen = false;
           state.accountNotice = '';
-          state.authMessage = 'Sesión cerrada. Puedes registrar otra cuenta o iniciar sesión.';
-          setScreen('auth');
+          state.dashModule = '';
+          state.walletOpen = false; state.hxDrawerOpen = false; state.quickTaxiSheet = false;
+          state.searchFeedback = 'Sesión cerrada. Estás explorando sin cuenta.';
+          setScreen('home');
         });
 
       } else if (['auth', 'partner-interview', 'admin-review', 'partner-dashboard', 'ally-profile'].includes(state.screen)) {
@@ -1266,6 +1329,11 @@
             if (state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard') {
               state.accountMode = 'aliado';
               setScreen('partner-dashboard');
+            } else if (state.returnToCheckout) {
+              state.accountMode = 'explorador';
+              state.returnToCheckout = false;
+              state.checkoutStep = 'form';
+              setScreen('checkout');
             } else {
               state.accountMode = 'explorador';
               state.searchFeedback = state.intent
@@ -1378,6 +1446,18 @@
             </div></div>
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               <div class="lg-float-card rounded-2xl p-3"><strong>Cola de revisión.</strong><div class="lg-muted">Acepta, declina o pausa cada línea de servicio. El agente armó el expediente; la decisión es tuya y queda en auditoría.</div></div>
+              <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
+                <div class="font-bold">Colaboradores (${state.partnerRegistry.filter(a => Object.keys(a.lines || {}).length || (a.services || []).length).length})</div>
+                ${state.partnerRegistry.filter(a => Object.keys(a.lines || {}).length || (a.services || []).length).map(acc => {
+                  H.ensureAccountShape(acc);
+                  const issued = H.issuedPasses(state.partnerRegistry, acc.id).length;
+                  return `<div class="flex items-center justify-between gap-2">
+                    <span class="min-w-0"><span class="font-bold block truncate">${escHtml(acc.name || 'Sin nombre')}</span>
+                    <span class="lg-muted block truncate">${escHtml(acc.email || '')}${acc.whatsapp ? ' · ' + escHtml(acc.whatsapp) : ''}</span></span>
+                    <span class="lg-muted text-right shrink-0">${Object.keys(acc.lines).length} líneas · ${acc.services.length} servicios<br>${issued} pases</span>
+                  </div>`;
+                }).join('') || '<div class="lg-muted">Sin colaboradores registrados todavía.</div>'}
+              </div>
               ${rows.length ? rows.map(({ acc, line }) => {
                 const req = H.CATEGORY_REQUIREMENTS[line.categoryId];
                 const key = `${acc.id}:${line.categoryId}`;
@@ -1394,6 +1474,15 @@
                     ${req.evidence.map(([f, label]) => `<div><span class="lg-muted">${label}:</span> <strong>${escHtml(line.evidence[f] || 'sin adjuntar')}</strong></div>`).join('')}
                   </div>
                   ${line.declineReason ? `<div class="lg-fab rounded-2xl p-2.5"><strong>Motivo de declinación:</strong> ${escHtml(line.declineReason)}</div>` : ''}
+                  <div class="lg-fab rounded-2xl p-3 space-y-2">
+                    <div class="font-bold">Comisión Hype de esta línea</div>
+                    <div class="lg-muted">Actual: ${H.commissionPctFor(line)}%${line.commissionPct != null ? ' (manual)' : ' (automática Maestro)'} sobre el precio a reportar del colaborador.</div>
+                    <div class="flex gap-2">
+                      <input data-line-commission="${key}" type="number" min="0" max="100" step="0.5" value="${line.commissionPct != null ? line.commissionPct : ''}" placeholder="Auto: ${H.defaultCommissionPct(line.activatedAt)}%" class="flex-1 min-w-0 lg-pill rounded-full px-4 py-2.5 outline-none font-semibold" aria-label="Comisión en porcentaje" />
+                      <button data-save-line-commission="${key}" class="save-line-commission-btn px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">Guardar %</button>
+                    </div>
+                    <div class="lg-muted">Vacío = automática (5% primeros 30 días, 10% desde el día 31).</div>
+                  </div>
                   <input data-admin-reason="${key}" placeholder="Motivo (al declinar o pausar)" class="admin-reason w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" />
                   <div class="flex items-center gap-2">
                     <button data-admin-toggle="${key}" role="switch" aria-checked="${isOn}" class="admin-toggle-btn flex items-center gap-2.5 flex-1 py-2.5 px-3 rounded-full font-bold ${isOn ? 'lg-pill-active' : 'lg-fab'}">
@@ -1411,20 +1500,30 @@
                   .filter(svc => svc.status !== 'DRAFT')
                   .map(svc => ({ acc, svc })));
                 return `<div class="lg-float-card rounded-2xl p-3"><strong>Servicios del colaborador.</strong><div class="lg-muted">Cada servicio nuevo entra a revisión, salvo que su categoría ya esté ACTIVE. Solo ACTIVE se ve en las tarjetas del explorador.</div></div>
-                ${svcRows.length ? svcRows.map(({ acc, svc }) => `
+                ${svcRows.length ? svcRows.map(({ acc, svc }) => { const bd = H.priceBreakdown(svc.price, svc); return `
                 <div class="lg-float-card rounded-2xl p-3.5 space-y-2.5">
                   <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0"><div class="font-bold truncate">${escHtml(svc.name)}</div>
-                    <div class="lg-muted">${escHtml(acc.name)} · ${catTitle(svc.categoryId)} · ${escHtml(svc.type)} · ${moneyMXN(svc.price)} ${escHtml(svc.unit)}</div></div>
+                    <div class="lg-muted">${escHtml(acc.name)} · ${catTitle(svc.categoryId)} · ${escHtml(svc.type)}</div></div>
                     ${statusChip(svc.status)}
                   </div>
                   <div class="lg-muted">${escHtml(H.scheduleText(svc))}${svc.detail ? ' · ' + escHtml(svc.detail) : ''}${svc.zone ? ' · ' + escHtml(svc.zone) : ''}</div>
+                  <div class="lg-fab rounded-2xl p-3 space-y-1.5">
+                    <div class="flex justify-between gap-2"><span class="lg-muted">Precio a reportar</span><strong>${moneyMXN(bd.reportPrice)} ${escHtml(svc.unit)}</strong></div>
+                    <div class="flex justify-between gap-2"><span class="lg-muted">Comisión Hype ${bd.commissionPct}%${svc.commissionPct != null ? ' (manual)' : ' (automática)'}</span><strong>${moneyMXN(bd.commissionAmount)}</strong></div>
+                    <div class="flex justify-between gap-2"><span class="lg-muted">Precio final al explorador</span><strong>${moneyMXN(bd.finalPrice)} ${escHtml(svc.unit)}</strong></div>
+                    <div class="flex gap-2 pt-1">
+                      <input data-svc-commission="${acc.id}:${svc.id}" type="number" min="0" max="100" step="0.5" value="${svc.commissionPct != null ? svc.commissionPct : ''}" placeholder="Auto: ${H.defaultCommissionPct(svc.activatedAt)}%" class="flex-1 min-w-0 lg-pill rounded-full px-4 py-2.5 outline-none font-semibold" aria-label="Comisión del servicio en porcentaje" />
+                      <button data-save-svc-commission="${acc.id}:${svc.id}" class="save-svc-commission-btn px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">Guardar %</button>
+                    </div>
+                    <div class="lg-muted">Vacío = automática Maestro (5% / 10%).</div>
+                  </div>
                   <div class="flex gap-1.5 flex-wrap">
                     ${svc.status === 'PENDING_REVIEW' || svc.status === 'SUSPENDED' ? `<button data-admin-svc-accept="${acc.id}:${svc.id}" class="admin-svc-accept-btn px-4 py-2.5 rounded-full lg-pill-active font-bold">Aceptar servicio</button>` : ''}
                     ${svc.status === 'PENDING_REVIEW' ? `<button data-admin-svc-decline="${acc.id}:${svc.id}" class="admin-svc-decline-btn px-4 py-2.5 rounded-full lg-fab font-bold">Declinar</button>` : ''}
                     ${svc.status === 'ACTIVE' ? `<button data-admin-svc-pause="${acc.id}:${svc.id}" class="admin-svc-pause-btn px-4 py-2.5 rounded-full lg-fab font-bold">Pausar</button>` : ''}
                   </div>
-                </div>`).join('') : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">No hay servicios en revisión.</div>'}`;
+                </div>`; }).join('') : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">No hay servicios registrados.</div>'}`;
               })()}
               <div class="lg-float-card rounded-2xl p-3.5 space-y-1.5">
                 <div class="font-bold">Auditoría</div>
@@ -1445,6 +1544,20 @@
             const [accId, svcId] = (b.dataset.adminSvcAccept || b.dataset.adminSvcDecline || b.dataset.adminSvcPause).split(':');
             const acc = state.partnerRegistry.find(a => a.id === accId);
             if (acc) H.adminReviewService(acc, svcId, decision, { admin: 'One By Pro' });
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('.save-svc-commission-btn').forEach(b => b.addEventListener('click', () => {
+            const [accId, svcId] = b.dataset.saveSvcCommission.split(':');
+            const acc = state.partnerRegistry.find(a => a.id === accId);
+            const value = box.querySelector(`[data-svc-commission="${accId}:${svcId}"]`)?.value ?? '';
+            if (acc) H.setServiceCommission(acc, svcId, value === '' ? null : Number(value));
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('.save-line-commission-btn').forEach(b => b.addEventListener('click', () => {
+            const [accId, cat] = b.dataset.saveLineCommission.split(':');
+            const acc = state.partnerRegistry.find(a => a.id === accId);
+            const value = box.querySelector(`[data-line-commission="${accId}:${cat}"]`)?.value ?? '';
+            if (acc) H.setLineCommission(acc, cat, value === '' ? null : Number(value));
             savePartnerRegistry(); renderAfterPhone();
           }));
           adminSvc('.admin-svc-accept-btn', 'accept');
@@ -1487,121 +1600,293 @@
           document.getElementById('ally-my-dashboard')?.addEventListener('click', () => setScreen('partner-dashboard'));
 
         } else {
-          const modules = H.dashboardModules(myAccount);
+          H.ensureAccountShape(myAccount);
           const lines = Object.values(myAccount.lines);
-          const activeLines = lines.filter(l => l.status === 'ACTIVE');
-          const previewLines = lines.filter(l => l.status !== 'ACTIVE');
-          const panelFor = (line) => {
-            const a = line.answers || {};
-            const locked = line.status !== 'ACTIVE';
-            const head = `<div class="flex items-center justify-between gap-2">
-                <div class="font-bold">${catTitle(line.categoryId)}</div>${statusChip(line.status)}</div>
-              ${locked ? '<div class="lg-muted font-semibold">Vista previa: se desbloquea cuando One By Pro acepte esta línea.</div>' : ''}`;
-            const bar = (label, pct, detail) => `<div class="space-y-1">
-                <div class="flex justify-between gap-2"><span class="font-semibold">${label}</span><span class="lg-muted">${detail}</span></div>
-                <div class="h-2 rounded-full" style="background:rgba(120,120,128,.25)"><div class="h-2 rounded-full" style="width:${pct}%;background:#0E8345"></div></div></div>`;
-            const rows = {
-              'mar-tours': `
-                <div class="lg-muted">${escHtml(a.serviceName || 'Tu embarcación')} · Muelle: ${escHtml(a.dock || 'por definir')} · Capacidad: ${escHtml(a.capacity || '—')} pasajeros</div>
-                ${bar('Salida 11:00', 72, 'cupo por horario')}
-                ${bar('Salida 13:00', 45, 'cupo por horario')}
-                ${bar('Salida 16:30', 88, 'casi llena')}
-                <div class="grid grid-cols-3 gap-2 text-center">
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Boletos QR</div><div class="lg-muted">escanear al abordar</div></div>
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Manifiesto</div><div class="lg-muted">pasajeros por salida</div></div>
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Corte</div><div class="lg-muted">del día por embarcación</div></div>
-                </div>`,
-              'movilidad': `
-                <div class="lg-muted">${escHtml(a.model || 'Tu unidad')} · Placas ${escHtml(a.plates || '—')} · Gama ${escHtml(a.tier || '—')}</div>
-                ${bar('Viajes de hoy', 60, 'estado en línea')}
-                <div class="grid grid-cols-3 gap-2 text-center">
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Viajes</div><div class="lg-muted">solicitudes</div></div>
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Mi unidad</div><div class="lg-muted">documentos</div></div>
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Ganancias</div><div class="lg-muted">y comisión</div></div>
-                </div>`,
-              'mesas-clubes': `
-                <div class="lg-muted">${escHtml(a.businessName || 'Tu negocio')} · ${escHtml(a.schedule || '')}</div>
-                ${bar('Mesas ocupadas', 64, 'mapa de mesas')}
-                <div class="grid grid-cols-3 gap-2 text-center">
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Cocina</div><div class="lg-muted">comandas</div></div>
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Mesas</div><div class="lg-muted">turnos</div></div>
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Menú</div><div class="lg-muted">precios con IVA</div></div>
-                </div>`,
-              'playa-day-pass': `
-                <div class="lg-muted">${escHtml(a.businessName || 'Tu club')} · ${escHtml(a.schedule || '')}</div>
-                ${bar('Camastros de hoy', 55, 'inventario day pass')}
-                <div class="grid grid-cols-2 gap-2 text-center">
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Accesos del día</div><div class="lg-muted">QR de entrada</div></div>
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Inventario</div><div class="lg-muted">disponibilidad</div></div>
-                </div>`,
-              'eventos': `
-                <div class="lg-muted">${escHtml(a.brand || 'Tu evento')} · ${escHtml(a.venue || '')} · Aforo ${escHtml(a.capacity || '—')}</div>
-                ${bar('Boletos vendidos', 70, 'aforo en vivo')}
-                <div class="grid grid-cols-2 gap-2 text-center">
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Escáner QR</div><div class="lg-muted">acceso</div></div>
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Corte</div><div class="lg-muted">por evento</div></div>
-                </div>`,
-              'estancias-villa': `
-                <div class="lg-muted">${escHtml(a.businessName || 'Tu propiedad')} · ${escHtml(a.zone || '')}</div>
-                ${bar('Ocupación del mes', 58, 'calendario de noches')}
-                <div class="grid grid-cols-3 gap-2 text-center">
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Noches</div><div class="lg-muted">tarifas</div></div>
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Limpieza</div><div class="lg-muted">tareas</div></div>
-                  <div class="lg-fab rounded-2xl p-2.5"><div class="font-bold text-sm">Check-in</div><div class="lg-muted">huéspedes</div></div>
-                </div>`
-            };
-            return `<div class="lg-float-card rounded-2xl p-3.5 space-y-3 ${locked ? 'opacity-80' : ''}">${head}${rows[line.categoryId] || ''}</div>`;
-          };
+          const analytics = H.collaboratorAnalytics(state.partnerRegistry, myAccount.id);
+          const hasAnything = lines.length > 0 || myAccount.services.length > 0;
+          const activeServices = myAccount.services.filter(svc => svc.status === 'ACTIVE').length
+            + lines.filter(l => l.status === 'ACTIVE' && !myAccount.services.some(svc => svc.categoryId === l.categoryId)).length;
+          // Tarjetas del dueño: servicios registrados + línea legacy sin servicio cargado.
+          const ownerCards = myAccount.services.map(svc => {
+            const bd = H.priceBreakdown(svc.price, svc);
+            const cat = H.SERVICE_CATEGORIES.find(c => c.id === svc.categoryId);
+            return { ...svc, ownerName: '', categoryTitle: cat ? cat.title : svc.categoryId,
+              schedule: H.scheduleText(svc), cover: (svc.media && svc.media[0]) || null, legacy: false,
+              price: bd.finalPrice, reportPrice: bd.reportPrice, commissionPct: bd.commissionPct,
+              commissionAmount: bd.commissionAmount, finalPrice: bd.finalPrice };
+          }).concat(lines
+            .filter(line => line.status !== 'DRAFT' && !myAccount.services.some(svc => svc.categoryId === line.categoryId))
+            .map(line => {
+              const cat = H.SERVICE_CATEGORIES.find(c => c.id === line.categoryId);
+              const a = line.answers || {};
+              const cover = H.coverMedia(myAccount, line.categoryId);
+              return { id: 'line:' + myAccount.id + ':' + line.categoryId, ownerId: myAccount.id,
+                ownerName: '', categoryId: line.categoryId, categoryTitle: cat ? cat.title : line.categoryId,
+                type: cat ? cat.items[0] : '', name: a.serviceName || a.businessName || a.brand || myAccount.name,
+                desc: '', price: null, reportPrice: null, commissionPct: H.commissionPctFor(line),
+                commissionAmount: null, finalPrice: null, unit: '', schedule: a.schedule || '',
+                detail: a.dock || a.zone || a.venue || '', cap: a.capacity || '', zone: a.zone || '',
+                media: cover ? [{ kind: 'image', src: cover.dataUrl, name: cover.name }] : [],
+                cover: cover ? { kind: 'image', src: cover.dataUrl, name: cover.name } : null,
+                status: line.status, legacy: true };
+            }));
+          const moduleBtn = (id, icon, label, desc) => `
+            <button data-dash-module="${id}" class="dash-module-btn lg-float-card rounded-2xl p-3.5 text-left space-y-1 min-h-[76px] active:scale-[0.98] transition">
+              <span class="flex items-center gap-2 font-bold">${ic(icon, 'w-5 h-5')}${label}</span>
+              <span class="lg-muted block">${desc}</span>
+            </button>`;
+          const moduleHead = (title, desc) => `
+            <div class="flex items-center gap-2.5">
+              <button class="dash-back-btn w-9 h-9 rounded-full lg-fab flex items-center justify-center shrink-0" aria-label="Volver al panel">${ic('arrowLeft', 'w-4 h-4')}</button>
+              <div><div class="font-bold text-sm">${title}</div><div class="lg-muted">${desc}</div></div>
+            </div>`;
+          const photosHtml = lines.map(line => {
+            const media = H.mediaList(myAccount, line.categoryId);
+            const label = line.categoryId === 'mar-tours' ? 'Fotos de tus embarcaciones'
+              : line.categoryId === 'movilidad' ? 'Fotos de tu unidad'
+              : line.categoryId === 'mesas-clubes' ? 'Fotos de tu local y platillos'
+              : line.categoryId === 'estancias-villa' ? 'Fotos de tu propiedad'
+              : line.categoryId === 'eventos' ? 'Fotos y flyers del evento' : 'Fotos de tu servicio';
+            return `<div class="lg-float-card rounded-2xl p-3.5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-bold">${label}</div>
+                <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${media.length}/12</span>
+              </div>
+              <div class="lg-muted">Estas fotos se muestran en tu ficha pública cuando ${catTitle(line.categoryId)} está ACTIVE. La portada es la primera que ve el viajero.</div>
+              ${media.length ? `<div class="grid grid-cols-3 gap-2">
+                ${media.map(m => `<div class="relative">
+                  <img src="${m.dataUrl}" alt="${escHtml(m.name)}" class="w-full h-20 object-cover rounded-2xl" />
+                  ${m.cover ? '<span class="absolute top-1 left-1 lg-pill-active px-2 py-0.5 rounded-full font-bold text-[10px]">PORTADA</span>' : ''}
+                  <div class="flex gap-1 mt-1">
+                    ${m.cover ? '' : `<button data-media-cover="${line.categoryId}:${m.id}" class="media-cover-btn flex-1 py-1 rounded-full lg-fab font-bold text-[11px]">Portada</button>`}
+                    <button data-media-remove="${line.categoryId}:${m.id}" class="media-remove-btn flex-1 py-1 rounded-full lg-fab font-bold text-[11px]">Quitar</button>
+                  </div>
+                </div>`).join('')}
+              </div>` : '<div class="lg-fab rounded-2xl p-3 text-center font-semibold">Aún no cargas fotos de este servicio.</div>'}
+              <label class="block w-full py-3 rounded-full lg-pill-active font-bold text-center cursor-pointer">
+                Cargar fotos
+                <input data-media-upload="${line.categoryId}" type="file" accept="image/*" multiple class="media-upload hidden" />
+              </label>
+            </div>`;
+          }).join('');
+          const draftCat = H.SERVICE_CATEGORIES.find(c => c.id === state.draftCategory) || H.SERVICE_CATEGORIES[1];
+          const draftCfg = H.COLLAB_SERVICE_CATEGORIES[state.draftCategory] || {};
+          const serviceFormHtml = state.showServiceForm ? `
+            <div class="lg-float-card rounded-3xl p-4 space-y-3">
+              <div class="font-bold text-sm">${state.editingServiceId ? 'Editar servicio' : 'Agregar servicio'}</div>
+              ${state.draftError ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.draftError)}</div>` : ''}
+              <div class="flex flex-wrap gap-1.5">
+                ${H.SERVICE_CATEGORIES.map(c => `<button data-draft-cat="${c.id}" aria-pressed="${state.draftCategory === c.id}" class="draft-cat-btn px-3 py-2.5 rounded-full font-bold inline-flex items-center gap-1.5 ${state.draftCategory === c.id ? 'lg-pill-active' : 'lg-fab'}">${ic(c.icon, 'w-4 h-4')}${c.title}</button>`).join('')}
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${draftCat.items.map(item => `<button data-draft-type="${escHtml(item)}" aria-pressed="${state.draftType === item}" class="draft-type-btn px-3 py-2 rounded-full font-bold ${state.draftType === item ? 'lg-pill-active' : 'lg-pill'}">${escHtml(item)}</button>`).join('')}
+              </div>
+              <label class="block space-y-1"><span class="font-semibold">Nombre del servicio</span>
+                <input id="draft-name" value="${escHtml(state.draftFields.name)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Descripción</span>
+                <input id="draft-desc" value="${escHtml(state.draftFields.desc)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="block space-y-1"><span class="font-semibold">Precio a reportar (MXN)</span>
+                  <input id="draft-price" type="number" min="1" inputmode="decimal" value="${escHtml(state.draftFields.price)}" placeholder="3000" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Unidad</span>
+                  <select id="draft-unit" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold">
+                    ${H.SERVICE_UNITS.map(u => `<option value="${u}" ${state.draftFields.unit === u ? 'selected' : ''}>${u}</option>`).join('')}
+                  </select></label>
+              </div>
+              <div class="lg-muted">Este es tu precio. One By Pro agrega su comisión y el explorador ve el precio final.</div>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="block space-y-1"><span class="font-semibold">Desde</span>
+                  <input id="draft-from" type="time" value="${escHtml(state.draftFields.from)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Hasta</span>
+                  <input id="draft-to" type="time" value="${escHtml(state.draftFields.to)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${H.WEEK_DAYS.map(d => `<button data-draft-day="${d}" aria-pressed="${state.draftDays.includes(d)}" class="draft-day-btn w-10 h-10 rounded-full font-bold ${state.draftDays.includes(d) ? 'lg-pill-active' : 'lg-fab'}">${d}</button>`).join('')}
+              </div>
+              <label class="block space-y-1"><span class="font-semibold">${escHtml(draftCfg.detailLabel || 'Detalle clave')}</span>
+                <input id="draft-detail" value="${escHtml(state.draftFields.detail)}" placeholder="${escHtml(draftCfg.detailPlaceholder || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="block space-y-1"><span class="font-semibold">${escHtml(draftCfg.capLabel || 'Capacidad')}</span>
+                  <input id="draft-cap" value="${escHtml(state.draftFields.cap)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Zona</span>
+                  <input id="draft-zone" value="${escHtml(state.draftFields.zone)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              </div>
+              ${state.draftMedia.length ? `<div class="grid grid-cols-3 gap-2">
+                ${state.draftMedia.map((m, i) => `<div class="relative">
+                  ${m.kind === 'video' ? `<video src="${m.src}" muted playsinline class="w-full h-20 object-cover rounded-2xl"></video>` : `<img src="${m.src}" alt="" class="w-full h-20 object-cover rounded-2xl" />`}
+                  ${i === 0 ? '<span class="absolute top-1 left-1 lg-pill-active px-2 py-0.5 rounded-full font-bold text-[10px]">PORTADA</span>' : ''}
+                  <button data-remove-draft-media="${i}" class="remove-draft-media-btn w-full mt-1 py-1 rounded-full lg-fab font-bold text-[11px]">Quitar</button>
+                </div>`).join('')}
+              </div>` : ''}
+              <label class="block w-full py-3 rounded-full lg-fab font-bold text-center cursor-pointer">
+                Imágenes o videos (máx. 6)
+                <input id="draft-media-input" type="file" accept="image/*,video/*" multiple class="hidden" />
+              </label>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="cancel-edit-service" class="py-3 rounded-full lg-fab font-bold">Cancelar</button>
+                <button id="save-service" class="py-3 rounded-full lg-pill-active font-bold">${state.editingServiceId ? 'Guardar cambios' : 'Publicar servicio'}</button>
+              </div>
+            </div>` : '';
+          const serviciosView = `
+            ${moduleHead('Servicios publicados', 'Todo lo que ofreces con tu única cuenta')}
+            ${state.dashNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.dashNotice)}</div>` : ''}
+            <button id="add-service-btn" class="w-full py-3 rounded-full lg-pill-active font-bold inline-flex items-center justify-center gap-2">${ic('plus', 'w-4 h-4')}Agregar servicio</button>
+            ${serviceFormHtml}
+            ${ownerCards.length
+              ? `<div class="space-y-3">${ownerCards.map(c => svcCardHtml(c, 'owner')).join('')}</div>`
+              : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no publicas servicios. Agrega el primero con su precio a reportar, fotos y horarios.</div>'}
+            ${photosHtml}`;
+          const reservasView = `
+            ${moduleHead('Reservas y calendario', 'Pases emitidos para tus servicios, en tiempo real')}
+            <div class="grid grid-cols-2 gap-2 text-center">
+              <div class="lg-float-card rounded-2xl p-3"><div class="font-bold text-lg">${analytics.todayCount}</div><div class="lg-muted">Reservas hoy</div></div>
+              <div class="lg-float-card rounded-2xl p-3"><div class="font-bold text-lg">${analytics.passes.length}</div><div class="lg-muted">Pases emitidos</div></div>
+            </div>
+            ${analytics.byDay.length ? analytics.byDay.map(group => `
+              <div class="space-y-2">
+                <div class="font-bold px-1">${escHtml(group.label)}</div>
+                ${group.passes.map(pass => `
+                  <div class="lg-float-card rounded-2xl p-3.5 space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-bold">${escHtml(pass.name)}</span>
+                      <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${escHtml(pass.status)}</span>
+                    </div>
+                    <div class="lg-muted">${escHtml(pass.type)} · ${escHtml(pass.schedule || '')}</div>
+                    <div class="lg-muted">Folio <strong>${escHtml(pass.folio)}</strong> · ${escHtml(pass.explorerName || 'Explorador')} · Pago: ${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'} · ${moneyMXN(pass.reportPrice != null ? pass.reportPrice : pass.price)}</div>
+                  </div>`).join('')}
+              </div>`).join('')
+              : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Sin reservas todavía. Cuando un explorador reserve uno de tus servicios, su pase aparecerá aquí al momento.</div>'}`;
+          const ingresosView = `
+            ${moduleHead('Ingresos y analítica', 'Desde tus pases reales, sin cifras inventadas')}
+            <div class="grid grid-cols-2 gap-2 text-center">
+              <div class="lg-float-card rounded-2xl p-3"><div class="font-bold text-base">${moneyMXN(analytics.totalReport)}</div><div class="lg-muted">Reservado (tu precio)</div></div>
+              <div class="lg-float-card rounded-2xl p-3"><div class="font-bold text-base">${moneyMXN(analytics.net)}</div><div class="lg-muted">Neto para ti</div></div>
+              <div class="lg-float-card rounded-2xl p-3"><div class="font-bold text-base">${moneyMXN(analytics.totalCommission)}</div><div class="lg-muted">Comisión Hype</div></div>
+              <div class="lg-float-card rounded-2xl p-3"><div class="font-bold text-base">${moneyMXN(analytics.totalFinal)}</div><div class="lg-muted">Total al explorador</div></div>
+            </div>
+            <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
+              <div class="font-bold">Desglose por método de pago</div>
+              <div class="flex justify-between gap-2"><span class="inline-flex items-center gap-1.5">${ic('wallet', 'w-4 h-4')}Efectivo</span><strong>${analytics.byMethod.efectivo.count} · ${moneyMXN(analytics.byMethod.efectivo.report)}</strong></div>
+              <div class="flex justify-between gap-2"><span class="inline-flex items-center gap-1.5">${ic('card', 'w-4 h-4')}Tarjeta</span><strong>${analytics.byMethod.tarjeta.count} · ${moneyMXN(analytics.byMethod.tarjeta.report)}</strong></div>
+            </div>
+            <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
+              <div class="font-bold">Lo que más se reserva</div>
+              ${analytics.byService.length
+                ? analytics.byService.map(svc => `<div class="flex justify-between gap-2"><span>${escHtml(svc.name)} <span class="lg-muted">· ${escHtml(svc.type)}</span></span><strong>${svc.count} · ${moneyMXN(svc.report)}</strong></div>`).join('')
+                : '<div class="lg-muted">Aún no hay reservas que analizar.</div>'}
+            </div>`;
+          const staffView = `
+            ${moduleHead('Staff y escaneo', 'Verifica pases QR y suma quien te ayude a escanear')}
+            ${state.staffNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.staffNotice)}</div>` : ''}
+            <div class="lg-float-card rounded-3xl p-4 space-y-3">
+              <div class="font-bold text-sm inline-flex items-center gap-2">${ic('scan', 'w-5 h-5')}Escanear pase QR</div>
+              ${state.scanResult ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.scanResult.text)}</div>` : ''}
+              <video id="scan-video" class="hidden w-full rounded-2xl" playsinline muted></video>
+              <button id="scan-camera" class="w-full py-3 rounded-full lg-pill-active font-bold inline-flex items-center justify-center gap-2">${ic('camera', 'w-4 h-4')}Abrir cámara</button>
+              <div class="flex gap-2">
+                <input id="scan-code" class="flex-1 min-w-0 lg-fab rounded-full px-4 py-3 outline-none font-semibold" placeholder="O escribe el folio HX-XXXXXX" autocomplete="off" />
+                <button id="scan-verify" class="px-5 py-3 rounded-full lg-fab font-bold shrink-0">Verificar</button>
+              </div>
+              <div class="lg-muted">Un pase usado no puede volver a entrar.</div>
+            </div>
+            <div class="lg-float-card rounded-3xl p-4 space-y-3">
+              <div class="font-bold text-sm inline-flex items-center gap-2">${ic('users', 'w-5 h-5')}Tu staff de escaneo</div>
+              <div class="lg-muted">El staff solo escanea pases: no ve ingresos ni finanzas.</div>
+              ${myAccount.staff.length ? myAccount.staff.map(st => `
+                <div class="lg-fab rounded-2xl p-3 flex items-center gap-2.5">
+                  <span class="flex-1 min-w-0"><span class="font-bold block truncate">${escHtml(st.name)}</span>
+                  <span class="lg-muted block truncate">${escHtml(st.email || st.whatsapp)} · Solo escaneo</span></span>
+                  <button data-remove-staff="${st.id}" class="remove-staff-btn px-3.5 py-2 rounded-full lg-pill font-bold shrink-0">Quitar</button>
+                </div>`).join('')
+                : '<div class="lg-fab rounded-2xl p-3 text-center font-semibold">Sin staff todavía.</div>'}
+              <label class="block space-y-1"><span class="font-semibold">Nombre</span>
+                <input id="staff-name" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Correo o WhatsApp</span>
+                <input id="staff-contact" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="correo@ejemplo.com o 7441234567" /></label>
+              <button id="add-staff-btn" class="w-full py-3 rounded-full lg-pill-active font-bold">Agregar staff</button>
+            </div>`;
+          const homeView = `
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${analytics.todayCount}</div><div class="lg-muted">Reservas hoy</div></div>
+              <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${moneyMXN(analytics.totalReport)}</div><div class="lg-muted">Ingresos MXN</div></div>
+              <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${activeServices}</div><div class="lg-muted">Servicios activos</div></div>
+              <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${analytics.passes.length}</div><div class="lg-muted">Pases emitidos</div></div>
+            </div>
+            ${state.dashNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.dashNotice)}</div>` : ''}
+            ${!hasAnything ? '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no agregas categorías. Empieza la entrevista con Aura o publica tu primer servicio.</div>' : ''}
+            ${lines.length ? `<div class="lg-float-card rounded-2xl p-3.5 space-y-2">
+              <div class="font-bold">Tus líneas de servicio</div>
+              ${lines.map(line => `<div class="flex items-center justify-between gap-2"><span>${catTitle(line.categoryId)}</span>${statusChip(line.status === 'ACTIVE' ? 'Activo' : line.status === 'PENDING_REVIEW' ? 'En revisión' : line.status === 'SUSPENDED' ? 'Pausado' : 'Borrador')}</div>`).join('')}
+            </div>` : ''}
+            <div>
+              <div class="font-bold px-1 pb-1.5">Módulos de tu cuenta</div>
+              <div class="grid grid-cols-2 gap-2">
+                ${moduleBtn('servicios', 'grid', 'Servicios publicados', ownerCards.length + (ownerCards.length === 1 ? ' servicio' : ' servicios') + ' · agregar y editar')}
+                ${moduleBtn('reservas', 'calendar', 'Reservas y calendario', analytics.todayCount + ' hoy · ' + analytics.passes.length + ' pases')}
+                ${moduleBtn('ingresos', 'card', 'Ingresos y analítica', moneyMXN(analytics.totalReport) + ' reservado')}
+                ${moduleBtn('staff', 'scan', 'Staff y escaneo', myAccount.staff.length + ' staff · escanear QR')}
+              </div>
+            </div>
+            <button id="dash-go-interview" class="w-full py-3 rounded-full lg-pill-active font-bold">Entrevista / agregar categorías</button>
+            <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>`;
           box.innerHTML = `
             ${header('Panel de colaborador', escHtml(myAccount.name || 'Tu cuenta') + ' · una sola cuenta, todos tus servicios')}
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
-              <div class="grid grid-cols-4 gap-2 text-center">
-                <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">12</div><div class="lg-muted">Reservas hoy</div></div>
-                <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">$4,850</div><div class="lg-muted">Ingresos MXN</div></div>
-                <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">68%</div><div class="lg-muted">Ocupación</div></div>
-                <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">4.9</div><div class="lg-muted">Calificación</div></div>
-              </div>
-              ${activeLines.map(panelFor).join('')}
-              ${previewLines.map(panelFor).join('')}
-              ${!lines.length ? '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no agregas categorías. Empieza la entrevista con Aura y tu dashboard se genera con los módulos de cada servicio.</div>' : ''}
-              ${lines.map(line => {
-                const media = H.mediaList(myAccount, line.categoryId);
-                const label = line.categoryId === 'mar-tours' ? 'Fotos de tus embarcaciones'
-                  : line.categoryId === 'movilidad' ? 'Fotos de tu unidad'
-                  : line.categoryId === 'mesas-clubes' ? 'Fotos de tu local y platillos'
-                  : line.categoryId === 'estancias-villa' ? 'Fotos de tu propiedad'
-                  : line.categoryId === 'eventos' ? 'Fotos y flyers del evento' : 'Fotos de tu servicio';
-                return `<div class="lg-float-card rounded-2xl p-3.5 space-y-3">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="font-bold">${label}</div>
-                    <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${media.length}/12</span>
-                  </div>
-                  <div class="lg-muted">Estas fotos se muestran en tu ficha pública cuando ${catTitle(line.categoryId)} está ACTIVE. La portada es la primera que ve el viajero.</div>
-                  ${media.length ? `<div class="grid grid-cols-3 gap-2">
-                    ${media.map(m => `<div class="relative">
-                      <img src="${m.dataUrl}" alt="${escHtml(m.name)}" class="w-full h-20 object-cover rounded-2xl" />
-                      ${m.cover ? '<span class="absolute top-1 left-1 lg-pill-active px-2 py-0.5 rounded-full font-bold text-[10px]">PORTADA</span>' : ''}
-                      <div class="flex gap-1 mt-1">
-                        ${m.cover ? '' : `<button data-media-cover="${line.categoryId}:${m.id}" class="media-cover-btn flex-1 py-1 rounded-full lg-fab font-bold text-[11px]">Portada</button>`}
-                        <button data-media-remove="${line.categoryId}:${m.id}" class="media-remove-btn flex-1 py-1 rounded-full lg-fab font-bold text-[11px]">Quitar</button>
-                      </div>
-                    </div>`).join('')}
-                  </div>` : '<div class="lg-fab rounded-2xl p-3 text-center font-semibold">Aún no cargas fotos. Sube las de tus embarcaciones para que el viajero vea tu servicio.</div>'}
-                  <label class="block w-full py-3 rounded-full lg-pill-active font-bold text-center cursor-pointer">
-                    Cargar fotos
-                    <input data-media-upload="${line.categoryId}" type="file" accept="image/*" multiple class="media-upload hidden" />
-                  </label>
-                </div>`;
-              }).join('')}
-              <div>
-                <div class="font-bold px-1 pb-1.5">Módulos de tu cuenta</div>
-                <div class="grid grid-cols-2 gap-2">
-                  ${modules.map(m => `<div class="lg-float-card rounded-2xl p-3 font-bold min-h-[50px] flex items-center">${m}</div>`).join('')}
-                </div>
-              </div>
-              <button id="dash-go-interview" class="w-full py-3 rounded-full lg-pill-active font-bold">Entrevista / agregar categorías</button>
-              <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
+              ${state.dashModule === 'servicios' ? serviciosView
+                : state.dashModule === 'reservas' ? reservasView
+                : state.dashModule === 'ingresos' ? ingresosView
+                : state.dashModule === 'staff' ? staffView
+                : homeView}
             </div>`;
+          box.querySelectorAll('.dash-module-btn').forEach(b => b.addEventListener('click', () => {
+            state.dashModule = b.dataset.dashModule; state.dashNotice = ''; renderAfterPhone();
+          }));
+          box.querySelectorAll('.dash-back-btn').forEach(b => b.addEventListener('click', () => {
+            state.dashModule = ''; state.showServiceForm = false; renderAfterPhone();
+          }));
+          document.getElementById('add-service-btn')?.addEventListener('click', () => {
+            state.showServiceForm = true; renderAfterPhone();
+          });
+          box.querySelectorAll('.complete-line-btn').forEach(b => b.addEventListener('click', () => {
+            const line = myAccount.lines[b.dataset.completeLine];
+            const cat = H.SERVICE_CATEGORIES.find(c => c.id === b.dataset.completeLine);
+            state.draftCategory = b.dataset.completeLine;
+            state.draftType = cat ? cat.items[0] : state.draftType;
+            state.draftFields = { name: (line && (line.answers.serviceName || line.answers.businessName || line.answers.brand)) || myAccount.name,
+              desc: '', price: '', unit: state.draftCategory === 'mar-tours' ? 'por hora' : (H.COLLAB_SERVICE_CATEGORIES[state.draftCategory] || {}).unit || 'por persona',
+              from: '09:00', to: '18:00', detail: (line && (line.answers.dock || line.answers.zone)) || '',
+              cap: (line && line.answers.capacity) || '', zone: (line && line.answers.zone) || '' };
+            state.draftDays = H.WEEK_DAYS.slice();
+            const cover = H.coverMedia(myAccount, state.draftCategory);
+            state.draftMedia = cover ? [{ kind: 'image', src: cover.dataUrl, name: cover.name }] : [];
+            state.editingServiceId = '';
+            state.showServiceForm = true;
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('.toggle-line-btn').forEach(b => b.addEventListener('click', () => {
+            const line = myAccount.lines[b.dataset.toggleLine];
+            if (!line) return;
+            H.setLinePaused(myAccount, b.dataset.toggleLine, line.status !== 'SUSPENDED');
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          document.getElementById('add-staff-btn')?.addEventListener('click', () => {
+            const contact = (document.getElementById('staff-contact')?.value || '').trim();
+            const res = H.addStaff(myAccount, {
+              name: document.getElementById('staff-name')?.value || '',
+              email: contact.includes('@') ? contact : '',
+              whatsapp: contact.includes('@') ? '' : contact
+            });
+            state.staffNotice = res.ok
+              ? res.member.name + ' quedó en tu staff de escaneo.'
+              : res.error;
+            if (res.ok) savePartnerRegistry();
+            renderAfterPhone();
+          });
+          box.querySelectorAll('.remove-staff-btn').forEach(b => b.addEventListener('click', () => {
+            H.removeStaff(myAccount, b.dataset.removeStaff);
+            state.staffNotice = 'Staff eliminado.';
+            savePartnerRegistry(); renderAfterPhone();
+          }));
           document.getElementById('dash-go-interview')?.addEventListener('click', () => setScreen('partner-interview'));
 
           const syncDraftFields = () => {
@@ -1679,9 +1964,11 @@
                 ? '. El explorador ya lo ve en su tarjeta de ' + catTitle(res.service.categoryId) + '.'
                 : '. Quedó en revisión de One By Pro; se verá público al ser aceptado.');
             resetDraft();
+            state.showServiceForm = false;
+            state.dashModule = 'servicios';
             renderAfterPhone();
           });
-          document.getElementById('cancel-edit-service')?.addEventListener('click', () => { resetDraft(); renderAfterPhone(); });
+          document.getElementById('cancel-edit-service')?.addEventListener('click', () => { resetDraft(); state.showServiceForm = false; renderAfterPhone(); });
           box.querySelectorAll('.edit-service-btn').forEach(b => b.addEventListener('click', () => {
             const svc = myAccount.services.find(x => x.id === b.dataset.editService);
             if (!svc) return;
@@ -1696,6 +1983,8 @@
             state.draftMedia = (svc.media || []).slice();
             state.editingServiceId = svc.id;
             state.draftError = '';
+            state.showServiceForm = true;
+            state.dashModule = 'servicios';
             renderAfterPhone();
           }));
           box.querySelectorAll('.toggle-service-btn').forEach(b => b.addEventListener('click', () => {
@@ -1798,8 +2087,10 @@
         box.querySelectorAll('.back-home-btn').forEach(b => b.addEventListener('click', () => setScreen('home')));
         box.querySelectorAll('.logout-btn').forEach(b => b.addEventListener('click', () => {
           state.session = H.logoutSession(); saveSession();
-          state.authMessage = 'Sesión cerrada. Puedes registrar otra cuenta o iniciar sesión.';
-          setScreen('auth');
+          state.dashModule = '';
+          state.walletOpen = false; state.hxDrawerOpen = false; state.quickTaxiSheet = false;
+          state.searchFeedback = 'Sesión cerrada. Estás explorando sin cuenta.';
+          setScreen('home');
         }));
       } else if (state.screen === 'detail') {
         const activeRest = getActiveRest();
@@ -2101,6 +2392,33 @@
             renderAfterPhone();
           });
           const persistPass = async (decision) => {
+            const explorerAcc = currentAccount();
+            if (!explorerAcc) {
+              state.intent = 'Reservar mesa en ' + (isPrepay ? 'Cello at Banyan Tree' : state.restaurant);
+              state.returnToCheckout = true;
+              state.authIntent = 'explorer'; state.authTab = 'register';
+              setScreen('auth');
+              return;
+            }
+            if (!state.checkoutPassFolios.length) {
+              const items = [{
+                name: isPrepay ? 'Cello at Banyan Tree' : state.restaurant,
+                type: 'Restaurantes', categoryId: 'mesas-clubes', categoryTitle: 'Mesas y Clubes',
+                reportPrice: isPrepay ? prepayTotal : 0, commissionPct: 0, unit: 'por mesa',
+                schedule: state.dateLabel + ' · ' + state.timeSlot + ' · ' + state.guests + ' pers.'
+              }];
+              if (decision === 'added') items.push({
+                name: chosenTierObj.name, type: 'HYPE GO', categoryId: 'movilidad', categoryTitle: 'HYPE TAXI',
+                reportPrice: totalTaxiFare, commissionPct: 0, unit: 'por viaje',
+                schedule: (state.taxiTimingMode === 'now' ? 'Salir ahora' : 'Recogida ' + suggestedPickup) + (state.includeReturnTaxi ? ' · regreso incluido' : '')
+              });
+              const created = H.createCheckoutPasses(state.partnerRegistry, explorerAcc.id, items,
+                { paymentMethod: state.checkoutPayMethod });
+              if (created.ok) {
+                state.checkoutPassFolios = created.passes.map(pass => pass.folio);
+                savePartnerRegistry();
+              }
+            }
             state.taxiDecision = decision;
             state.checkoutStep = 'final_pass';
             state.firebaseFolio = 'Sincronizando con Firebase...';
@@ -2187,6 +2505,16 @@
                   <button id="reopen-taxi-offer" class="lg-pill-active px-3 py-1.5 rounded-full font-semibold">Pedir Taxi</button>
                 </div>
               `}
+              ${(() => {
+                const acc = currentAccount();
+                const myPasses = acc ? acc.passes.filter(pass => state.checkoutPassFolios.includes(pass.folio)) : [];
+                return myPasses.length ? `
+                  <div class="space-y-3">
+                    <div class="font-bold text-center">Tus pases QR en HYPE WALLET · uno por servicio</div>
+                    ${myPasses.map(pass => passCardHtml(pass)).join('')}
+                    <button id="go-wallet-from-pass" class="w-full py-3 rounded-full lg-pill-active font-bold">Ver en HYPE WALLET</button>
+                  </div>` : '';
+              })()}
             </div>
 
             <!-- Floating Bottom Action Capsules -->
@@ -2199,9 +2527,14 @@
               </button>
             </div>
           `;
+          renderQrCodes(box);
+          document.getElementById('go-wallet-from-pass')?.addEventListener('click', () => {
+            state.walletOpen = true; state.homeNav = 'HYPE WALLET'; setScreen('home');
+          });
           document.getElementById('reopen-taxi-offer')?.addEventListener('click', () => { state.checkoutStep = 'taxi_offer'; renderAfterPhone(); });
           document.getElementById('go-map-from-pass')?.addEventListener('click', () => setScreen('home'));
           document.getElementById('reset-checkout')?.addEventListener('click', () => {
+            state.checkoutPassFolios = [];
             state.checkoutStep = 'form';
             state.timerSec = 290;
             state.timerExpired = false;
@@ -2354,6 +2687,15 @@
               </div>
             </div>
 
+            <div class="lg-float-card rounded-2xl p-3.5 space-y-2.5">
+              <div class="font-bold">¿Cómo quieres pagar?</div>
+              <div class="grid grid-cols-2 gap-2">
+                <button data-chk-pay="efectivo" aria-pressed="${state.checkoutPayMethod === 'efectivo'}" class="chk-pay-btn py-3 rounded-2xl font-bold inline-flex items-center justify-center gap-2 ${state.checkoutPayMethod === 'efectivo' ? 'lg-pill-active' : 'lg-fab'}">${ic('wallet', 'w-4 h-4')}Efectivo</button>
+                <button data-chk-pay="tarjeta" aria-pressed="${state.checkoutPayMethod === 'tarjeta'}" class="chk-pay-btn py-3 rounded-2xl font-bold inline-flex items-center justify-center gap-2 ${state.checkoutPayMethod === 'tarjeta' ? 'lg-pill-active' : 'lg-fab'}">${ic('card', 'w-4 h-4')}Tarjeta</button>
+              </div>
+              <div class="lg-muted">${state.checkoutPayMethod === 'efectivo' ? 'Pagas en efectivo al llegar.' : 'Pago simulado en el prototipo, sin datos reales de tarjeta.'} Tu pase QR quedará en HYPE WALLET.</div>
+            </div>
+
             <!-- Floating Scannable Rules Card -->
             <div class="lg-float-card rounded-2xl p-3 space-y-2">
               <div class="font-semibold">Reglas clave y movilidad</div>
@@ -2463,8 +2805,19 @@
         document.getElementById('sim-expire')?.addEventListener('click', () => { state.timerExpired = true; renderAfterPhone(); });
         document.getElementById('recover-same')?.addEventListener('click', () => { state.timerExpired = false; state.timerSec = 300; renderAfterPhone(); });
         document.getElementById('recover-next')?.addEventListener('click', () => { state.timeSlot = '11:15 p. m.'; state.timerExpired = false; state.timerSec = 300; renderAfterPhone(); });
+        box.querySelectorAll('.chk-pay-btn').forEach(b => b.addEventListener('click', () => {
+          state.checkoutPayMethod = b.dataset.chkPay; renderAfterPhone();
+        }));
         document.getElementById('confirm-booking-btn')?.addEventListener('click', () => {
           if (isPrepay && !state.prepayAccepted) return;
+          if (!currentAccount()) {
+            state.intent = 'Reservar mesa en ' + (isPrepay ? 'Cello at Banyan Tree' : state.restaurant) + ' · ' + state.dateLabel + ' ' + state.timeSlot;
+            state.returnToCheckout = true;
+            state.authIntent = 'explorer'; state.authTab = 'register';
+            setScreen('auth');
+            return;
+          }
+          state.checkoutPassFolios = [];
           state.checkoutStep = 'taxi_offer';
           renderAfterPhone();
         });
@@ -2751,6 +3104,7 @@
         ${hasSession && state.hxDrawerOpen ? servicesSheetHtml() : ''}
         ${hasSession && state.quickTaxiSheet ? taxiSheetHtml() : ''}
         ${hasSession && state.walletOpen ? walletSheetHtml() : ''}
+        ${hasSession && state.pendingReserveCardId ? paymentSheetHtml() : ''}
       `;
 
       syncMap(mapCanvas);
@@ -2869,6 +3223,10 @@
 
       // Hoja HYPE WALLET
       q('#close-wallet')?.addEventListener('click', () => { state.walletOpen = false; renderAfterPhone(); });
+      // Pago de la reserva: efectivo o tarjeta antes de crear el pase QR.
+      qa('.pay-method-btn').forEach(b => b.addEventListener('click', () => { state.payMethod = b.dataset.payMethod; renderAfterPhone(); }));
+      q('#pay-cancel')?.addEventListener('click', () => { state.pendingReserveCardId = ''; renderAfterPhone(); });
+      q('#pay-confirm')?.addEventListener('click', confirmReserveWithPayment);
 
       // Hoja HYPE TAXI
       q('#close-taxi')?.addEventListener('click', () => { state.quickTaxiSheet = false; state.taxiMarking = ''; renderAfterPhone(); });

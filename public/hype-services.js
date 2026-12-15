@@ -276,7 +276,7 @@
     }
   });
 
-  const BASE_DASHBOARD_MODULES = ['Perfil público','Reservas','Calendario','Ingresos y pagos','Staff','Analítica'];
+  const BASE_DASHBOARD_MODULES = ['Servicios publicados','Reservas y calendario','Ingresos y analítica','Staff y escaneo'];
 
   function createPartnerAccount(seed) {
     const input = seed || {};
@@ -290,6 +290,7 @@
       media: {},
       services: [],
       passes: [],
+      staff: [],
       profile: { photo: '', birthday: '', phone: '', allergies: [] },
       termsVersion: input.termsVersion || '',
       termsAcceptedAt: input.termsVersion ? new Date().toISOString() : '',
@@ -303,7 +304,7 @@
     if (!account.lines[categoryId]) {
       account.lines[categoryId] = {
         categoryId, status: VERIFICATION_STATUS.DRAFT,
-        answers: {}, evidence: {}, declineReason: '', submittedAt: ''
+        answers: {}, evidence: {}, declineReason: '', submittedAt: '', activatedAt: '', commissionPct: null
       };
     }
     return { ok: true, line: account.lines[categoryId] };
@@ -378,6 +379,7 @@
     else if (decision === 'pause' && from === VERIFICATION_STATUS.ACTIVE) to = VERIFICATION_STATUS.SUSPENDED;
     else return { ok: false, error: `No se puede ${decision} una línea en ${from}` };
     line.status = to;
+    if (to === VERIFICATION_STATUS.ACTIVE && !line.activatedAt) line.activatedAt = o.now || new Date().toISOString();
     line.declineReason = decision === 'decline' ? String(o.reason || '') : '';
     account.audit.push({
       categoryId, decision, from, to,
@@ -393,14 +395,9 @@
       .map(line => line.categoryId);
   }
 
+  // Panel del colaborador: 4 módulos funcionales unificados (2026-12-15).
   function dashboardModules(account) {
-    const modules = [...BASE_DASHBOARD_MODULES];
-    for (const categoryId of publicServiceLines(account)) {
-      for (const mod of CATEGORY_REQUIREMENTS[categoryId].modules) {
-        if (!modules.includes(mod)) modules.push(mod);
-      }
-    }
-    return modules;
+    return [...BASE_DASHBOARD_MODULES];
   }
 
 
@@ -530,6 +527,7 @@
     if (!account.lines) account.lines = {};
     if (!account.media) account.media = {};
     if (!Array.isArray(account.audit)) account.audit = [];
+    if (!Array.isArray(account.staff)) account.staff = [];
     return account;
   }
 
@@ -576,6 +574,10 @@
         .filter(m => m && (m.kind === 'image' || m.kind === 'video') && m.src)
         .map(m => ({ kind: m.kind, src: m.src, name: m.name || '' })),
       status: (existing && existing.status) || serviceStatusFor(account, data.categoryId),
+      // price = precio a reportar del colaborador; la comisión la fija admin.
+      commissionPct: existing && existing.commissionPct != null ? existing.commissionPct
+        : (data.commissionPct != null ? Number(data.commissionPct) : null),
+      activatedAt: (existing && existing.activatedAt) || '',
       createdAt: (existing && existing.createdAt) || new Date().toISOString()
     };
   }
@@ -585,6 +587,10 @@
     const errors = validateServiceInput(input);
     if (errors.length) return { ok: false, errors };
     const service = normalizeService(account, input, null);
+    if (service.status === VERIFICATION_STATUS.ACTIVE) {
+      const line = account.lines[service.categoryId];
+      service.activatedAt = (line && line.activatedAt) || service.createdAt;
+    }
     account.services.push(service);
     return { ok: true, service };
   }
@@ -631,6 +637,7 @@
     else if (decision === 'pause' && from === VERIFICATION_STATUS.ACTIVE) to = VERIFICATION_STATUS.SUSPENDED;
     else return { ok: false, error: `No se puede ${decision} un servicio en ${from}` };
     svc.status = to;
+    if (to === VERIFICATION_STATUS.ACTIVE && !svc.activatedAt) svc.activatedAt = o.now || new Date().toISOString();
     account.audit.push({
       categoryId: svc.categoryId, serviceId: svc.id, decision, from, to,
       admin: o.admin || 'admin', reason: String(o.reason || ''),
@@ -644,6 +651,91 @@
     return days + (svc.from || '') + '–' + (svc.to || '');
   }
 
+  // ===== Precio a reportar + comisión Hype (admin) =====
+  // El colaborador sube su precio a reportar; One By Pro fija la comisión
+  // por servicio. Sin comisión manual rige el Maestro: 5% los primeros
+  // 30 días desde la activación y 10% desde el día 31. El explorador ve
+  // solo el precio final = precio a reportar + comisión.
+  const PAYMENT_METHODS = Object.freeze(['efectivo', 'tarjeta']);
+  function defaultCommissionPct(activatedAt, now) {
+    const start = activatedAt ? new Date(activatedAt).getTime() : NaN;
+    if (!Number.isFinite(start)) return 10;
+    const at = now ? new Date(now).getTime() : Date.now();
+    const days = Math.floor((at - start) / 86400000);
+    return days < 30 ? 5 : 10;
+  }
+  function commissionPctFor(item, now) {
+    if (item && item.commissionPct != null && Number.isFinite(Number(item.commissionPct))) {
+      return Number(item.commissionPct);
+    }
+    return defaultCommissionPct(item && item.activatedAt, now);
+  }
+  function priceBreakdown(reportPrice, item, now) {
+    if (reportPrice == null || !(Number(reportPrice) >= 0)) {
+      return { reportPrice: null, commissionPct: commissionPctFor(item, now), commissionAmount: null, finalPrice: null };
+    }
+    const report = Math.round(Number(reportPrice) * 100) / 100;
+    const pct = commissionPctFor(item, now);
+    const commissionAmount = Math.round(report * pct) / 100;
+    return { reportPrice: report, commissionPct: pct, commissionAmount,
+      finalPrice: Math.round((report + commissionAmount) * 100) / 100 };
+  }
+  function setServiceCommission(account, serviceId, pct) {
+    ensureAccountShape(account);
+    const svc = account.services.find(x => x.id === serviceId);
+    if (!svc) return { ok: false, error: 'Servicio no encontrado' };
+    if (pct === null || pct === '' || pct === undefined) { svc.commissionPct = null; return { ok: true, service: svc }; }
+    const value = Number(pct);
+    if (!Number.isFinite(value) || value < 0 || value > 100) return { ok: false, error: 'Comisión inválida (0 a 100%)' };
+    svc.commissionPct = value;
+    return { ok: true, service: svc };
+  }
+  function setLineCommission(account, categoryId, pct) {
+    const line = account.lines && account.lines[categoryId];
+    if (!line) return { ok: false, error: 'Línea no encontrada' };
+    if (pct === null || pct === '' || pct === undefined) { line.commissionPct = null; return { ok: true, line }; }
+    const value = Number(pct);
+    if (!Number.isFinite(value) || value < 0 || value > 100) return { ok: false, error: 'Comisión inválida (0 a 100%)' };
+    line.commissionPct = value;
+    return { ok: true, line };
+  }
+  // El colaborador puede pausar/reactivar su propia línea legacy.
+  function setLinePaused(account, categoryId, paused) {
+    const line = account.lines && account.lines[categoryId];
+    if (!line) return { ok: false, error: 'Línea no encontrada' };
+    if (paused && line.status === VERIFICATION_STATUS.ACTIVE) line.status = VERIFICATION_STATUS.SUSPENDED;
+    else if (!paused && line.status === VERIFICATION_STATUS.SUSPENDED) line.status = VERIFICATION_STATUS.ACTIVE;
+    else return { ok: false, error: 'La línea no se puede ' + (paused ? 'pausar' : 'reactivar') + ' en ' + line.status };
+    return { ok: true, line };
+  }
+
+  // ===== Staff del colaborador: solo escanea, sin finanzas =====
+  function addStaff(account, input) {
+    ensureAccountShape(account);
+    const data = input || {};
+    const name = String(data.name || '').trim();
+    const email = String(data.email || '').trim().toLowerCase();
+    const whatsapp = String(data.whatsapp || '').trim();
+    if (name.length < 2) return { ok: false, error: 'Escribe el nombre del staff' };
+    const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
+    const waOk = whatsapp.replace(/\D/g, '').length >= 10;
+    if (!emailOk && !waOk) return { ok: false, error: 'Escribe un correo válido o un WhatsApp de 10 dígitos' };
+    if (account.staff.some(st => (emailOk && st.email === email) || (waOk && st.whatsapp.replace(/\D/g, '') === whatsapp.replace(/\D/g, '')))) {
+      return { ok: false, error: 'Esa persona ya está en tu staff' };
+    }
+    const member = { id: 'staff-' + Math.random().toString(36).slice(2, 9), name,
+      email: emailOk ? email : '', whatsapp: waOk ? whatsapp : '', role: 'staff-escaneo',
+      createdAt: new Date().toISOString() };
+    account.staff.push(member);
+    return { ok: true, member };
+  }
+  function removeStaff(account, staffId) {
+    ensureAccountShape(account);
+    const before = account.staff.length;
+    account.staff = account.staff.filter(st => st.id !== staffId);
+    return { ok: account.staff.length < before };
+  }
+
   // Tarjetas públicas del explorador: servicios ACTIVE por separado. Las
   // líneas ACTIVE anteriores sin servicios cargados (p. ej. Reservas
   // Arizmendi) se muestran como tarjeta heredada sin precio inventado.
@@ -654,8 +746,14 @@
       for (const svc of account.services) {
         if (svc.status !== VERIFICATION_STATUS.ACTIVE) continue;
         const cat = SERVICE_CATEGORIES.find(c => c.id === svc.categoryId);
+        const bd = priceBreakdown(svc.price, svc);
         cards.push({
           ...svc,
+          price: bd.finalPrice,
+          reportPrice: bd.reportPrice,
+          commissionPct: bd.commissionPct,
+          commissionAmount: bd.commissionAmount,
+          finalPrice: bd.finalPrice,
           ownerName: account.name,
           categoryTitle: cat ? cat.title : svc.categoryId,
           schedule: scheduleText(svc),
@@ -679,6 +777,10 @@
           name: a.serviceName || a.businessName || a.brand || account.name,
           desc: '',
           price: null,
+          reportPrice: null,
+          commissionPct: commissionPctFor(line),
+          commissionAmount: null,
+          finalPrice: null,
           unit: '',
           from: '', to: '', days: [],
           schedule: a.schedule || '',
@@ -716,6 +818,8 @@
     if (!card || card.status !== VERIFICATION_STATUS.ACTIVE) {
       return { ok: false, error: 'Este servicio no está activo' };
     }
+    const paymentMethod = o.paymentMethod || 'tarjeta';
+    if (!PAYMENT_METHODS.includes(paymentMethod)) return { ok: false, error: 'Elige efectivo o tarjeta' };
     ensureAccountShape(explorer);
     let folio = o.folio || makeFolio(o.random);
     const taken = new Set((registry || []).flatMap(a => (a.passes || []).map(p => p.folio)));
@@ -730,7 +834,15 @@
       type: card.type,
       categoryId: card.categoryId,
       categoryTitle: card.categoryTitle || '',
-      price: card.price == null ? null : Number(card.price),
+      price: card.finalPrice != null ? Number(card.finalPrice)
+        : (card.price == null ? null : Number(card.price)),
+      reportPrice: card.reportPrice != null ? Number(card.reportPrice)
+        : (card.price == null ? null : Number(card.price)),
+      commissionPct: card.commissionPct != null ? Number(card.commissionPct) : 0,
+      commissionAmount: card.commissionAmount != null ? Number(card.commissionAmount) : 0,
+      finalPrice: card.finalPrice != null ? Number(card.finalPrice)
+        : (card.price == null ? null : Number(card.price)),
+      paymentMethod,
       unit: card.unit || '',
       schedule: card.schedule || scheduleText(card),
       status: 'Activo',
@@ -745,6 +857,72 @@
     return (registry || [])
       .flatMap(a => (a.passes || []).map(p => ({ ...p, explorerName: a.name })))
       .filter(p => p.ownerId === ownerId);
+  }
+
+  // Checkout mesa+taxi: un pase QR separado por servicio en el wallet.
+  function createCheckoutPasses(registry, explorerId, items, opts) {
+    const o = opts || {};
+    const passes = [];
+    for (const item of items || []) {
+      const bd = priceBreakdown(item.reportPrice, item, o.now);
+      const res = createPass(registry, explorerId, {
+        id: item.serviceId || ('checkout:' + item.categoryId),
+        ownerId: item.ownerId || 'hype-checkout',
+        name: item.name, type: item.type, categoryId: item.categoryId,
+        categoryTitle: item.categoryTitle || '', unit: item.unit || '',
+        schedule: item.schedule || '', status: VERIFICATION_STATUS.ACTIVE,
+        price: bd.finalPrice, reportPrice: bd.reportPrice,
+        commissionPct: bd.commissionPct, commissionAmount: bd.commissionAmount,
+        finalPrice: bd.finalPrice
+      }, { paymentMethod: o.paymentMethod, now: o.now, random: o.random });
+      if (!res.ok) return { ok: false, error: res.error, passes };
+      passes.push(res.pass);
+    }
+    return { ok: true, passes };
+  }
+
+  function sameLocalDay(iso, now) {
+    const d = new Date(iso); const n = now ? new Date(now) : new Date();
+    return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+  }
+  function groupPassesByDay(passes, now) {
+    const groups = new Map();
+    for (const pass of (passes || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))) {
+      const d = new Date(pass.createdAt);
+      const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      if (!groups.has(key)) {
+        groups.set(key, { key, label: sameLocalDay(pass.createdAt, now) ? 'Hoy' : key, passes: [] });
+      }
+      groups.get(key).passes.push(pass);
+    }
+    return [...groups.values()];
+  }
+  // Analítica real del colaborador desde pases emitidos (sin cifras fijas).
+  function collaboratorAnalytics(registry, ownerId, now) {
+    const passes = issuedPasses(registry, ownerId);
+    const byMethod = { efectivo: { count: 0, report: 0, final: 0 }, tarjeta: { count: 0, report: 0, final: 0 } };
+    const byServiceMap = new Map();
+    let totalReport = 0, totalCommission = 0, totalFinal = 0, todayCount = 0;
+    for (const pass of passes) {
+      const report = Number(pass.reportPrice != null ? pass.reportPrice : pass.price) || 0;
+      const commission = Number(pass.commissionAmount) || 0;
+      const final = Number(pass.finalPrice != null ? pass.finalPrice : pass.price) || 0;
+      totalReport += report; totalCommission += commission; totalFinal += final;
+      if (sameLocalDay(pass.createdAt, now)) todayCount++;
+      const method = PAYMENT_METHODS.includes(pass.paymentMethod) ? pass.paymentMethod : 'tarjeta';
+      byMethod[method].count++; byMethod[method].report += report; byMethod[method].final += final;
+      const key = pass.name + '|' + pass.type;
+      if (!byServiceMap.has(key)) byServiceMap.set(key, { name: pass.name, type: pass.type, count: 0, report: 0 });
+      const entry = byServiceMap.get(key); entry.count++; entry.report += report;
+    }
+    const round2 = (n) => Math.round(n * 100) / 100;
+    return {
+      passes, todayCount,
+      totalReport: round2(totalReport), totalCommission: round2(totalCommission),
+      totalFinal: round2(totalFinal), net: round2(totalReport),
+      byMethod, byService: [...byServiceMap.values()].sort((a, b) => b.count - a.count || b.report - a.report),
+      byDay: groupPassesByDay(passes, now)
+    };
   }
 
   // Escaneo del colaborador: verifica folio (QR o manual). Usado no reingresa.
@@ -829,6 +1007,18 @@
     passQrPayload,
     createPass,
     issuedPasses,
+    PAYMENT_METHODS,
+    defaultCommissionPct,
+    commissionPctFor,
+    priceBreakdown,
+    setServiceCommission,
+    setLineCommission,
+    setLinePaused,
+    addStaff,
+    removeStaff,
+    createCheckoutPasses,
+    groupPassesByDay,
+    collaboratorAnalytics,
     verifyPass,
     homeAccessRules
   };
