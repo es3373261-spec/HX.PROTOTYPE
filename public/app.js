@@ -166,7 +166,8 @@
     const inviteParams = window.HypeServices.parseInvite(window.location.search);
     const urlParams = new URLSearchParams(window.location.search);
     // URL única de la app: toda la navegación es interna; solo admin conserva su acceso separado.
-    if (urlParams.get('admin') !== '1' && window.history?.replaceState) {
+    const IS_NATIVE = urlParams.get('native') === '1';
+    if (IS_NATIVE && urlParams.get('admin') !== '1' && window.history?.replaceState) {
       window.history.replaceState(null, '', window.location.pathname + '?native=1');
     }
     const escHtml = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -215,7 +216,7 @@
       selectedOffer: null,
       mode: 'after',
       glassTheme: 'night',
-      nativeMode: new URLSearchParams(window.location.search).get('native') === '1',
+      nativeMode: IS_NATIVE,
 
       userCoords: { ...DEFAULT_USER_COORDS },
       usingLiveGps: false,
@@ -733,6 +734,7 @@
         pinEl.addEventListener('click', () => {
           state.selectedPinId = r.id;
           state.pinCardMinimized = false;
+          if (!state.session) { state.intent = 'Ver ' + r.name + ' y reservar'; state.auraOpen = false; }
           window.trackUXEvent?.('ux_select_map_pin', { restaurant_id: r.id, restaurant_name: r.name });
           renderAfterPhone();
         });
@@ -888,7 +890,20 @@
             <div class="px-2.5 py-1.5 rounded-full border-2 border-red-500 bg-red-50 text-red-700 font-semibold">Carrito (1)</div>
           </div>
         `;
-      } else if (state.screen === 'account') {
+      } else {
+        box.innerHTML = `
+          <div class="flex-1 flex flex-col items-center justify-center p-6 space-y-2 text-center text-xs">
+            <div class="font-semibold text-neutral-900">Versión anterior (baseline)</div>
+            <div class="text-neutral-500">Esta pantalla no existía en el diseño plano original. Cambia a “Después (Liquid Glass)” para ver el flujo actual.</div>
+          </div>
+        `;
+      }
+    }
+
+    // Pantallas del flujo actual (Cuenta, registro, entrevista, admin,
+    // panel de colaborador, ficha y checkout) en el box Después/nativo.
+    function renderAfterScreens(box) {
+      if (state.screen === 'account') {
         const acc = currentAccount();
         const allergies = acc ? acc.profile.allergies : state.profileAllergies;
         const customAllergies = allergies.filter(a => !ALL_PROFILE_ALLERGIES.includes(a));
@@ -2454,6 +2469,503 @@
           renderAfterPhone();
         });
       }
+    }
+
+    // ================= HOME FLUJO UNIFICADO (Mapa → Registro → Liberado → Cuenta) =================
+    function auraCardHtml(hasSession) {
+      const caps = hasSession
+        ? ['Mostrarte restaurantes, bares, embarcaciones, experiencias y hoteles disponibles.',
+           'Armar tu plan según personas y fecha.',
+           'Ayudarte a reservar y pedir taxi; tu pase QR vive en HYPE WALLET.']
+        : ['Mostrarte restaurantes, bares, embarcaciones, experiencias y hoteles disponibles en el mapa.',
+           'Armar tu plan y conservarlo mientras creas tu cuenta.',
+           'Con tu cuenta, ayudarte a reservar y pedir taxi.'];
+      return `
+        <div class="lg-float-island rounded-3xl p-4 space-y-2.5 pointer-events-auto relative">
+          <button id="aura-close" class="absolute top-2 right-2 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar chat de Aura">${ic('close', 'w-4 h-4')}</button>
+          <div class="font-bold text-base pr-10">Hola, soy Aura.</div>
+          <p class="lg-muted">Soy tu concierge de Hype Xperience en Acapulco. Esto puedo hacer por ti:</p>
+          <ul class="space-y-1.5">${caps.map(c => `<li class="flex gap-2"><span class="shrink-0">${ic('check', 'w-4 h-4')}</span><span>${c}</span></li>`).join('')}</ul>
+          ${state.auraMessages.slice(-4).map(m => `<div class="${m.from === 'aura' ? 'lg-float-card' : 'lg-pill-active'} rounded-2xl px-3 py-2 ${m.from === 'user' ? 'ml-10' : 'mr-6'}">${escHtml(m.text)}</div>`).join('')}
+          ${!hasSession ? `
+            <div class="flex flex-wrap gap-1.5">
+              ${['Quiero un yate', 'Una mesa para cenar', 'Jet ski y banana', 'Un hotel en Diamante'].map(q =>
+                `<button data-aura-quick="${q}" class="aura-quick-btn lg-pill px-3 py-2 rounded-full font-semibold">${q}</button>`).join('')}
+            </div>
+            ${state.intent ? `
+              <div class="lg-float-card rounded-2xl p-3 space-y-2">
+                <div><span class="font-bold">Tu plan se conserva:</span> “${escHtml(state.intent)}”. Crea tu cuenta y seguimos donde ibas.</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button id="aura-go-register" class="py-2.5 rounded-full lg-pill-active font-bold">Crear Cuenta</button>
+                  <button id="aura-go-login" class="py-2.5 rounded-full lg-fab font-bold">Iniciar sesión</button>
+                </div>
+              </div>` : ''}
+          ` : ''}
+        </div>`;
+    }
+
+    function servicesSheetHtml() {
+      const cat = H.EXPLORER_CATEGORIES.find(c => c.id === state.selectedCategory) || H.EXPLORER_CATEGORIES[0];
+      const cards = H.publicServiceCards(state.partnerRegistry)
+        .filter(c => c.categoryId === cat.id)
+        .sort((a, b) => (b.type === state.selectedServiceOption) - (a.type === state.selectedServiceOption));
+      const acc = currentAccount();
+      const isCollab = acc && (Object.keys(acc.lines).length > 0 || acc.services.length > 0);
+      return `
+        <div class="absolute inset-0 bg-slate-950/40 z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
+          <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[92%] overflow-y-auto">
+            <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
+            <div class="relative flex items-center justify-center min-h-[36px]">
+              <div class="hx-wordmark text-base text-center"><strong>HYPE</strong> <span>XPERIENCE</span></div>
+              <button id="close-services" class="absolute right-0 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar servicios">${ic('close', 'w-4 h-4')}</button>
+            </div>
+            <div class="grid grid-cols-5 gap-1.5">
+              ${H.EXPLORER_CATEGORIES.map(c => `
+                <button data-svc-cat="${c.id}" aria-pressed="${state.selectedCategory === c.id}" aria-label="${c.title}" title="${c.title}"
+                  class="svc-cat-btn py-3 rounded-2xl flex items-center justify-center ${state.selectedCategory === c.id ? 'lg-pill-active' : 'lg-float-card'}">${ic(c.icon, 'w-6 h-6')}</button>`).join('')}
+            </div>
+            <div>
+              <div class="font-bold text-sm">${cat.title}</div>
+              <div class="lg-muted">${cat.desc}</div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${cat.items.map(item => `
+                <button data-svc-option="${escHtml(item)}" aria-pressed="${state.selectedServiceOption === item}" aria-label="${escHtml(item)}" title="${escHtml(item)}"
+                  class="svc-option-btn w-12 h-12 rounded-full flex items-center justify-center ${state.selectedServiceOption === item ? 'lg-pill-active' : 'lg-float-card'}">${ic(OPTION_ICONS[item] || 'sparkles', 'w-6 h-6')}</button>`).join('')}
+            </div>
+            <p class="lg-muted"><span class="font-bold" style="color:inherit">${escHtml(state.selectedServiceOption)}</span> · ${escHtml(H.SERVICE_OPTION_META[state.selectedServiceOption] || '')}</p>
+            ${cards.length
+              ? `<div class="space-y-3">${cards.map(c => svcCardHtml(c, 'explorer')).join('')}</div>`
+              : `<div class="lg-float-card rounded-2xl p-3.5 space-y-1">
+                   <div class="font-bold">Sin servicios activos de ${cat.title} todavía</div>
+                   <div class="lg-muted">Cuando un colaborador publique un servicio activo en esta categoría, aparecerá aquí en su propia tarjeta.</div>
+                 </div>`}
+            <button id="services-collab-cta" class="w-full py-3 rounded-full lg-pill-active font-bold">${isCollab ? 'Abrir mi panel de colaborador' : 'Soy Colaborador · Crear Cuenta'}</button>
+          </div>
+        </div>`;
+    }
+
+    function taxiSheetHtml() {
+      const taxiCards = H.publicServiceCards(state.partnerRegistry)
+        .filter(c => c.categoryId === 'movilidad' && c.type === state.taxiType);
+      const bypro = state.taxiType === 'HYPE BY PRO';
+      const summary = state.taxiDest
+        ? `<span class="font-bold">${escHtml(state.taxiOrigin)} → ${escHtml(state.taxiDest)}</span><br>${escHtml(state.taxiType)}${bypro ? (state.byproMode === 'punto' ? ' · Punto a punto en ' + state.byproVehicle : ' · Chófer a disposición') : ''} · ${state.taxiPeople} ${state.taxiPeople === 1 ? 'persona' : 'personas'}. El precio final se calcula con la ruta real antes de confirmar.`
+        : 'El precio final se calcula con la ruta real antes de confirmar.';
+      if (state.taxiConfirmed) {
+        return `
+        <div class="absolute inset-0 bg-slate-950/40 z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
+          <div class="lg-float-island rounded-3xl p-5 space-y-3 text-xs text-center">
+            <div class="w-14 h-14 mx-auto rounded-full lg-pill-active flex items-center justify-center">${ic('check', 'w-7 h-7')}</div>
+            <div class="font-bold text-base">Viaje listo para iniciar</div>
+            <p class="lg-muted">${escHtml(state.taxiType)} de ${escHtml(state.taxiOrigin)} a ${escHtml(state.taxiDest)} para ${state.taxiPeople} ${state.taxiPeople === 1 ? 'persona' : 'personas'}. En la app real aquí se asigna un conductor colaborador activo y se muestra el precio cerrado.</p>
+            <button id="taxi-done" class="w-full py-3 rounded-full lg-pill-active font-bold">Listo</button>
+          </div>
+        </div>`;
+      }
+      return `
+        <div class="absolute inset-0 bg-slate-950/40 z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
+          <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[92%] overflow-y-auto">
+            <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
+            <div class="relative flex items-center justify-center min-h-[36px]">
+              <div class="hx-wordmark text-base text-center"><strong>HYPE</strong> <span>TAXI</span></div>
+              <button id="close-taxi" class="absolute right-0 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar taxi">${ic('close', 'w-4 h-4')}</button>
+            </div>
+            <div class="lg-float-card rounded-2xl p-3 space-y-2.5 relative">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full lg-pill-active flex items-center justify-center font-bold shrink-0">A</span>
+                <input id="taxi-origin" class="flex-1 min-w-0 bg-transparent outline-none font-semibold" value="${escHtml(state.taxiOrigin)}" autocomplete="off" aria-label="Origen" />
+                <button data-taxi-mark="origen" aria-pressed="${state.taxiMarking === 'origen'}" class="taxi-mark-btn px-3 py-2 rounded-full font-bold shrink-0 ${state.taxiMarking === 'origen' ? 'lg-pill-active' : 'lg-fab'}">En el mapa</button>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full lg-fab flex items-center justify-center font-bold shrink-0">B</span>
+                <input id="taxi-dest" class="flex-1 min-w-0 bg-transparent outline-none font-semibold" placeholder="Escribe el destino" value="${escHtml(state.taxiDest)}" autocomplete="off" aria-label="Destino" />
+                <button data-taxi-mark="destino" aria-pressed="${state.taxiMarking === 'destino'}" class="taxi-mark-btn px-3 py-2 rounded-full font-bold shrink-0 ${state.taxiMarking === 'destino' ? 'lg-pill-active' : 'lg-fab'}">En el mapa</button>
+              </div>
+              <button id="taxi-swap" class="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full lg-fab items-center justify-center hidden" aria-label="Intercambiar origen y destino">⇅</button>
+            </div>
+            ${state.taxiMarking ? `<div class="lg-pill px-3 py-2 rounded-full font-bold text-center">Toca el mapa para marcar el ${state.taxiMarking}</div>` : ''}
+            <div class="space-y-2">
+              ${H.TAXI_TYPES.map(t => `
+                <button data-taxi-type="${t.id}" aria-pressed="${state.taxiType === t.id}" class="taxi-type-btn w-full p-3 rounded-2xl flex items-center gap-2.5 text-left ${state.taxiType === t.id ? 'lg-pill-active' : 'lg-float-card'}">
+                  <span class="flex-1 min-w-0"><span class="font-bold block">${t.id}</span><span class="opacity-75 block">${t.desc}</span></span>
+                  ${state.taxiType === t.id ? ic('check', 'w-5 h-5') : ''}
+                </button>`).join('')}
+            </div>
+            ${bypro ? `
+              <div class="lg-float-card rounded-2xl p-3 space-y-2.5">
+                <p class="lg-muted"><span class="font-bold" style="color:inherit">HYPE BY PRO</span> es tu servicio privado: viaje punto a punto en Suburban, Van o deportivo, o chófer a disposición para acompañarte en tu plan.</p>
+                <div class="grid grid-cols-2 gap-1 p-1 rounded-full lg-fab text-center">
+                  <button data-bypro-mode="punto" aria-selected="${state.byproMode === 'punto'}" class="bypro-mode-btn py-2 rounded-full font-bold ${state.byproMode === 'punto' ? 'lg-pill-active' : 'lg-muted'}">Punto a punto</button>
+                  <button data-bypro-mode="chofer" aria-selected="${state.byproMode === 'chofer'}" class="bypro-mode-btn py-2 rounded-full font-bold ${state.byproMode === 'chofer' ? 'lg-pill-active' : 'lg-muted'}">Chófer a disposición</button>
+                </div>
+                ${state.byproMode === 'punto' ? `
+                  <div class="flex flex-wrap gap-1.5">
+                    ${['Suburban', 'Van', 'Deportivo'].map(v => `<button data-bypro-vehicle="${v}" aria-pressed="${state.byproVehicle === v}" class="bypro-vehicle-btn px-3.5 py-2.5 rounded-full font-bold ${state.byproVehicle === v ? 'lg-pill-active' : 'lg-fab'}">${v}</button>`).join('')}
+                  </div>` : `
+                  <div class="space-y-2">
+                    <input id="bypro-itinerary" class="w-full lg-fab rounded-2xl px-3.5 py-3 outline-none font-semibold" placeholder="¿A dónde irán? Ej. Cena, club y regreso" value="${escHtml(state.byproItinerary)}" autocomplete="off" />
+                    <div class="grid grid-cols-2 gap-2">
+                      <label class="space-y-1"><span class="lg-muted font-bold">Recolección</span><input id="bypro-pickup" type="time" class="w-full lg-fab rounded-2xl px-3 py-2.5 outline-none font-semibold" value="${escHtml(state.byproPickup)}" /></label>
+                      <label class="space-y-1"><span class="lg-muted font-bold">Regreso a casa</span><input id="bypro-return" type="time" class="w-full lg-fab rounded-2xl px-3 py-2.5 outline-none font-semibold" value="${escHtml(state.byproReturn)}" /></label>
+                    </div>
+                  </div>`}
+              </div>` : ''}
+            ${state.taxiPeopleOpen ? `
+              <div class="lg-float-card rounded-2xl p-3 flex items-center justify-between">
+                <span class="font-bold">Personas</span>
+                <span class="flex items-center gap-2">
+                  <button id="taxi-minus" class="w-10 h-10 rounded-full lg-fab flex items-center justify-center" aria-label="Quitar una persona">${ic('minus', 'w-4 h-4')}</button>
+                  <span class="font-bold w-6 text-center">${state.taxiPeople}</span>
+                  <button id="taxi-plus" class="w-10 h-10 rounded-full lg-fab flex items-center justify-center" aria-label="Agregar una persona">${ic('plus', 'w-4 h-4')}</button>
+                </span>
+              </div>` : ''}
+            ${taxiCards.length ? `
+              <div class="font-bold">Colaboradores disponibles</div>
+              <div class="space-y-3">${taxiCards.map(c => svcCardHtml(c, 'explorer')).join('')}</div>` : ''}
+            <p class="lg-muted">${summary}</p>
+            <div class="grid grid-cols-[1fr_1.25fr] gap-2">
+              <button id="taxi-mesa" class="py-3 rounded-full lg-fab font-bold">Mesa + Taxi</button>
+              <button id="taxi-confirm" ${state.taxiDest.trim() ? '' : 'disabled'} class="py-3 rounded-full lg-pill-active font-bold disabled:opacity-40">Iniciar viaje</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function walletSheetHtml() {
+      const acc = currentAccount();
+      const passes = acc ? acc.passes.slice().reverse() : [];
+      return `
+        <div class="absolute inset-0 bg-slate-950/40 z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
+          <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[92%] overflow-y-auto">
+            <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
+            <div class="relative flex items-center justify-center min-h-[36px]">
+              <div class="hx-wordmark text-base text-center"><strong>HYPE</strong> <span>WALLET</span></div>
+              <button id="close-wallet" class="absolute right-0 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar HYPE WALLET">${ic('close', 'w-4 h-4')}</button>
+            </div>
+            <p class="lg-muted">Tus pases con QR viven aquí. Al llegar, muestra el pase y el colaborador lo escanea para verificar tu acceso.</p>
+            ${passes.length
+              ? passes.map(p => passCardHtml(p)).join('')
+              : `<div class="lg-float-card rounded-2xl p-3.5 space-y-1">
+                   <div class="font-bold">Sin pases todavía</div>
+                   <div class="lg-muted">Reserva un servicio y tu pase con QR se agregará aquí en automático.</div>
+                 </div>`}
+          </div>
+        </div>`;
+    }
+
+    function renderHome(box) {
+      const acc = currentAccount();
+      const hasSession = !!acc;
+      const activeRest = getActiveRest();
+
+      if (!box.querySelector('#hx-map-canvas')) {
+        destroyMap();
+        box.innerHTML = `
+          <div id="hx-map-canvas" class="absolute inset-0 w-full h-full z-[1]"></div>
+          <div id="home-ui-layer" class="relative z-[500] w-full h-full flex flex-col justify-between pointer-events-none"></div>
+        `;
+      }
+      const mapCanvas = box.querySelector('#hx-map-canvas');
+      const uiLayer = box.querySelector('#home-ui-layer');
+
+      const destCard = hasSession ? (state.pinCardMinimized ? `
+            <div class="flex justify-start pointer-events-auto">
+              <button id="expand-pin-card" class="lg-float-island px-3.5 py-2 rounded-full font-bold inline-flex items-center gap-2 shadow-xl">
+                ${ic('utensils', 'w-3.5 h-3.5')}<span>${activeRest.short} · ${activeRest.slots[0]}</span>${ic('chevUp', 'w-3.5 h-3.5')}
+              </button>
+            </div>` : `
+            <div class="lg-float-card rounded-3xl p-3 space-y-2.5 pointer-events-auto">
+              <div class="flex items-start justify-between gap-2">
+                <button id="open-detail-from-card" class="text-left min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-bold text-sm truncate">${activeRest.name}</span>${ic('chevRight', 'w-3.5 h-3.5 opacity-65')}
+                  </div>
+                  <div class="lg-muted flex items-center gap-1.5 truncate mt-0.5">
+                    <span class="inline-flex items-center gap-0.5 font-semibold">${ic('star', 'w-3 h-3')} ${activeRest.rating}</span>
+                    <span>·</span><span>${activeRest.cuisine}</span>
+                  </div>
+                </button>
+                <button id="minimize-pin-card" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center shrink-0" title="Despejar vista del mapa">${ic('chevDown', 'w-3.5 h-3.5')}</button>
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${activeRest.slots.map(s => `<button data-restid="${activeRest.id}" data-slot="${s}" class="pin-slot-btn flex-1 py-2 rounded-full lg-pill-active font-semibold text-center active:scale-95 transition">${s}</button>`).join('')}
+                <button id="pin-taxi-direct" class="px-3 py-2 rounded-full lg-fab font-semibold shrink-0 inline-flex items-center gap-1.5 active:scale-95 transition" title="Pedir Taxi a este restaurante">
+                  ${ic('taxi', 'w-3.5 h-3.5')}<span>MXN ${activeRest.taxiFare}</span>
+                </button>
+              </div>
+            </div>`) : '';
+
+      const routeOverlay = (state.quickTaxiSheet && state.taxiDestPin) ? `
+        <svg class="absolute inset-0 w-full h-full pointer-events-none z-[400]" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M${state.taxiOriginPin[0]} ${state.taxiOriginPin[1]} C${(state.taxiOriginPin[0] + state.taxiDestPin[0]) / 2} ${state.taxiOriginPin[1] - 14}, ${(state.taxiOriginPin[0] + state.taxiDestPin[0]) / 2} ${state.taxiDestPin[1] + 14}, ${state.taxiDestPin[0]} ${state.taxiDestPin[1]}"
+            fill="none" stroke="#35c7b8" stroke-width="0.7" stroke-dasharray="2 1.6" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+        </svg>
+        <div class="absolute z-[401] pointer-events-none w-7 h-7 rounded-full lg-pill-active flex items-center justify-center font-bold text-xs" style="left:${state.taxiOriginPin[0]}%;top:${state.taxiOriginPin[1]}%;transform:translate(-50%,-100%)">A</div>
+        <div class="absolute z-[401] pointer-events-none w-7 h-7 rounded-full lg-fab flex items-center justify-center font-bold text-xs" style="left:${state.taxiDestPin[0]}%;top:${state.taxiDestPin[1]}%;transform:translate(-50%,-100%)">B</div>` : '';
+
+      uiLayer.innerHTML = `
+        <div class="px-3 pt-3 pointer-events-none">
+          <div class="flex items-center gap-1.5 pointer-events-none">
+            ${hasSession ? `
+              <span class="lg-float-island px-2 h-9 rounded-full text-xs font-semibold inline-flex items-center gap-1 pointer-events-auto">
+                <button id="people-minus" class="w-6 h-6 rounded-full lg-fab flex items-center justify-center" aria-label="Quitar una persona">${ic('minus', 'w-3 h-3')}</button>
+                <span>${state.guests} pers. · Hoy</span>
+                <button id="people-plus" class="w-6 h-6 rounded-full lg-fab flex items-center justify-center" aria-label="Agregar una persona">${ic('plus', 'w-3 h-3')}</button>
+              </span>` : ''}
+            <button id="live-gps-fab" class="${state.usingLiveGps ? 'lg-pill-active' : 'lg-float-island'} px-3 h-9 rounded-full text-xs font-semibold inline-flex items-center gap-1 pointer-events-auto active:scale-95 transition" title="Mi GPS">
+              ${ic('pin', 'w-3.5 h-3.5')}<span>${state.usingLiveGps ? 'Acapulco' : 'Mi GPS'}</span>
+            </button>
+            <button id="recenter-map-fab" class="lg-float-island w-9 h-9 rounded-full flex items-center justify-center pointer-events-auto active:scale-95 transition" title="Centrar mapa / siguiente lugar">
+              ${ic('compass', 'w-4 h-4')}
+            </button>
+            <div class="flex-1"></div>
+            <button id="go-account-btn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shadow-sm border border-white/75 shrink-0 pointer-events-auto active:scale-95 transition" style="background:#0E8345; color:#FFFFFF;" title="Cuenta" aria-label="Cuenta">
+              ${hasSession && acc.profile && acc.profile.photo
+                ? `<img src="${acc.profile.photo}" alt="" class="w-full h-full rounded-full object-cover" />`
+                : hasSession
+                  ? `<span>${escHtml((acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX'))}</span>`
+                  : ic('user', 'w-4 h-4')}
+            </button>
+          </div>
+        </div>
+        <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
+        <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
+          ${destCard}
+          ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${escHtml(state.searchFeedback)}</div>` : ''}
+          ${state.auraOpen ? auraCardHtml(hasSession) : ''}
+          <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2 pointer-events-auto">
+            <button id="aura-symbol-btn" class="aura-symbol-btn ${state.auraOpen ? 'open' : ''} ${state.intent && !state.auraOpen ? 'has-intent' : ''}"
+              aria-expanded="${state.auraOpen}" aria-label="${state.auraOpen ? 'Cerrar chat de Aura' : 'Abrir chat de Aura'}">${abrazoMark('w-9 h-9')}</button>
+            <input id="aura-search-input" class="aura-search-input flex-1 min-w-0 bg-transparent outline-none font-semibold" type="search" autocomplete="off"
+              placeholder="¿Qué plan buscas en Acapulco?" value="${escHtml(state.auraDraft)}" />
+            <button id="aura-search-submit" class="lg-pill-active w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition" title="Enviar" aria-label="Enviar a Aura">${ic('search', 'w-4 h-4')}</button>
+          </div>
+          ${hasSession ? `
+            <nav class="lg-float-island rounded-full p-1.5 grid grid-cols-3 gap-1 pointer-events-auto" aria-label="Accesos liberados con cuenta">
+              <button data-home-nav="Servicios" aria-label="Servicios" aria-selected="${state.homeNav === 'Servicios'}" class="home-nav-btn py-2.5 rounded-full flex items-center justify-center active:scale-95 transition ${state.homeNav === 'Servicios' ? 'lg-pill-active' : 'lg-muted'}">${ic('grid', 'w-6 h-6')}</button>
+              <button data-home-nav="HYPE WALLET" aria-label="HYPE WALLET" aria-selected="${state.homeNav === 'HYPE WALLET'}" class="home-nav-btn py-2.5 rounded-full flex items-center justify-center active:scale-95 transition ${state.homeNav === 'HYPE WALLET' ? 'lg-pill-active' : 'lg-muted'}">${ic('wallet', 'w-6 h-6')}</button>
+              <button data-home-nav="Taxi" aria-label="Taxi" aria-selected="${state.homeNav === 'Taxi'}" class="home-nav-btn py-2.5 rounded-full flex items-center justify-center active:scale-95 transition ${state.homeNav === 'Taxi' ? 'lg-pill-active' : 'lg-muted'}">${ic('taxi', 'w-6 h-6')}</button>
+            </nav>` : ''}
+        </div>
+        ${hasSession && state.hxDrawerOpen ? servicesSheetHtml() : ''}
+        ${hasSession && state.quickTaxiSheet ? taxiSheetHtml() : ''}
+        ${hasSession && state.walletOpen ? walletSheetHtml() : ''}
+      `;
+
+      syncMap(mapCanvas);
+      renderQrCodes(uiLayer);
+      bindReserveButtons(uiLayer);
+
+      const q = (sel) => uiLayer.querySelector(sel);
+      const qa = (sel) => uiLayer.querySelectorAll(sel);
+
+      q('#go-account-btn')?.addEventListener('click', () => setScreen('account'));
+      q('#recenter-map-fab')?.addEventListener('click', () => {
+        const keys = Object.keys(RESTAURANTS);
+        state.selectedPinId = keys[(keys.indexOf(state.selectedPinId) + 1) % keys.length];
+        state.pinCardMinimized = false;
+        if (!hasSession) state.intent = 'Ver ' + RESTAURANTS[state.selectedPinId].name + ' y reservar';
+        mapState.lastFocusedKey = null;
+        renderAfterPhone();
+      });
+      q('#live-gps-fab')?.addEventListener('click', () => {
+        if (state.usingLiveGps) {
+          state.usingLiveGps = false;
+          state.userCoords = { ...DEFAULT_USER_COORDS };
+          mapState.lastFocusedKey = null;
+          renderAfterPhone();
+          return;
+        }
+        if (!navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            state.usingLiveGps = true;
+            state.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: 'Tú · GPS actual' };
+            mapState.lastFocusedKey = null;
+            renderAfterPhone();
+          },
+          () => { mapState.lastFocusedKey = null; renderAfterPhone(); },
+          { enableHighAccuracy: true, timeout: 6000 }
+        );
+      });
+      q('#people-minus')?.addEventListener('click', () => { state.guests = Math.max(1, state.guests - 1); renderAfterPhone(); });
+      q('#people-plus')?.addEventListener('click', () => { state.guests = Math.min(12, state.guests + 1); renderAfterPhone(); });
+      q('#minimize-pin-card')?.addEventListener('click', () => { state.pinCardMinimized = true; renderAfterPhone(); });
+      q('#expand-pin-card')?.addEventListener('click', () => { state.pinCardMinimized = false; renderAfterPhone(); });
+      q('#open-detail-from-card')?.addEventListener('click', () => setScreen('detail'));
+      qa('.pin-slot-btn').forEach(btn => btn.addEventListener('click', () => {
+        const r = RESTAURANTS[btn.dataset.restid];
+        state.selectedPinId = r.id;
+        state.restaurant = r.name;
+        state.paymentVariant = r.variant;
+        state.timeSlot = btn.dataset.slot;
+        state.checkoutStep = 'form';
+        setScreen('checkout');
+      }));
+      q('#pin-taxi-direct')?.addEventListener('click', () => {
+        state.taxiDest = activeRest.name;
+        state.homeNav = 'Taxi';
+        state.quickTaxiSheet = true;
+        state.taxiConfirmed = false;
+        renderAfterPhone();
+      });
+
+      // Aura: la tarjeta solo se despliega al tocar la caja o el símbolo.
+      const auraInput = q('#aura-search-input');
+      q('#aura-symbol-btn')?.addEventListener('click', () => { state.auraOpen = !state.auraOpen; renderAfterPhone(); });
+      auraInput?.addEventListener('focus', () => { if (!state.auraOpen) { state.auraOpen = true; renderAfterPhone(); } });
+      auraInput?.addEventListener('click', () => { if (!state.auraOpen) { state.auraOpen = true; renderAfterPhone(); } });
+      auraInput?.addEventListener('input', () => { state.auraDraft = auraInput.value; });
+      const sendAura = () => {
+        const text = (auraInput ? auraInput.value : state.auraDraft).trim();
+        if (!text) { if (!state.auraOpen) { state.auraOpen = true; renderAfterPhone(); } return; }
+        state.auraDraft = '';
+        state.auraMessages.push({ from: 'user', text });
+        if (!hasSession) {
+          state.intent = text;
+          state.auraMessages.push({ from: 'aura', text: 'Perfecto: ' + text.charAt(0).toLowerCase() + text.slice(1) + '. Te muestro las opciones en el mapa y conservo tu plan para cuando crees tu cuenta.' });
+        } else {
+          state.intent = text;
+          state.auraMessages.push({ from: 'aura', text: 'Perfecto: ' + text.charAt(0).toLowerCase() + text.slice(1) + '. Revisa Servicios o pídeme un taxi y lo armamos.' });
+        }
+        renderAfterPhone();
+      };
+      q('#aura-search-submit')?.addEventListener('click', sendAura);
+      auraInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendAura(); });
+      q('#aura-close')?.addEventListener('click', () => { state.auraOpen = false; renderAfterPhone(); });
+      qa('.aura-quick-btn').forEach(b => b.addEventListener('click', () => {
+        state.intent = b.dataset.auraQuick;
+        state.auraMessages.push({ from: 'aura', text: 'Perfecto: ' + b.dataset.auraQuick.toLowerCase() + '. Conservo tu plan; crea tu cuenta y seguimos donde ibas.' });
+        renderAfterPhone();
+      }));
+      q('#aura-go-register')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
+      q('#aura-go-login')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'login'; setScreen('auth'); });
+
+      qa('.home-nav-btn').forEach(b => b.addEventListener('click', () => {
+        state.homeNav = b.dataset.homeNav;
+        state.auraOpen = false;
+        state.hxDrawerOpen = state.homeNav === 'Servicios';
+        state.walletOpen = state.homeNav === 'HYPE WALLET';
+        state.quickTaxiSheet = state.homeNav === 'Taxi';
+        if (state.quickTaxiSheet) { state.taxiConfirmed = false; state.taxiPeopleOpen = false; }
+        renderAfterPhone();
+      }));
+
+      // Hoja Servicios
+      q('#close-services')?.addEventListener('click', () => { state.hxDrawerOpen = false; renderAfterPhone(); });
+      qa('.svc-cat-btn').forEach(b => b.addEventListener('click', () => {
+        state.selectedCategory = b.dataset.svcCat;
+        const cat = H.EXPLORER_CATEGORIES.find(c => c.id === state.selectedCategory);
+        if (cat) state.selectedServiceOption = cat.items[0];
+        renderAfterPhone();
+      }));
+      qa('.svc-option-btn').forEach(b => b.addEventListener('click', () => { state.selectedServiceOption = b.dataset.svcOption; renderAfterPhone(); }));
+      q('#services-collab-cta')?.addEventListener('click', () => {
+        state.hxDrawerOpen = false;
+        if (acc && (Object.keys(acc.lines).length > 0 || acc.services.length > 0)) setScreen('partner-dashboard');
+        else { state.authIntent = 'ally'; state.authTab = 'register'; setScreen('auth'); }
+      });
+
+      // Hoja HYPE WALLET
+      q('#close-wallet')?.addEventListener('click', () => { state.walletOpen = false; renderAfterPhone(); });
+
+      // Hoja HYPE TAXI
+      q('#close-taxi')?.addEventListener('click', () => { state.quickTaxiSheet = false; state.taxiMarking = ''; renderAfterPhone(); });
+      const originInput = q('#taxi-origin');
+      const destInput = q('#taxi-dest');
+      originInput?.addEventListener('input', () => { state.taxiOrigin = originInput.value; });
+      destInput?.addEventListener('input', () => {
+        state.taxiDest = destInput.value;
+        const btn = q('#taxi-confirm');
+        if (btn) btn.disabled = !state.taxiDest.trim();
+      });
+      qa('.taxi-mark-btn').forEach(b => b.addEventListener('click', () => {
+        state.taxiMarking = state.taxiMarking === b.dataset.taxiMark ? '' : b.dataset.taxiMark;
+        renderAfterPhone();
+      }));
+      qa('.taxi-type-btn').forEach(b => b.addEventListener('click', () => {
+        state.taxiType = b.dataset.taxiType;
+        state.taxiPeopleOpen = true;
+        renderAfterPhone();
+      }));
+      qa('.bypro-mode-btn').forEach(b => b.addEventListener('click', () => { state.byproMode = b.dataset.byproMode; renderAfterPhone(); }));
+      qa('.bypro-vehicle-btn').forEach(b => b.addEventListener('click', () => { state.byproVehicle = b.dataset.byproVehicle; renderAfterPhone(); }));
+      q('#bypro-itinerary')?.addEventListener('input', (e) => { state.byproItinerary = e.target.value; });
+      q('#bypro-pickup')?.addEventListener('input', (e) => { state.byproPickup = e.target.value; });
+      q('#bypro-return')?.addEventListener('input', (e) => { state.byproReturn = e.target.value; });
+      q('#taxi-minus')?.addEventListener('click', () => { state.taxiPeople = Math.max(1, state.taxiPeople - 1); renderAfterPhone(); });
+      q('#taxi-plus')?.addEventListener('click', () => { state.taxiPeople = Math.min(12, state.taxiPeople + 1); renderAfterPhone(); });
+      q('#taxi-mesa')?.addEventListener('click', () => {
+        state.quickTaxiSheet = false;
+        state.taxiMarking = '';
+        state.homeNav = 'Servicios';
+        state.hxDrawerOpen = true;
+        state.selectedCategory = 'mesas-clubes';
+        state.selectedServiceOption = 'Restaurantes';
+        renderAfterPhone();
+      });
+      q('#taxi-confirm')?.addEventListener('click', () => {
+        if (!state.taxiDest.trim()) return;
+        state.taxiConfirmed = true;
+        state.taxiMarking = '';
+        renderAfterPhone();
+      });
+      q('#taxi-done')?.addEventListener('click', () => { state.quickTaxiSheet = false; state.taxiConfirmed = false; renderAfterPhone(); });
+
+      // Marcar origen/destino tocando el mapa (fuera de hojas y controles).
+      uiLayer.addEventListener('click', (e) => {
+        if (!state.quickTaxiSheet || !state.taxiMarking) return;
+        if (e.target.closest('button, input, .lg-float-island, .lg-float-card')) return;
+        const rect = box.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const x = Math.max(4, Math.min(96, Math.round((e.clientX - rect.left) / rect.width * 100)));
+        const y = Math.max(8, Math.min(72, Math.round((e.clientY - rect.top) / rect.height * 100)));
+        if (state.taxiMarking === 'origen') { state.taxiOrigin = 'Punto marcado en el mapa'; state.taxiOriginPin = [x, y]; }
+        else { state.taxiDest = 'Punto marcado en el mapa'; state.taxiDestPin = [x, y]; }
+        state.taxiMarking = '';
+        renderAfterPhone();
+      });
+    }
+
+    function renderAfterPhone() {
+      const labBox = document.getElementById('phone-after');
+      const natBox = document.getElementById('phone-native');
+      const nativeShell = document.getElementById('native-app-shell');
+      const labShell = document.getElementById('lab-shell');
+
+      if (state.nativeMode) {
+        nativeShell?.classList.remove('hidden');
+        labShell?.classList.add('hidden');
+        if (labBox && labBox.innerHTML !== '') {
+          if (mapState.canvasEl && labBox.contains(mapState.canvasEl)) destroyMap();
+          labBox.innerHTML = '';
+        }
+      } else {
+        nativeShell?.classList.add('hidden');
+        labShell?.classList.remove('hidden');
+        if (natBox && natBox.innerHTML !== '') {
+          if (mapState.canvasEl && natBox.contains(mapState.canvasEl)) destroyMap();
+          natBox.innerHTML = '';
+        }
+      }
+
+      const box = state.nativeMode ? natBox : labBox;
+      if (!box) return;
+
+      if (state.screen === 'onboarding') {
+        state.screen = 'auth';
+        if (!state.authIntent) state.authIntent = 'ally';
+      }
+      if (state.screen !== 'home' && mapState.map) destroyMap();
+
+      const isNight = state.glassTheme === 'night';
+      box.className = state.nativeMode
+        ? `w-full h-full flex flex-col relative overflow-hidden transition-all duration-300 ${isNight ? 'lg-backdrop-night lg-night' : 'lg-backdrop-day lg-day'}`
+        : `w-full h-[700px] rounded-[36px] border-[6px] border-slate-900 shadow-2xl overflow-hidden flex flex-col relative transition-all duration-300 ${isNight ? 'lg-backdrop-night lg-night' : 'lg-backdrop-day lg-day'}`;
+
+      if (state.screen === 'home') renderHome(box);
+      else renderAfterScreens(box);
     }
 
     function renderSidebar() {
