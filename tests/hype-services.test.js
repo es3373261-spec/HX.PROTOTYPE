@@ -2,13 +2,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('../public/hype-services.js');
 
-test('catálogo Hype tiene 6 categorías y Movilidad con dos pestañas', () => {
+test('catálogo Hype: 5 categorías en Servicios + HYPE TAXI aparte (2026-12-15)', () => {
   assert.equal(H.SERVICE_CATEGORIES.length, 6);
-  assert.deepEqual(H.SERVICE_CATEGORIES.map(c => c.title), ['Movilidad','Mesas y Clubes','Mar y Tours','Playa y Day Pass','Eventos','Estancias y Villa']);
-  const mov = H.SERVICE_CATEGORIES[0];
-  assert.deepEqual(mov.tabs.map(t => t.title), ['Viaje directo','Por horas / Flota']);
-  assert.deepEqual(mov.tabs[0].items, ['Go','Confort','By Pro','Aeropuerto']);
-  assert.deepEqual(mov.tabs[1].items, ['Chofer a disposición','Carritos de golf']);
+  assert.deepEqual(H.EXPLORER_CATEGORIES.map(c => c.title),
+    ['Mesas y Clubes','Mar y Tours','Playa y Day Pass','Eventos','Estancias y Villa']);
+  const byId = Object.fromEntries(H.SERVICE_CATEGORIES.map(c => [c.id, c]));
+  assert.deepEqual(byId['movilidad'].items, ['HYPE GO','HYPE CONFORT','HYPE BY PRO']);
+  assert.deepEqual(byId['mesas-clubes'].items, ['Restaurantes','Bares']);
+  assert.equal(byId['mar-tours'].items.length, 11);
+  assert.deepEqual(byId['playa-day-pass'].items, ['Camastros','Acceso por día','Club de playa']);
+  assert.deepEqual(byId['estancias-villa'].items, ['Hoteles','Villas','Casas','Departamentos']);
 });
 
 test('búsqueda distingue lugar filtrable de intención abierta para Aura', () => {

@@ -39,7 +39,41 @@
       alert: '<path d="M12 4 3 19.5h18L12 4Z"/><path d="M12 10v4.2"/><circle cx="12" cy="16.8" r="0.6" fill="currentColor"/>',
       waves: '<path d="M3 8c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5"/><path d="M3 13c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5"/><path d="M3 18c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5"/>',
       ticket: '<path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2.5 2.5 0 0 0 0 5v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1a2.5 2.5 0 0 0 0-5Z"/><path d="M13 6v2M13 11v2M13 16v2"/>',
-      bed: '<path d="M3 18v-8"/><path d="M3 14h18v4"/><path d="M3 16h18"/><path d="M6 14v-2a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M21 14v-1a3 3 0 0 0-3-3h-4"/>'
+      bed: '<path d="M3 18v-8"/><path d="M3 14h18v4"/><path d="M3 16h18"/><path d="M6 14v-2a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M21 14v-1a3 3 0 0 0-3-3h-4"/>',
+      camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>',
+      cocktail: '<path d="M5 4h14l-7 8Z M12 12v7M8 21h8M17 6l2-2"/>',
+      yacht: '<path d="M3 15l1.5 4h15L21 15M12 15V4M12 4l6 8h-6"/>',
+      jetski: '<path d="M3 16c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5M6 12l3-5h5l2 3"/>',
+      parachute: '<path d="M4 10a8 8 0 0 1 16 0Z"/><path d="M4 10l6 6M20 10l-6 6M12 4v12"/><circle cx="12" cy="18.5" r="1.8"/>',
+      banana: '<path d="M4 15c4 4 12 4 16-2-1 5-5 8-10 8-4 0-7-2-8-6Z"/><path d="M18 9c1-2 3-3 4-3-0 2-1 4-3 5"/>',
+      dive: '<rect x="9" y="4" width="6" height="13" rx="3"/><path d="M12 4V2.5M9 8H6a3 3 0 0 0-3 3v2"/><circle cx="19" cy="5" r="1.3"/><circle cx="20.5" cy="9" r="1"/>',
+      boat: '<path d="M3 16l2 4h14l2-4Z"/><path d="M6 16l2-5h8l2 5M12 11V7M9 7h6"/>',
+      ski: '<circle cx="13" cy="4.5" r="1.8"/><path d="M13 7l-2 5 3 3M11 12l-4 2M14 15l1 4M4 21l7-2M12 21l7-2M17 8l4-3"/>',
+      snorkel: '<path d="M3 10a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v2a3 3 0 0 1-3 3h-1l-2 2-2-2H6a3 3 0 0 1-3-3Z"/><path d="M18 12V4a2 2 0 0 1 4 0"/>',
+      kayak: '<path d="M3 15c3 2.5 15 2.5 18 0-2 3.5-5.5 5-9 5s-7-1.5-9-5Z"/><path d="M7 5l10 10M5 4l4 1-1 4ZM19 20l-4-1 1-4Z"/>',
+      paddle: '<path d="M4 18c5 1.8 11 1.8 16 0-1 2-4 3-8 3s-7-1-8-3Z"/><path d="M15 3v11M15 14l-2.5 4h5Z"/>',
+      umbrella: '<path d="M12 3a8 8 0 0 1 8 8H4a8 8 0 0 1 8-8ZM12 11v7a2.5 2.5 0 0 0 5 0"/>',
+      lounger: '<path d="M3 18h18M5 18l4-7h4l3 7M9 11l-2-4"/>',
+      qr: '<path d="M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h3v3h-3ZM20 17v3h-3"/>',
+      music: '<path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+      party: '<path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4Z M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/>',
+      house: '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/>',
+      building: '<path d="M5 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17M3 21h18M9 7h2M9 11h2M9 15h2"/>',
+      scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>'
+    };
+
+    // Símbolo general Abrazo de la Bahía (concepto 1). La maleta de
+    // cocodrilo queda solo como identidad del Admin One By Pro.
+    function abrazoMark(cls = 'w-9 h-9') {
+      return `<svg class="abrazo-mark ${cls}" viewBox="0 0 1024 1024" aria-hidden="true"><g fill="none" stroke-linecap="round"><path class="abrazo-arc" d="M215 448 A302 292 0 1 0 796 445" stroke="currentColor" stroke-width="104"/><path class="abrazo-wave" d="M307 560 A205 198 0 0 0 717 560" stroke="#35c7b8" stroke-width="72"/></g><circle class="abrazo-sun" cx="512" cy="372" r="76" fill="#d8b45a"/></svg>`;
+    }
+    const OPTION_ICONS = {
+      'Restaurantes': 'utensils', 'Bares': 'cocktail', 'Yates': 'yacht', 'La Roqueta': 'pin',
+      'Jet ski': 'jetski', 'Paracaídas': 'parachute', 'Banana': 'banana', 'Buceo': 'dive',
+      'Paseo en lancha': 'boat', 'Esquiar': 'ski', 'Snorkel': 'snorkel', 'Kayak': 'kayak',
+      'Paddle': 'paddle', 'Camastros': 'lounger', 'Acceso por día': 'ticket', 'Club de playa': 'umbrella',
+      'Boletos QR': 'qr', 'Conciertos': 'music', 'Fiestas': 'party', 'Hoteles': 'bed',
+      'Villas': 'house', 'Casas': 'house', 'Departamentos': 'building'
     };
 
     function ic(name, cls = 'w-4 h-4') {
@@ -180,7 +214,7 @@
       interviewMessage: '',
       selectedOffer: null,
       mode: 'after',
-      glassTheme: 'day',
+      glassTheme: 'night',
       nativeMode: new URLSearchParams(window.location.search).get('native') === '1',
 
       userCoords: { ...DEFAULT_USER_COORDS },
@@ -190,7 +224,7 @@
       pinCardMinimized: false,
       hxWhenMode: 'Ahora',
       quickTaxiSheet: false,
-      selectedCategory: 'movilidad',
+      selectedCategory: 'mesas-clubes',
       mobilityTab: 'directo',
       auraOpen: false,
       auraDraft: '',
@@ -217,8 +251,8 @@
       holdPerGuest: 250,
       prepayAccepted: true,
 
-      profileAllergies: ['Mariscos', 'Nueces'],
-      checkedBookingProfileAllergies: ['Mariscos', 'Nueces'],
+      profileAllergies: [],
+      checkedBookingProfileAllergies: [],
       allergyScope: 'owner_and_guests',
       guestAllergies: ['Sin lactosa'],
 
@@ -229,12 +263,146 @@
       timerSec: 290,
       timerExpired: false,
 
+      // Flujo unificado 2026-12-15
+      intent: '',
+      walletOpen: false,
+      selectedServiceOption: 'Restaurantes',
+      homeNav: 'Servicios',
+      taxiOrigin: 'Mi ubicación',
+      taxiDest: '',
+      taxiType: 'HYPE GO',
+      byproMode: 'punto',
+      byproVehicle: 'Suburban',
+      byproItinerary: '',
+      byproPickup: '',
+      byproReturn: '',
+      taxiPeople: 2,
+      taxiPeopleOpen: false,
+      taxiConfirmed: false,
+      taxiMarking: '',
+      taxiOriginPin: [58, 58],
+      taxiDestPin: null,
+      profileOpen: false,
+      allergyOtherOpen: false,
+      guestPhoto: '',
+      accountNotice: '',
+      draftCategory: 'mar-tours',
+      draftType: 'Yates',
+      draftFields: { name: '', desc: '', price: '', unit: 'por persona', from: '09:00', to: '18:00', detail: '', cap: '', zone: '' },
+      draftDays: ['L', 'M', 'X', 'J', 'V', 'S', 'D'],
+      draftMedia: [],
+      editingServiceId: '',
+      draftError: '',
+      dashNotice: '',
+      scanResult: null,
       checkoutStep: 'form',
       taxiTimingMode: 'scheduled',
       selectedTaxiTier: 'taxi',
       includeReturnTaxi: true,
       taxiDecision: 'pending'
     };
+
+
+    const H = window.HypeServices;
+    function currentAccount() {
+      const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId);
+      return acc ? H.ensureAccountShape(acc) : null;
+    }
+    function moneyMXN(n) {
+      return n == null ? 'Precio por confirmar' : '$' + Number(n).toLocaleString('es-MX') + ' MXN';
+    }
+    function svcCardHtml(card, mode) {
+      const cover = card.cover || (card.media && card.media[0]);
+      const media = cover
+        ? (cover.kind === 'video'
+            ? `<video src="${cover.src}" muted playsinline preload="metadata"></video>`
+            : `<img src="${cover.src}" alt="" />`)
+        : ic(OPTION_ICONS[card.type] || 'sparkles', 'w-11 h-11');
+      const stateBadge = mode === 'owner'
+        ? `<span class="svc-state ${card.status === 'ACTIVE' ? '' : card.status === 'PENDING_REVIEW' ? 'review' : 'paused'}">${card.status === 'ACTIVE' ? 'Activo' : card.status === 'PENDING_REVIEW' ? 'En revisión' : card.status === 'SUSPENDED' ? 'Pausado' : 'Borrador'}</span>`
+        : '';
+      const meta = [card.schedule, card.cap ? 'Hasta ' + card.cap : '', card.zone, card.detail]
+        .filter(Boolean).map(m => `<span class="lg-pill px-2.5 py-1 rounded-full font-semibold">${escHtml(m)}</span>`).join('');
+      const actions = mode === 'owner'
+        ? `<div class="flex gap-1.5 flex-wrap pt-1">
+             <button data-edit-service="${card.id}" class="edit-service-btn px-3.5 py-2 rounded-full lg-fab font-bold">Editar</button>
+             <button data-toggle-service="${card.id}" class="toggle-service-btn px-3.5 py-2 rounded-full lg-fab font-bold">${card.status === 'SUSPENDED' ? 'Activar' : 'Pausar'}</button>
+             <button data-delete-service="${card.id}" class="delete-service-btn px-3.5 py-2 rounded-full lg-fab font-bold">Eliminar</button>
+           </div>`
+        : `<button data-reserve-card="${escHtml(card.id)}" class="reserve-card-btn w-full py-2.5 rounded-full lg-pill-active font-bold">Reservar · pase QR</button>`;
+      return `<article class="svc-card lg-float-card">
+        <div class="svc-media">${media}<span class="svc-badge">${escHtml(card.type)}</span>${stateBadge}</div>
+        <div class="p-3.5 space-y-2">
+          <div class="font-bold text-sm leading-tight">${escHtml(card.name)}</div>
+          ${card.desc ? `<div class="lg-muted">${escHtml(card.desc)}</div>` : ''}
+          ${card.ownerName ? `<div class="lg-muted">Por ${escHtml(card.ownerName)} · verificado por One By Pro</div>` : ''}
+          <div class="flex flex-wrap gap-1.5">${meta}</div>
+          <div class="font-bold text-sm">${moneyMXN(card.price)}${card.unit ? ` <span class="lg-muted font-semibold">${escHtml(card.unit)}</span>` : ''}</div>
+          ${actions}
+        </div>
+      </article>`;
+    }
+    function passCardHtml(pass) {
+      return `<article class="lg-float-card rounded-3xl p-4 text-center space-y-1.5">
+        <div class="font-bold text-sm">${escHtml(pass.name)}</div>
+        <div class="lg-muted">${escHtml(pass.type)} · ${escHtml(pass.schedule || '')}<br>${moneyMXN(pass.price)}${pass.unit ? ' ' + escHtml(pass.unit) : ''}</div>
+        <div class="pass-qr-box"><div class="pass-qr-code" data-qr-payload="${escHtml(H.passQrPayload(pass))}"></div></div>
+        <div class="font-bold tracking-[0.14em]">${escHtml(pass.folio)}</div>
+        <div><span class="lg-pill px-3 py-1 rounded-full font-bold">${escHtml(pass.status)}</span></div>
+        <div class="lg-muted">Muestra este QR al llegar. El colaborador lo escanea para verificar tu acceso.</div>
+      </article>`;
+    }
+    function renderQrCodes(root) {
+      (root || document).querySelectorAll('.pass-qr-code').forEach(el => {
+        if (el.dataset.qrDone) return;
+        el.dataset.qrDone = '1';
+        if (window.QRCode) {
+          try {
+            new window.QRCode(el, { text: el.dataset.qrPayload, width: 144, height: 144, correctLevel: window.QRCode.CorrectLevel.M });
+            return;
+          } catch (_) {}
+        }
+        el.innerHTML = '<div class="font-bold" style="color:#111">' + escHtml(el.dataset.qrPayload.split('|')[1] || '') + '</div>';
+      });
+    }
+    function reserveCardById(cardId) {
+      const acc = currentAccount();
+      const card = H.publicServiceCards(state.partnerRegistry).find(c => c.id === cardId);
+      if (!card) return;
+      if (!acc) {
+        state.intent = 'Reservar ' + card.name;
+        state.authIntent = 'explorer'; state.authTab = 'register';
+        setScreen('auth');
+        return;
+      }
+      const res = H.createPass(state.partnerRegistry, acc.id, card);
+      if (!res.ok) { state.searchFeedback = res.error; renderAfterPhone(); return; }
+      savePartnerRegistry();
+      state.hxDrawerOpen = false; state.quickTaxiSheet = false; state.walletOpen = true; state.homeNav = 'HYPE WALLET';
+      state.searchFeedback = 'Pase creado para ' + card.name + ' · ' + res.pass.folio + ' en tu HYPE WALLET';
+      if (state.screen !== 'home') setScreen('home'); else renderAfterPhone();
+    }
+    function bindReserveButtons(root) {
+      root.querySelectorAll('.reserve-card-btn').forEach(b =>
+        b.addEventListener('click', () => reserveCardById(b.dataset.reserveCard)));
+    }
+    async function shrinkImageFile(file, maxSide = 640) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+        img.src = url;
+      });
+    }
 
     const promos = [
       { title: 'HX One · Taxi y Sal a comer', desc: '10 % de ahorro en traslados y prioridad en mesas.', badge: '1 / 3' },
@@ -247,15 +415,15 @@
         title: '1. Mapa Geográfico Real (Mapbox GL + OSRM)',
         items: [
           { code: 'MAP', name: 'Mapa Real Interactivo (Zoom, Pan y Ruteo Vial)', before: 'Imagen estática sin navegación geográfica real', after: 'Integración con Mapbox GL JS (oscuro noche / claro día; MapLibre + CARTO Dark Matter sin token) y trazo vial real OSRM en Acapulco Diamante.' },
-          { code: 'H8', name: 'Pantalla Completa + Divulgación Progresiva', before: 'Mitad de pantalla bloqueada por listas fijas', after: '100 % del viewport dedicado al mapa; el cajón Servicios y Destinos Hype despliega la cuadrícula 2x3 bajo demanda; Aura vive sobre la navegación inferior.' },
+          { code: 'H8', name: 'Pantalla Completa + Divulgación Progresiva', before: 'Mitad de pantalla bloqueada por listas fijas', after: '100 % del viewport dedicado al mapa; invitado solo ve mapa, Mi GPS y Aura; al registrarse se libera la navegación de iconos Servicios / HYPE WALLET / Taxi y la hoja HYPE XPERIENCE de símbolos.' },
           { code: 'H1+H6', name: 'Etiqueta Viva de Ruta + GPS Real', before: 'Sin costo ni tiempo de traslado sobre el mapa', after: 'Cápsula flotante con minutos y tarifa de Taxi sobre la ruta real, más botón para alternar tu GPS real.' }
         ]
       },
       account: {
-        title: '2. Cuenta con Isla Superior y FAB Flotante',
+        title: '2. Cuenta: perfil y Preferencias',
         items: [
-          { code: 'UI+H1', name: 'Isla de Perfil Flotante y Colapsable', before: 'Encabezado plano fijo + contraste 1.5:1 en avatar', after: 'Isla flotante despegada de los bordes con avatar AA (4.8:1) y FAB inferior flotante para ir directo a tu reserva.' },
-          { code: 'H5+H7', name: 'Alergias Marcadas por Defecto en Tarjeta Flotante', before: 'Alergias ocultas en fila #17 sin vínculo a mesas', after: 'Tarjeta flotante esmeralda con selección activa por defecto sincronizada al Checkout.' }
+          { code: 'UI+H1', name: 'Isla de Perfil Flotante y Colapsable', before: 'Encabezado plano fijo + contraste 1.5:1 en avatar', after: 'Solo perfil y Preferencias: foto por el círculo verde de cámara o iniciales, datos personales, pago e historial.' },
+          { code: 'H5+H7', name: 'Alergias elegidas por el explorador', before: 'Alergias ocultas en fila #17 sin vínculo a mesas', after: 'Nada preseleccionado; chips Mariscos/Nueces/Gluten/Lactosa + Otros escribible, sincronizado al Checkout.' }
         ]
       },
       detail: {
@@ -266,9 +434,9 @@
         ]
       },
       onboarding: {
-        title: '5. Registro progresivo Aliado / Staff',
+        title: '5. Registro progresivo Colaborador / Staff',
         items: [
-          { code: 'ID', name: 'Cuenta única con selector de modo', before: 'Cuentas separadas por rol', after: 'Explorador / Colaborador-Aliado en una sola cuenta, con WhatsApp OTP o Google/Facebook.' },
+          { code: 'ID', name: 'Cuenta única con selector de modo', before: 'Cuentas separadas por rol', after: 'Explorador / Colaborador en una sola cuenta, con WhatsApp OTP o Google/Facebook.' },
           { code: 'VER', name: 'Verificación por estados', before: 'Perfil visible sin revisión', after: 'DRAFT y PENDING_REVIEW no aparecen en el mapa; solo ACTIVE es público.' }
         ]
       },
@@ -470,7 +638,15 @@
           }).join('')}
         `;
         canvasEl.querySelectorAll('.fb-pin-btn').forEach(b => {
-          b.addEventListener('click', () => { state.selectedPinId = b.dataset.pin; state.pinCardMinimized = false; renderAfterPhone(); });
+          b.addEventListener('click', () => {
+            state.selectedPinId = b.dataset.pin; state.pinCardMinimized = false;
+            if (!state.session) {
+              const rest = RESTAURANTS[b.dataset.pin];
+              if (rest) state.intent = 'Ver ' + rest.name + ' y reservar';
+              state.auraOpen = false;
+            }
+            renderAfterPhone();
+          });
         });
         return;
       }
@@ -713,856 +889,195 @@
           </div>
         `;
       } else if (state.screen === 'account') {
-        box.innerHTML = `
-          <div class="p-4 border-b border-red-200 bg-red-50/30 flex items-center justify-between shrink-0">
-            <div>
-              <div class="text-xl font-bold">Pedro Salgado</div>
-              <span class="text-xs text-red-700 font-medium">Header plano fijo + contraste 1.5:1</span>
-            </div>
-            <div class="w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm" style="background:#0E8345; color:#545454;">PS</div>
-          </div>
-          <div class="flex-1 overflow-y-auto p-3.5 space-y-2.5 text-xs">
-            <div class="grid grid-cols-3 gap-2 text-center">
-              <div class="bg-neutral-100 p-2.5 rounded-xl">Favoritos</div>
-              <div class="bg-neutral-100 p-2.5 rounded-xl">Billetera</div>
-              <div class="bg-red-50 border border-red-300 text-red-700 p-2.5 rounded-xl font-semibold">Pedidos (Reparto)</div>
-            </div>
-            <div class="border-2 border-amber-400 rounded-xl p-2 space-y-1.5 bg-amber-50/40">
-              <div class="text-amber-800 font-semibold">4 Promos apiladas (incluyendo envíos MXN 0)</div>
-            </div>
-            <div class="border border-red-300 rounded-xl p-2.5">
-              <div class="text-red-700 font-semibold">18 filas planas sin tarjetas flotantes ni alergias sincronizadas</div>
-            </div>
-          </div>
-        `;
-      } else if (state.screen === 'onboarding') {
-        const d = state.partnerDraft;
-        const partnerType = window.HypeServices.PARTNER_TYPES[d.category];
-        const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-        const field = (scope, name, label, type = 'text', placeholder = '') => `
-          <label class="block space-y-1">
-            <span class="font-semibold">${label}</span>
-            <input data-scope="${scope}" data-field="${name}" type="${type}" value="${esc(scope === 'root' ? d[name] : d[scope]?.[name])}" placeholder="${placeholder}" class="partner-input w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" />
-          </label>`;
-        const inviteLink = window.HypeServices.buildInviteLink(window.location.href, {
-          role: d.category === 'staff' ? 'staff' : 'aliado', category: d.category,
-          inviteCode: d.profile.inviteCode || '', claimBusiness: d.claimBusiness || ''
-        });
+        const acc = currentAccount();
+        const allergies = acc ? acc.profile.allergies : state.profileAllergies;
+        const customAllergies = allergies.filter(a => !ALL_PROFILE_ALLERGIES.includes(a));
+        const photo = acc ? acc.profile.photo : state.guestPhoto;
+        const initials = acc
+          ? (acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX')
+          : 'HX';
+        const isCollab = acc && (Object.keys(acc.lines).length > 0 || acc.services.length > 0);
+        const hasActive = acc && (Object.values(acc.lines).some(l => l.status === 'ACTIVE') || acc.services.some(svc => svc.status === 'ACTIVE'));
+        const reservas = acc ? acc.passes.filter(ps => ps.categoryId !== 'movilidad') : [];
+        const viajes = acc ? acc.passes.filter(ps => ps.categoryId === 'movilidad') : [];
         box.innerHTML = `
           <div class="px-3 pt-3 pb-1 shrink-0 z-10">
-            <div class="lg-float-island rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <button id="onb-back-home" class="w-8 h-8 rounded-full lg-fab flex items-center justify-center shrink-0">${ic('arrowLeft', 'w-4 h-4')}</button>
-                <div class="min-w-0">
-                  <div class="font-bold truncate">Registro Colaborador / Aliado</div>
-                  <div class="lg-muted">Cuenta única · Paso ${state.onboardingStep} de 3</div>
-                </div>
-              </div>
-              <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${d.status}</span>
-            </div>
-            <div class="grid grid-cols-3 gap-1.5 mt-2">
-              ${['Identidad', 'Categoría', 'Pagos'].map((label, i) => `<div class="rounded-full py-1.5 text-center font-bold ${state.onboardingStep === i + 1 ? 'lg-pill-active' : 'lg-fab lg-muted'}">${i + 1}. ${label}</div>`).join('')}
+            <div class="relative flex items-center justify-center min-h-[44px]">
+              <button id="acc-back-home" class="absolute left-0 w-10 h-10 rounded-full lg-fab flex items-center justify-center" aria-label="Volver al mapa">${ic('arrowLeft', 'w-4 h-4')}</button>
+              <h2 class="font-bold text-base text-center">Cuenta</h2>
+              ${acc ? `<span class="absolute right-0 lg-pill px-2.5 py-1 rounded-full font-bold">${hasActive ? 'COLABORADOR' : isCollab ? 'EN REVISIÓN' : 'EXPLORADOR'}</span>` : ''}
             </div>
           </div>
-          <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
-            <div class="lg-float-card rounded-2xl p-3 flex gap-2.5">
-              <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('shield', 'w-4 h-4')}</span>
-              <div><strong>Solo ACTIVE aparece público en el mapa.</strong><div class="lg-muted">DRAFT guarda tu avance y PENDING_REVIEW espera verificación Hype.</div></div>
-            </div>
-            ${state.onboardingErrors.length ? `<div class="lg-float-card rounded-2xl p-3 space-y-1" role="alert">${state.onboardingErrors.map(e => `<div class="font-semibold">• ${e}</div>`).join('')}</div>` : ''}
-            ${state.onboardingSubmitted ? `
-              <div class="lg-emerald rounded-2xl p-4 space-y-2 text-center">
-                ${ic('check', 'w-8 h-8 mx-auto')}
-                <div class="font-bold text-sm">Registro enviado a revisión</div>
-                <div>Estado: <strong>PENDING_REVIEW</strong>. Tu perfil aún no aparece en el mapa; se publicará al pasar a ACTIVE.</div>
-                <button id="onb-go-home" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Volver al mapa</button>
-              </div>` : ''}
-            ${state.onboardingStep === 1 ? `
-              <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
-                ${field('identity', 'name', 'Nombre completo')}
-                ${field('identity', 'whatsapp', 'WhatsApp', 'tel', '744 000 0000')}
-                <div class="flex gap-2">
-                  <button id="onb-send-otp" class="flex-1 py-2.5 rounded-full lg-fab font-bold">Enviar OTP</button>
-                  <div class="flex-1">${field('identity', 'otp', 'OTP', 'numeric', '6 dígitos')}</div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <button data-provider="google" class="onb-provider-btn py-2.5 rounded-full font-bold ${d.identity.provider === 'google' ? 'lg-pill-active' : 'lg-fab'}">Continuar con Google</button>
-                  <button data-provider="facebook" class="onb-provider-btn py-2.5 rounded-full font-bold ${d.identity.provider === 'facebook' ? 'lg-pill-active' : 'lg-fab'}">Continuar con Facebook</button>
-                </div>
-                <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
-                  <button data-onb-mode="explorador" class="onb-mode-btn py-2 rounded-full font-bold ${d.identity.mode === 'explorador' ? 'lg-pill-active' : 'lg-muted'}">Soy Explorador</button>
-                  <button data-onb-mode="aliado" class="onb-mode-btn py-2 rounded-full font-bold ${d.identity.mode === 'aliado' ? 'lg-pill-active' : 'lg-muted'}">Soy Colaborador / Aliado</button>
-                </div>
-              </div>` : ''}
-            ${state.onboardingStep === 2 ? `
-              <div class="space-y-3">
-                <div class="grid grid-cols-2 gap-2">
-                  ${Object.values(window.HypeServices.PARTNER_TYPES).map(type => `
-                    <button data-partner-category="${type.id}" class="partner-category-btn ${d.category === type.id ? 'lg-pill-active' : 'lg-float-card'} rounded-2xl p-3 text-left font-bold min-h-[58px]">${type.title}</button>
-                  `).join('')}
-                </div>
-                <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
-                  <div class="font-bold">${partnerType.title}</div>
-                  ${partnerType.fields.map(([name, label]) => field('profile', name, label, name === 'capacity' ? 'number' : 'text')).join('')}
-                  ${d.category !== 'staff' ? field('root', 'claimBusiness', 'Reclamar negocio existente (opcional)', 'text', 'Nombre tal como aparece en Hype') : '<div class="lg-muted font-semibold">Staff entra solo por QR o link de invitación de un Aliado y no tendrá acceso financiero.</div>'}
-                  <label class="block space-y-1">
-                    <span class="font-semibold">Link de invitación pre-llenado</span>
-                    <input readonly value="${esc(inviteLink)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-mono text-[11px]" />
-                  </label>
-                </div>
-              </div>` : ''}
-            ${state.onboardingStep === 3 ? `
-              ${d.category === 'staff' ? `
-                <div class="lg-emerald rounded-2xl p-4 space-y-2">
-                  <div class="font-bold">Staff sin acceso financiero</div>
-                  <div>Tu cuenta quedará vinculada al Aliado que te invitó. No configuras CLABE, Stripe ni comisiones.</div>
-                </div>` : `
-                <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
-                  <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
-                    <button data-payment-method="clabe" class="payment-method-btn py-2 rounded-full font-bold ${d.payments.method === 'clabe' ? 'lg-pill-active' : 'lg-muted'}">CLABE (SPEI)</button>
-                    <button data-payment-method="stripe" class="payment-method-btn py-2 rounded-full font-bold ${d.payments.method === 'stripe' ? 'lg-pill-active' : 'lg-muted'}">Stripe Connect</button>
-                  </div>
-                  ${d.payments.method === 'clabe'
-                    ? field('payments', 'clabe', 'CLABE interbancaria', 'numeric', '18 dígitos')
-                    : field('payments', 'stripeConnect', 'Cuenta Stripe Connect', 'text', 'acct_… o correo de conexión')}
-                  <label class="flex gap-2.5 items-start lg-fab rounded-2xl p-3 cursor-pointer">
-                    <input id="onb-accept-commissions" type="checkbox" ${d.payments.acceptsCommissions ? 'checked' : ''} class="w-4 h-4 mt-0.5" />
-                    <span><strong>Acepto el esquema de comisiones Hype.</strong><br><span class="lg-muted">Las propinas son 100% libres para el equipo.</span></span>
-                  </label>
-                </div>`}
-            ` : ''}
-          </div>
-          <div class="absolute bottom-3 inset-x-4 z-10 flex gap-2">
-            ${state.onboardingStep > 1 ? '<button id="onb-prev" class="px-5 py-3 rounded-full lg-fab font-bold">Atrás</button>' : ''}
-            <button id="onb-next" class="flex-1 py-3 rounded-full lg-pill-active font-bold shadow-xl">${state.onboardingStep === 3 ? 'Enviar a revisión' : 'Continuar'}</button>
-          </div>
-        `;
-        const syncInputs = () => {
-          box.querySelectorAll('.partner-input').forEach(input => {
-            const { scope, field: name } = input.dataset;
-            if (scope === 'root') d[name] = input.value;
-            else d[scope][name] = input.value;
-          });
-          const accept = document.getElementById('onb-accept-commissions');
-          if (accept) d.payments.acceptsCommissions = accept.checked;
-        };
-        box.querySelectorAll('.partner-input').forEach(input => input.addEventListener('input', syncInputs));
-        document.getElementById('onb-back-home')?.addEventListener('click', () => setScreen('home'));
-        document.getElementById('onb-go-home')?.addEventListener('click', () => setScreen('home'));
-        document.getElementById('onb-send-otp')?.addEventListener('click', () => {
-          syncInputs();
-          state.onboardingErrors = d.identity.whatsapp.replace(/\D/g, '').length >= 10
-            ? ['OTP de demostración: escribe cualquier código de 6 dígitos. En producción lo envía el proveedor de WhatsApp.']
-            : ['Escribe un WhatsApp válido para enviar el OTP'];
-          renderAfterPhone();
-        });
-        box.querySelectorAll('.onb-provider-btn').forEach(b => b.addEventListener('click', () => { syncInputs(); d.identity.provider = b.dataset.provider; renderAfterPhone(); }));
-        box.querySelectorAll('.onb-mode-btn').forEach(b => b.addEventListener('click', () => {
-          syncInputs(); d.identity.mode = b.dataset.onbMode; state.accountMode = d.identity.mode; renderAfterPhone();
-        }));
-        box.querySelectorAll('.partner-category-btn').forEach(b => b.addEventListener('click', () => {
-          syncInputs(); d.category = b.dataset.partnerCategory; state.onboardingErrors = []; renderAfterPhone();
-        }));
-        box.querySelectorAll('.payment-method-btn').forEach(b => b.addEventListener('click', () => {
-          syncInputs(); d.payments.method = b.dataset.paymentMethod; renderAfterPhone();
-        }));
-        document.getElementById('onb-prev')?.addEventListener('click', () => {
-          syncInputs(); state.onboardingStep -= 1; state.onboardingErrors = []; renderAfterPhone();
-        });
-        document.getElementById('onb-next')?.addEventListener('click', () => {
-          syncInputs();
-          if (state.onboardingStep === 1 && d.identity.mode === 'explorador') {
-            state.accountMode = 'explorador'; state.onboardingErrors = []; setScreen('home'); return;
-          }
-          const errors = window.HypeServices.validatePartnerStep(d, state.onboardingStep);
-          if (errors.length) { state.onboardingErrors = errors; renderAfterPhone(); return; }
-          state.onboardingErrors = [];
-          if (state.onboardingStep < 3) { state.onboardingStep += 1; renderAfterPhone(); return; }
-          const submitted = window.HypeServices.submitPartnerDraft(d);
-          state.partnerDraft = submitted;
-          state.onboardingSubmitted = submitted.status === 'PENDING_REVIEW';
-          state.onboardingErrors = submitted.errors || [];
-          try {
-            const safeCopy = JSON.parse(JSON.stringify(submitted));
-            if (safeCopy.payments?.clabe) safeCopy.payments.clabe = '••••' + safeCopy.payments.clabe.slice(-4);
-            localStorage.setItem('hype_partner_draft', JSON.stringify(safeCopy));
-          } catch (_) {}
-          renderAfterPhone();
-        });
-      } else if (state.screen === 'detail') {
-        box.innerHTML = `
-          <div class="px-3 pt-2.5 pb-2 border-b text-xs flex justify-between">
-            <span>Atrás</span><span class="font-bold">La Vela Camino Real</span><span>Compartir</span>
-          </div>
-          <div class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
-            <div class="flex gap-2">
-              <span class="px-2.5 py-1 rounded bg-red-50 border border-red-300 text-red-600 line-through">Entrega</span>
-              <span class="px-2.5 py-1 rounded border font-bold">Sal a comer</span>
-            </div>
-            <div class="grid grid-cols-3 gap-1.5 text-center">
-              <div class="border rounded py-1.5">10:15 p.m.</div>
-              <div class="border rounded py-1.5">10:30 p.m.</div>
-              <div class="border-2 border-red-500 bg-red-50 rounded py-1.5 text-red-600 font-semibold">Celda vacía</div>
-            </div>
-            <div class="bg-neutral-200 p-2 rounded-xl pr-8">
-              <div class="bg-white rounded-xl p-2.5 border-2 border-red-500">
-                <div class="font-bold">Encuentra una reserva</div>
-                <div class="text-red-700">Modal desalineado al margen izquierdo</div>
-              </div>
-            </div>
-          </div>
-        `;
-      } else {
-        box.innerHTML = `
-          <div class="px-3.5 py-2.5 border-b flex justify-between text-xs">
-            <span>Cerrar</span><span class="font-bold">Haz una reserva</span><span></span>
-          </div>
-          <div class="flex-1 overflow-y-auto p-3.5 space-y-2.5 text-xs">
-            <div class="font-bold text-base">Cello at Banyan Tree</div>
-            <div class="text-red-700 bg-red-50 p-2 rounded border border-red-300">
-              "Hoy en 11:00 PM" · "Standard asientos"
-            </div>
-            <div class="bg-orange-100 border border-red-400 p-2.5 rounded-xl">
-              Política contradictoria sin monto MXN visible.
-            </div>
-            <div class="border border-red-300 bg-red-50 p-2.5 rounded-xl text-red-800">
-              Sin flujo opcional para pedir Taxi ni verificación de alergias por invitados.
-            </div>
-          </div>
-        `;
-      }
-    }
-
-    // ================= AFTER SCREENS (VECTOR ICONS + FLOATING GLASS CARDS & FABS) =================
-    function renderAfterPhone() {
-      const labBox = document.getElementById('phone-after');
-      const natBox = document.getElementById('phone-native');
-      const nativeShell = document.getElementById('native-app-shell');
-      const labShell = document.getElementById('lab-shell');
-
-      if (state.nativeMode) {
-        nativeShell?.classList.remove('hidden');
-        labShell?.classList.add('hidden');
-        if (labBox && labBox.innerHTML !== '') {
-          if (mapState.canvasEl && labBox.contains(mapState.canvasEl)) destroyMap();
-          labBox.innerHTML = '';
-        }
-      } else {
-        nativeShell?.classList.add('hidden');
-        labShell?.classList.remove('hidden');
-        if (natBox && natBox.innerHTML !== '') {
-          if (mapState.canvasEl && natBox.contains(mapState.canvasEl)) destroyMap();
-          natBox.innerHTML = '';
-        }
-      }
-
-      const box = state.nativeMode ? natBox : labBox;
-      if (!box) return;
-
-      if (state.screen !== 'home' && mapState.map) {
-        destroyMap();
-      }
-
-      const isNight = state.glassTheme === 'night';
-      box.className = state.nativeMode
-        ? `w-full h-full flex flex-col relative overflow-hidden transition-all duration-300 ${isNight ? 'lg-backdrop-night lg-night' : 'lg-backdrop-day lg-day'}`
-        : `w-full h-[700px] rounded-[36px] border-[6px] border-slate-900 shadow-2xl overflow-hidden flex flex-col relative transition-all duration-300 ${isNight ? 'lg-backdrop-night lg-night' : 'lg-backdrop-day lg-day'}`;
-
-      if (state.screen === 'home') {
-        const activeRest = getActiveRest();
-
-        if (!box.querySelector('#hx-map-canvas')) {
-          destroyMap();
-          box.innerHTML = `
-            <div id="hx-map-canvas" class="absolute inset-0 w-full h-full z-[1]"></div>
-            <div id="home-ui-layer" class="relative z-[500] w-full h-full flex flex-col justify-between pointer-events-none"></div>
-          `;
-        }
-
-        const mapCanvas = box.querySelector('#hx-map-canvas');
-        const uiLayer = box.querySelector('#home-ui-layer');
-
-        uiLayer.innerHTML = `
-          <!-- CAPA 1 SUPERIOR: PÍLDORAS DE CONTEXTO + AVATAR (SIN BÚSQUEDA SUPERIOR) -->
-          <div class="px-3 pt-3 pointer-events-none">
-            <div class="flex items-center gap-1.5 pointer-events-none">
-              <button id="home-open-date" class="lg-float-island px-3 h-9 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 pointer-events-auto active:scale-95 transition">
-                ${ic('users', 'w-3.5 h-3.5')}
-                <span>${state.guests} pers. · Hoy</span>
-                ${ic('chevDown', 'w-3 h-3 opacity-70')}
-              </button>
-              <button id="live-gps-fab" class="${state.usingLiveGps ? 'lg-pill-active' : 'lg-float-island'} px-3 h-9 rounded-full text-xs font-semibold inline-flex items-center gap-1 pointer-events-auto active:scale-95 transition" title="Alternar entre tu GPS real y demo Acapulco">
-                ${ic('pin', 'w-3.5 h-3.5')}
-                <span>${state.usingLiveGps ? 'Acapulco' : 'Mi GPS'}</span>
-              </button>
-              <button id="recenter-map-fab" class="lg-float-island w-9 h-9 rounded-full flex items-center justify-center pointer-events-auto active:scale-95 transition" title="Centrar mapa / siguiente lugar">
-                ${ic('compass', 'w-4 h-4')}
-              </button>
-              <div class="flex-1"></div>
-              <button id="go-account-btn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shadow-sm border border-white/75 shrink-0 pointer-events-auto active:scale-95 transition" style="background:#0E8345; color:#FFFFFF;" title="Cuenta y modo Explorador / Aliado">
-                ${state.session ? `<span class="maleta-avatar ${roleSuitcaseClass()}" style="width:24px;height:32px"></span>` : ic('user', 'w-4.5 h-4.5')}
-              </button>
-            </div>
-          </div>
-
-          <!-- ESPACIO CENTRAL 100 % LIBRE PARA ARRASTRAR Y HACER ZOOM EN EL MAPA -->
-          <div class="flex-1 pointer-events-none"></div>
-
-          <!-- CAPA 2 INFERIOR (ESENCIAL): TARJETA CONTEXTUAL DEL PIN + DOCK MÍNIMO -->
-          <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
-
-            ${state.pinCardMinimized ? `
-              <div class="flex justify-start pointer-events-auto">
-                <button id="expand-pin-card" class="lg-float-island px-3.5 py-2 rounded-full font-bold inline-flex items-center gap-2 shadow-xl">
-                  ${ic('utensils', 'w-3.5 h-3.5')}
-                  <span>${activeRest.short} · ${activeRest.slots[0]}</span>
-                  ${ic('chevUp', 'w-3.5 h-3.5')}
+          <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-10 space-y-3.5 text-xs">
+            ${state.accountNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.accountNotice)}</div>` : ''}
+            <div class="lg-float-card rounded-3xl p-4 space-y-3.5">
+              <div class="flex items-center gap-3.5">
+                <button id="profile-avatar-btn" class="avatar-cam-btn" aria-label="${photo ? 'Cambiar foto de perfil desde tu dispositivo' : 'Subir foto de perfil desde tu dispositivo'}">
+                  ${photo ? `<img class="avatar-photo" src="${photo}" alt="" />` : `<span>${escHtml(initials)}</span>`}
+                  <span class="cam-badge">${ic('camera', 'w-4 h-4')}</span>
                 </button>
-              </div>
-            ` : `
-              <!-- Tarjeta Flotante Única del Restaurante Seleccionado -->
-              <div class="lg-float-card rounded-3xl p-3 space-y-2.5 pointer-events-auto">
-                <div class="flex items-start justify-between gap-2">
-                  <button id="open-detail-from-card" class="text-left min-w-0 flex-1">
-                    <div class="flex items-center gap-1.5">
-                      <span class="font-bold text-sm truncate">${activeRest.name}</span>
-                      ${ic('chevRight', 'w-3.5 h-3.5 opacity-65')}
-                    </div>
-                    <div class="lg-muted flex items-center gap-1.5 truncate mt-0.5">
-                      <span class="inline-flex items-center gap-0.5 font-semibold">${ic('star', 'w-3 h-3')} ${activeRest.rating}</span>
-                      <span>·</span>
-                      <span>${activeRest.cuisine}</span>
-                    </div>
-                  </button>
-                  <div class="flex items-center gap-1 shrink-0">
-                    <span class="lg-pill px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
-                      ${ic(activeRest.badgeIcon, 'w-3 h-3')}
-                      <span>${activeRest.badgeText}</span>
-                    </span>
-                    <button id="minimize-pin-card" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center" title="Despejar vista del mapa">
-                      ${ic('chevDown', 'w-3.5 h-3.5')}
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Acciones inmediatas: Horarios 1-toque + Taxi directo -->
-                <div class="flex items-center gap-1.5">
-                  ${activeRest.slots.map(s => `
-                    <button data-restid="${activeRest.id}" data-slot="${s}" class="pin-slot-btn flex-1 py-2 rounded-full lg-pill-active font-semibold text-center active:scale-95 transition">${s}</button>
-                  `).join('')}
-                  <button id="pin-taxi-direct" class="px-3 py-2 rounded-full lg-fab font-semibold shrink-0 inline-flex items-center gap-1.5 active:scale-95 transition" title="Pedir Taxi a este restaurante">
-                    ${ic('taxi', 'w-3.5 h-3.5')}
-                    <span>MXN ${activeRest.taxiFare}</span>
-                  </button>
+                <input id="profile-photo-input" type="file" accept="image/*" class="hidden" />
+                <div class="min-w-0 flex-1">
+                  <div class="font-bold text-base truncate">${acc ? escHtml(acc.name) : 'Invitado'}</div>
+                  <div class="lg-muted">${acc ? (isCollab ? 'Colaborador' : 'Explorador') : 'Explora sin cuenta. Regístrate cuando quieras.'}</div>
                 </div>
               </div>
-            `}
-
-            ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${state.searchFeedback}</div>` : ''}
-            <!-- BÚSQUEDA AURA SOBRE LA NAVEGACIÓN INFERIOR -->
-            <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2 pointer-events-auto">
-              <button id="aura-orb-btn" class="aura-orb shrink-0 ${roleSuitcaseClass()}" title="Abrir chat con Aura" aria-label="Abrir chat con Aura"><span></span></button>
-              <input id="aura-search-input" class="aura-search-input flex-1 min-w-0 bg-transparent outline-none font-semibold" type="search" autocomplete="off" placeholder="¿A dónde vas o qué experiencia buscamos?" value="${state.auraDraft.replace(/"/g, '&quot;')}" />
-              <button id="aura-search-submit" class="lg-pill-active w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition" title="Buscar">${ic('search', 'w-4 h-4')}</button>
-            </div>
-            <!-- Cápsula Flotante Inferior Mínima (Servicios Hype bajo demanda | Mi Reserva | Taxi Rápido) -->
-            <div class="flex items-center gap-2 pointer-events-auto">
-              <div class="flex-1 lg-float-island rounded-full p-1.5 grid grid-cols-2 gap-1 text-center">
-                <button id="open-hx-drawer-btn" class="py-2.5 px-2 rounded-full lg-fab inline-flex items-center justify-center active:scale-95 transition" title="Servicios" aria-label="Servicios">
-                  ${ic('grid', 'w-5 h-5')}
-                </button>
-                <button id="go-checkout-fab" class="py-2.5 px-2 rounded-full lg-muted inline-flex items-center justify-center active:scale-95 transition" title="Mis reservas" aria-label="Mis reservas">
-                  ${ic('calendar', 'w-5 h-5')}
-                </button>
-              </div>
-              <button id="bottom-floating-taxi-fab" class="lg-pill-active w-12 h-12 rounded-full inline-flex items-center justify-center shadow-xl active:scale-95 transition shrink-0" title="Pedir taxi" aria-label="Pedir taxi">
-                ${ic('taxi', 'w-5 h-5')}
-              </button>
-            </div>
-          </div>
-
-          <!-- NIVEL 2 (BAJO DEMANDA): CAJÓN SERVICIOS Y DESTINOS HYPE -->
-          ${state.hxDrawerOpen ? `
-            <div class="absolute inset-0 bg-slate-950/35 backdrop-blur-xs z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
-              <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[88%] overflow-y-auto">
-                <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
-                <div class="flex items-center justify-between">
-                  <span class="font-bold text-sm">Servicios y Destinos Hype</span>
-                  <button id="close-hx-drawer" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
-                </div>
-                <div class="grid grid-cols-2 grid-rows-3 gap-2">
-                  ${window.HypeServices.SERVICE_CATEGORIES.map(cat => `
-                    <button data-category="${cat.id}" class="hype-category-btn ${state.selectedCategory === cat.id ? 'lg-pill-active' : 'lg-float-card'} hover-lift p-3 rounded-2xl flex items-center gap-2.5 text-left min-h-[64px]">
-                      <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic(cat.icon, 'w-4.5 h-4.5')}</span>
-                      <span class="min-w-0">
-                        <span class="font-bold block leading-tight">${cat.title}</span>
-                        <span class="opacity-75 block truncate">${cat.items.slice(0, 3).join(' · ')}</span>
-                      </span>
-                    </button>
-                  `).join('')}
-                </div>
-                ${(() => {
-                  const cat = window.HypeServices.SERVICE_CATEGORIES.find(c => c.id === state.selectedCategory) || window.HypeServices.SERVICE_CATEGORIES[0];
-                  if (cat.id === 'movilidad') {
-                    const tab = cat.tabs.find(x => x.id === state.mobilityTab) || cat.tabs[0];
-                    return `
-                      <div class="lg-float-card rounded-2xl p-3 space-y-2.5">
-                        <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
-                          ${cat.tabs.map(x => `<button data-mobility-tab="${x.id}" class="mobility-tab-btn py-1.5 rounded-full font-semibold ${state.mobilityTab === x.id ? 'lg-pill-active' : 'lg-muted'}">${x.title}</button>`).join('')}
-                        </div>
-                        <div class="flex flex-wrap gap-1.5">
-                          ${tab.items.map(item => `<button data-service-item="${item}" class="service-item-btn lg-pill px-3 py-1.5 rounded-full font-semibold">${item}</button>`).join('')}
-                        </div>
-                      </div>`;
-                  }
-                  return `
-                    <div class="lg-float-card rounded-2xl p-3 space-y-2">
-                      <div class="font-bold">${cat.title}</div>
-                      <div class="flex flex-wrap gap-1.5">
-                        ${cat.items.map(item => `<button data-service-item="${item}" class="service-item-btn lg-pill px-3 py-1.5 rounded-full font-semibold">${item}</button>`).join('')}
-                      </div>
-                    </div>`;
-                })()}
-                ${(() => {
-                  const offers = window.HypeServices.publicOffers(state.partnerRegistry);
-                  return `<div class="lg-float-card rounded-2xl p-3 space-y-1.5">
-                    <div class="font-bold">Servicios ofertados por aliados</div>
-                    ${offers.length ? offers.map(o => `<button data-offer="${o.accountId}:${o.categoryId}" class="offer-btn w-full flex items-center gap-2.5 text-left">
-                      ${o.cover ? `<img src="${o.cover}" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0" />` : `<span class="w-11 h-11 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('waves', 'w-5 h-5')}</span>`}
-                      <span class="flex-1 min-w-0"><span class="font-semibold block truncate">${escHtml(o.allyName)}</span><span class="lg-muted block truncate">${escHtml(o.answers.serviceName || o.answers.businessName || o.categoryTitle)}</span></span>
-                      <span class="lg-pill px-2 py-0.5 rounded-full font-bold shrink-0">${o.categoryTitle}</span></button>`).join('')
-                      : '<div class="lg-muted">Aún no hay aliados activos. Los servicios de la app los gestionan los aliados registrados y aprobados, en cualquier categoría.</div>'}
-                  </div>`;
-                })()}
-                <button id="open-onboarding-from-drawer" class="w-full py-2.5 rounded-full lg-pill-active font-bold">${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? 'Mi dashboard · ' + escHtml(acc.name) : 'Soy Colaborador / Aliado · Registrarme'; })()}</button>
-              </div>
-            </div>
-          ` : ''}
-
-          <!-- CHAT AURA -->
-          ${state.auraOpen ? `
-            <div class="absolute inset-0 bg-slate-950/45 backdrop-blur-xs z-[650] flex flex-col justify-end p-2.5 pointer-events-auto">
-              <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[86%] flex flex-col">
-                <div class="flex items-center justify-between">
-                  <span class="font-bold text-sm inline-flex items-center gap-2"><span class="aura-orb aura-orb-small ${roleSuitcaseClass()}"><span></span></span>Aura · Concierge Hype</span>
-                  <button id="close-aura" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
-                </div>
-                <div class="space-y-2 overflow-y-auto pr-1">
-                  ${state.auraMessages.map(m => `<div class="${m.from === 'aura' ? 'lg-float-card' : 'lg-pill-active'} rounded-2xl px-3 py-2 ${m.from === 'user' ? 'ml-10' : 'mr-10'}">${m.text}</div>`).join('')}
-                </div>
-                <div class="flex gap-1.5">
-                  <input id="aura-chat-input" class="aura-search-input flex-1 min-w-0 lg-fab rounded-full px-3.5 py-2.5 outline-none font-semibold" placeholder="Cuéntame el plan…" autocomplete="off" />
-                  <button id="aura-chat-send" class="lg-pill-active px-4 rounded-full font-bold">Enviar</button>
-                </div>
-              </div>
-            </div>
-          ` : ''}
-
-          <!-- HOJA FLOTANTE DE COTIZACIÓN DIRECTA DE TAXI -->
-          ${state.quickTaxiSheet ? `
-            <div class="absolute inset-0 bg-slate-950/45 backdrop-blur-xs z-[700] flex flex-col justify-end p-2.5 pointer-events-auto">
-              <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs">
-                <div class="flex items-center justify-between">
-                  <span class="font-bold text-sm inline-flex items-center gap-2">
-                    <span class="w-7 h-7 rounded-lg lg-icon-orb flex items-center justify-center">${ic('taxi', 'w-4 h-4')}</span>
-                    <span>Pedir Taxi hacia ${activeRest.short}</span>
-                  </span>
-                  <button id="close-qtaxi" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
-                </div>
+              ${photo ? `<button id="profile-photo-remove" class="px-3.5 py-2 rounded-full lg-fab font-bold">Quitar foto</button>` : ''}
+              ${acc ? `
+                <button id="profile-toggle" class="w-full py-3 rounded-full lg-pill-active font-bold" aria-expanded="${state.profileOpen}">${state.profileOpen ? 'Ocultar mi perfil' : 'Ver mi perfil'}</button>
+              ` : `
                 <div class="space-y-2">
-                  <div class="lg-float-card rounded-2xl p-2.5 flex justify-between items-center">
-                    <div class="flex items-center gap-2.5">
-                      <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center">${ic('taxi', 'w-4 h-4')}</span>
-                      <div><strong>Taxi / HX</strong><div class="lg-muted">Llega en 3 min · ${activeRest.etaMin} min de ruta</div></div>
-                    </div>
-                    <strong class="font-mono">MXN ${activeRest.taxiFare}</strong>
+                  <button id="acc-open-auth" class="w-full py-3 rounded-full lg-pill-active font-bold">Crear Cuenta</button>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button id="acc-open-login" class="py-2.5 rounded-full lg-fab font-bold">Iniciar sesión</button>
+                    <button id="acc-explore" class="py-2.5 rounded-full lg-fab font-bold">Seguir explorando</button>
                   </div>
-                  <div class="lg-float-card rounded-2xl p-2.5 flex justify-between items-center">
-                    <div class="flex items-center gap-2.5">
-                      <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center">${ic('car', 'w-4 h-4')}</span>
-                      <div><strong>HX Confort</strong><div class="lg-muted">Cabina amplia y silenciosa</div></div>
-                    </div>
-                    <strong class="font-mono">MXN ${activeRest.comfortFare}</strong>
-                  </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2 pt-1">
-                  <button id="qtaxi-book-table-first" class="py-2.5 rounded-full lg-fab font-semibold inline-flex items-center justify-center gap-1.5">
-                    ${ic('utensils', 'w-3.5 h-3.5')}<span>Mesa + Taxi</span>
-                  </button>
-                  <button id="qtaxi-confirm-now" class="py-2.5 rounded-full lg-pill-active font-semibold inline-flex items-center justify-center gap-1.5">
-                    ${ic('taxi', 'w-3.5 h-3.5')}<span>Pedir Taxi ya</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          ` : ''}
-        `;
-
-        // Sync Real Geographic Map (Mapbox GL / MapLibre + OSRM)
-        syncMap(mapCanvas);
-
-        document.getElementById('live-gps-fab')?.addEventListener('click', () => {
-          if (state.usingLiveGps) {
-            state.usingLiveGps = false;
-            state.userCoords = { ...DEFAULT_USER_COORDS };
-            mapState.lastFocusedKey = null;
-            renderAfterPhone();
-            return;
-          }
-          if (!navigator.geolocation) return;
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              state.usingLiveGps = true;
-              state.userCoords = {
-                lat: pos.coords.latitude,
-                lng: pos.coords.longitude,
-                label: 'Tú · GPS actual'
-              };
-              mapState.lastFocusedKey = null;
-              renderAfterPhone();
-            },
-            () => {
-              // If permission denied, gently keep Acapulco base and re-fit bounds
-              mapState.lastFocusedKey = null;
-              renderAfterPhone();
-            },
-            { enableHighAccuracy: true, timeout: 6000 }
-          );
-        });
-
-        document.getElementById('recenter-map-fab')?.addEventListener('click', () => {
-          const keys = Object.keys(RESTAURANTS);
-          state.selectedPinId = keys[(keys.indexOf(state.selectedPinId) + 1) % keys.length];
-          state.pinCardMinimized = false;
-          mapState.lastFocusedKey = null;
-          renderAfterPhone();
-        });
-        document.getElementById('minimize-pin-card')?.addEventListener('click', () => {
-          state.pinCardMinimized = true;
-          renderAfterPhone();
-        });
-        document.getElementById('expand-pin-card')?.addEventListener('click', () => {
-          state.pinCardMinimized = false;
-          renderAfterPhone();
-        });
-        document.getElementById('open-detail-from-card')?.addEventListener('click', () => setScreen('detail'));
-        uiLayer.querySelectorAll('.pin-slot-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const r = RESTAURANTS[btn.dataset.restid];
-            state.selectedPinId = r.id;
-            state.restaurant = r.name;
-            state.paymentVariant = r.variant;
-            state.timeSlot = btn.dataset.slot;
-            state.checkoutStep = 'form';
-            setScreen('checkout');
-          });
-        });
-
-        const openHxDrawer = () => { state.hxDrawerOpen = true; renderAfterPhone(); };
-        document.getElementById('open-hx-drawer-btn')?.addEventListener('click', openHxDrawer);
-        document.getElementById('close-hx-drawer')?.addEventListener('click', () => { state.hxDrawerOpen = false; renderAfterPhone(); });
-        uiLayer.querySelectorAll('.hype-category-btn').forEach(btn => {
-          btn.addEventListener('click', () => { state.selectedCategory = btn.dataset.category; renderAfterPhone(); });
-        });
-        uiLayer.querySelectorAll('.mobility-tab-btn').forEach(btn => {
-          btn.addEventListener('click', () => { state.mobilityTab = btn.dataset.mobilityTab; renderAfterPhone(); });
-        });
-        uiLayer.querySelectorAll('.service-item-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const item = btn.dataset.serviceItem;
-            state.hxDrawerOpen = false;
-            if (state.selectedCategory === 'movilidad') { state.quickTaxiSheet = true; }
-            else if (state.selectedCategory === 'mesas-clubes') { setScreen('detail'); return; }
-            else { state.searchFeedback = `${item} · filtrado en el mapa Hype`; }
-            renderAfterPhone();
-          });
-        });
-        box.querySelectorAll('.offer-btn').forEach(b => b.addEventListener('click', () => {
-          const [accountId, categoryId] = b.dataset.offer.split(':');
-          state.selectedOffer = { accountId, categoryId };
-          state.hxDrawerOpen = false;
-          setScreen('ally-profile');
-        }));
-        document.getElementById('open-onboarding-from-drawer')?.addEventListener('click', () => {
-          state.hxDrawerOpen = false; state.accountMode = 'aliado'; state.partnerDraft.identity.mode = 'aliado'; if (state.session) setScreen('partner-dashboard'); else { state.authIntent = 'ally'; state.authTab = 'register'; setScreen('auth'); }
-        });
-
-        const openAura = (seedText) => {
-          state.auraOpen = true;
-          if (seedText) {
-            state.auraMessages.push({ from: 'user', text: seedText });
-            state.auraMessages.push({ from: 'aura', text: `Para “${seedText}” te propongo empezar por ${activeRest.name} (${activeRest.cuisine}) y sumar traslado Hype. ¿Lo armamos para ${state.guests} personas hoy?` });
-          }
-          renderAfterPhone();
-        };
-        const runAuraSearch = () => {
-          const input = document.getElementById('aura-search-input');
-          const query = (input?.value || '').trim();
-          state.auraDraft = query;
-          const result = window.HypeServices.classifySearch(query);
-          if (result.kind === 'place') {
-            const match = Object.values(RESTAURANTS).find(r => query.toLowerCase().includes(r.short.toLowerCase()));
-            if (match) { state.selectedPinId = match.id; state.pinCardMinimized = false; mapState.lastFocusedKey = null; }
-            state.searchFeedback = `Mapa filtrado: ${query}`;
-            state.auraOpen = false;
-            renderAfterPhone();
-          } else {
-            state.searchFeedback = '';
-            openAura(query || null);
-          }
-        };
-        document.getElementById('aura-orb-btn')?.addEventListener('click', () => openAura(null));
-        document.getElementById('aura-search-submit')?.addEventListener('click', runAuraSearch);
-        document.getElementById('aura-search-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') runAuraSearch(); });
-        document.getElementById('close-aura')?.addEventListener('click', () => { state.auraOpen = false; renderAfterPhone(); });
-        const sendAuraChat = () => {
-          const input = document.getElementById('aura-chat-input');
-          const text = (input?.value || '').trim();
-          if (!text) return;
-          state.auraMessages.push({ from: 'user', text });
-          state.auraMessages.push({ from: 'aura', text: 'Lo reviso contra el catálogo activo de Hype y te confirmo disponibilidad antes de reservar. ¿Fecha, personas y alguna alergia?' });
-          renderAfterPhone();
-        };
-        document.getElementById('aura-chat-send')?.addEventListener('click', sendAuraChat);
-        document.getElementById('aura-chat-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendAuraChat(); });
-
-        const openQuickTaxi = () => { state.hxDrawerOpen = false; state.quickTaxiSheet = true; renderAfterPhone(); };
-        document.getElementById('pin-taxi-direct')?.addEventListener('click', openQuickTaxi);
-        document.getElementById('bottom-floating-taxi-fab')?.addEventListener('click', openQuickTaxi);
-        document.getElementById('close-qtaxi')?.addEventListener('click', () => { state.quickTaxiSheet = false; renderAfterPhone(); });
-        document.getElementById('qtaxi-book-table-first')?.addEventListener('click', () => {
-          state.quickTaxiSheet = false;
-          state.restaurant = activeRest.name;
-          state.paymentVariant = activeRest.variant;
-          state.checkoutStep = 'form';
-          setScreen('checkout');
-        });
-        document.getElementById('qtaxi-confirm-now')?.addEventListener('click', () => {
-          state.quickTaxiSheet = false;
-          state.restaurant = activeRest.name;
-          state.taxiTimingMode = 'now';
-          state.taxiDecision = 'added';
-          state.checkoutStep = 'final_pass';
-          setScreen('checkout');
-        });
-        document.getElementById('home-open-date')?.addEventListener('click', () => {
-          state.showDateModal = true;
-          setScreen('detail');
-        });
-        document.getElementById('go-account-btn')?.addEventListener('click', () => setScreen('account'));
-        document.getElementById('go-checkout-fab')?.addEventListener('click', () => setScreen('checkout'));
-
-      } else if (state.screen === 'account') {
-        const p = promos[state.promoIndex];
-        box.innerHTML = `
-          <div id="acc-scroll" class="flex-1 overflow-y-auto px-3.5 pt-3 pb-24 space-y-3.5 text-xs">
-            <!-- Tarjeta unificada: perfil (1) + sesión (3) + modo de cuenta (4) -->
-            <div class="lg-float-card rounded-3xl p-3.5 space-y-3.5">
-            <div id="acc-header" class="flex items-center justify-between transition-all duration-200">
-              <div class="flex items-center gap-2.5">
-                <button id="acc-back-home" class="w-8 h-8 rounded-full lg-fab flex items-center justify-center">${ic('arrowLeft', 'w-4 h-4')}</button>
-                <div>
-                  <div class="${state.accountCompact ? 'text-sm' : 'text-base'} font-bold">${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? escHtml(acc.name) : 'Invitado'; })()}</div>
-                  ${state.accountCompact ? '' : `<div class="text-xs lg-muted">${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); return acc ? escHtml(acc.email) : 'Explora sin cuenta · regístrate cuando quieras'; })()}</div>`}
-                </div>
-              </div>
-              <div class="flex items-center gap-2">
-                <span class="text-xs lg-pill px-2.5 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
-                  ${ic('check', 'w-3 h-3')}<span>AA 4.8:1</span>
-                </span>
-                ${state.session ? `<span class="maleta-avatar ${roleSuitcaseClass()}"></span>` : `<div class="w-10 h-10 rounded-full flex items-center justify-center shadow-md border border-white/70" style="background:#0E8345; color:#FFFFFF;">${ic('user', 'w-5 h-5')}</div>`}
-              </div>
-            </div>
-            <div class="border-t border-white/25"></div>
-            <!-- Sesión dentro de la tarjeta unificada -->
-
-            <div class="space-y-2.5">
-              ${(() => {
-                const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId);
-                return acc ? `
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="min-w-0"><div class="font-bold truncate">${escHtml(acc.name)}</div>
-                    <div class="lg-muted truncate">${escHtml(acc.email)} · sesión iniciada</div></div>
-                    <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${Object.values(acc.lines).some(l => l.status === 'ACTIVE') ? 'ALIADO ACTIVO' : Object.keys(acc.lines).length ? 'EN REVISIÓN' : 'EXPLORADOR'}</span>
-                  </div>
-                  <button id="acc-logout" class="w-full py-2.5 rounded-full lg-fab font-bold">Cerrar sesión</button>`
-                : `
-                  <div><div class="font-bold">Sin sesión</div>
-                  <div class="lg-muted">Explora el mapa y los servicios sin cuenta. Regístrate solo cuando quieras reservar o colaborar como aliado.</div></div>
-                  <button id="acc-open-auth" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Registrarme / Iniciar sesión</button>`;
-              })()}
-            </div>
-            <div class="border-t border-white/25"></div>
-            <!-- Modo de cuenta dentro de la tarjeta unificada -->
-            <div class="space-y-2.5">
-              <div class="flex items-center justify-between gap-2">
-                <div>
-                  <div class="font-bold">Modo de cuenta</div>
-                  <div class="lg-muted">Una sola cuenta para explorar y colaborar</div>
-                </div>
-                <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${(() => { const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId); if (!acc) return 'INVITADO'; const ls = Object.values(acc.lines); return ls.some(l => l.status === 'ACTIVE') ? 'ALIADO ACTIVO' : ls.length ? 'EN REVISIÓN' : 'SIN LÍNEAS'; })()}</span>
-              </div>
-              <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
-                <button data-account-mode="explorador" class="account-mode-btn py-2 rounded-full font-bold ${(!state.session || state.accountMode === 'explorador') ? 'lg-pill-active' : 'lg-muted'}">Explorador</button>
-                <button data-account-mode="aliado" class="account-mode-btn py-2 rounded-full font-bold ${(state.session && state.accountMode === 'aliado') ? 'lg-pill-active' : 'lg-muted'}">Colaborador / Aliado</button>
-              </div>
-              ${!state.session ? '<div class="lg-muted">Como invitado solo exploras. Para colaborar como aliado primero crea tu cuenta o inicia sesión; Aura te entrevista después.</div>' : state.accountMode === 'aliado' ? '<button id="acc-open-interview" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Entrevista multicategoría de Aliado</button><button id="acc-open-dashboard" class="w-full py-2.5 rounded-full lg-fab font-bold">Mi dashboard de Aliado</button><button id="acc-open-onboarding" class="w-full py-2.5 rounded-full lg-fab font-bold">Registro Aliado / Staff (clásico)</button>' : ''}
-            </div>
-            </div>
-            <!-- Tarjeta 2: acciones rápidas, después de la unificada -->
-            <div class="grid grid-cols-3 gap-2.5 text-center">
-              <button id="acc-go-res" class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
-                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('utensils', 'w-4 h-4')}</span>
-                <span>Reservas</span>
-              </button>
-              <button id="acc-go-rides" class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
-                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('taxi', 'w-4 h-4')}</span>
-                <span>Viajes</span>
-              </button>
-              <div class="lg-float-card hover-lift p-3 rounded-2xl flex flex-col items-center gap-1.5 font-semibold">
-                <span class="w-9 h-9 rounded-xl lg-icon-orb flex items-center justify-center">${ic('wallet', 'w-4 h-4')}</span>
-                <span>Billetera</span>
-              </div>
+                </div>`}
             </div>
 
-            <!-- Floating Emerald Allergy Card (Checked by Default) -->
-            <div class="lg-emerald rounded-2xl p-3.5 space-y-2.5">
-              <div class="flex items-start gap-2.5">
-                <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('leaf', 'w-4 h-4')}</span>
-                <div>
-                  <div class="font-bold">Alergias de tu perfil (Por defecto)</div>
-                  <div class="opacity-85">Marcadas automáticamente al reservar mesa</div>
-                </div>
-              </div>
-              <div class="flex flex-wrap gap-1.5">
-                ${ALL_PROFILE_ALLERGIES.map(alg => {
-                  const isOn = state.profileAllergies.includes(alg);
-                  return `
-                    <button data-palg="${alg}" class="prof-alg-btn px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1 transition ${isOn ? 'lg-pill-active' : 'lg-pill opacity-75'}">
-                      ${ic(isOn ? 'check' : 'plus', 'w-3 h-3')}<span>${alg}</span>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-
-            <!-- Floating Single Promo Carousel Card -->
-            ${state.promoDismissed ? '' : `
-              <div class="lg-float-card rounded-2xl p-3 space-y-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-bold inline-flex items-center gap-1.5">${ic('sparkles', 'w-3.5 h-3.5')}<span>${p.title}</span></span>
-                  <div class="flex items-center gap-1 shrink-0">
-                    <button id="prev-promo" class="lg-fab w-6 h-6 rounded-full flex items-center justify-center">${ic('chevLeft', 'w-3.5 h-3.5')}</button>
-                    <span class="font-mono px-1">${p.badge}</span>
-                    <button id="next-promo" class="lg-fab w-6 h-6 rounded-full flex items-center justify-center">${ic('chevRight', 'w-3.5 h-3.5')}</button>
-                    <button id="close-promo" class="w-6 h-6 rounded-full flex items-center justify-center opacity-70">${ic('close', 'w-3.5 h-3.5')}</button>
-                  </div>
-                </div>
-                <p class="lg-muted">${p.desc}</p>
-              </div>
-            `}
-
-            <!-- Floating Category Cards -->
+            ${acc && state.profileOpen ? `
             <div class="space-y-1.5">
-              <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Movilidad y Experiencias</div>
-              <div class="lg-float-card rounded-2xl divide-y divide-white/25">
-                <div class="p-3 flex items-center justify-between">
-                  <span class="inline-flex items-center gap-2.5">${ic('utensils', 'w-4 h-4')}<span>Mis reservas para salir a comer</span></span>
-                  <span class="font-semibold inline-flex items-center gap-1">1 activa ${ic('chevRight', 'w-3.5 h-3.5')}</span>
-                </div>
-                <div class="p-3 flex items-center justify-between">
-                  <span class="inline-flex items-center gap-2.5">${ic('taxi', 'w-4 h-4')}<span>Mis viajes y taxis programados</span></span>
-                  ${ic('chevRight', 'w-3.5 h-3.5 opacity-60')}
-                </div>
-                <div class="p-3 flex items-center justify-between">
-                  <span class="inline-flex items-center gap-2.5">${ic('heart', 'w-4 h-4')}<span>Restaurantes y destinos guardados</span></span>
-                  ${ic('chevRight', 'w-3.5 h-3.5 opacity-60')}
-                </div>
+              <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Mi perfil</div>
+              <div class="lg-float-card rounded-3xl p-4 space-y-3">
+                <div class="font-bold">Datos personales</div>
+                <label class="block space-y-1"><span class="font-semibold">Nombre</span>
+                  <input id="profile-name" value="${escHtml(acc.name)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="name" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Cumpleaños</span>
+                  <input id="profile-birthday" type="date" value="${escHtml(acc.profile.birthday)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Correo electrónico</span>
+                  <input id="profile-email" type="email" value="${escHtml(acc.email)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="email" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Número de teléfono</span>
+                  <input id="profile-phone" type="tel" value="${escHtml(acc.profile.phone || acc.whatsapp || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="tel" /></label>
               </div>
-            </div>
+              <div class="lg-float-card rounded-3xl p-4 space-y-2">
+                <div class="font-bold">Datos de pago</div>
+                <div class="flex justify-between gap-3 py-1"><span class="lg-muted">HYPE WALLET</span><strong>En la pantalla inicial</strong></div>
+                <div class="flex justify-between gap-3 py-1"><span class="lg-muted">Método de pago</span><strong>Sin método guardado</strong></div>
+              </div>
+              <div class="lg-float-card rounded-3xl p-4 space-y-2">
+                <div class="font-bold">Historial</div>
+                <div class="lg-fab rounded-2xl p-3"><strong>Reservas</strong><div class="lg-muted">${reservas.length ? reservas.map(ps => escHtml(ps.name) + ' · ' + escHtml(ps.folio) + ' · ' + escHtml(ps.status)).join('<br>') : 'Aún no tienes reservas en tu historial.'}</div></div>
+                <div class="lg-fab rounded-2xl p-3"><strong>Viajes</strong><div class="lg-muted">${viajes.length ? viajes.map(ps => escHtml(ps.name) + ' · ' + escHtml(ps.folio) + ' · ' + escHtml(ps.status)).join('<br>') : 'Aún no tienes viajes en tu historial.'}</div></div>
+              </div>
+              <button id="acc-logout" class="w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
+            </div>` : ''}
 
             <div class="space-y-1.5">
-              <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Cuenta y Seguridad</div>
-              <div class="lg-float-card rounded-2xl divide-y divide-white/25">
-                <div class="p-3 flex items-center justify-between">
-                  <div class="flex items-center gap-2.5">
-                    ${ic('shield', 'w-4 h-4')}
-                    <div>
-                      <div class="font-semibold">Cuenta y seguridad HX</div>
-                      <div class="lg-muted">Configuración unificada</div>
-                    </div>
-                  </div>
-                  ${ic('chevRight', 'w-3.5 h-3.5 opacity-60')}
+              <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Preferencias</div>
+              <div class="lg-float-card rounded-3xl p-4 space-y-3">
+                <div>
+                  <div class="font-bold">Alergias alimentarias</div>
+                  <div class="lg-muted">${allergies.length ? 'Seleccionaste ' + allergies.length + (allergies.length === 1 ? ' alergia: ' : ' alergias: ') + escHtml(allergies.join(', ')) + '.' : 'Sin alergias guardadas. Nada viene preseleccionado: tú eliges qué guardar en tu perfil.'}</div>
                 </div>
-                <div class="p-3 flex items-center justify-between">
-                  <span class="inline-flex items-center gap-2.5">${ic('help', 'w-4 h-4')}<span>Ayuda con Viajes o Reservas</span></span>
-                  ${ic('chevRight', 'w-3.5 h-3.5 opacity-60')}
+                <div class="flex flex-wrap gap-1.5">
+                  ${ALL_PROFILE_ALLERGIES.concat(customAllergies).map(alg => {
+                    const isOn = allergies.includes(alg);
+                    return `<button data-palg="${escHtml(alg)}" class="prof-alg-btn px-3 py-2.5 rounded-full font-bold inline-flex items-center gap-1 ${isOn ? 'lg-pill-active' : 'lg-pill'}" aria-pressed="${isOn}">${isOn ? '✓ ' : ''}${escHtml(alg)}</button>`;
+                  }).join('')}
+                  <button id="allergy-other-toggle" class="px-3 py-2.5 rounded-full font-bold ${state.allergyOtherOpen ? 'lg-pill-active' : 'lg-pill'}" aria-pressed="${state.allergyOtherOpen}">Otros</button>
                 </div>
+                ${state.allergyOtherOpen ? `
+                <div class="space-y-2">
+                  <input id="allergy-other-input" type="text" placeholder="Escribe tu alergia en específico" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" />
+                  <button id="allergy-other-add" class="w-full py-2.5 rounded-full lg-fab font-bold">Agregar alergia</button>
+                </div>` : ''}
+                ${allergies.length ? `<button id="save-allergies" class="w-full py-2.5 rounded-full lg-pill-active font-bold">${acc ? 'Guardar en mi perfil' : 'Guardar al crear mi cuenta'}</button>` : ''}
               </div>
             </div>
-          </div>
 
-          <!-- FLOATING ACTION CAPSULE AT BOTTOM OF ACCOUNT -->
-          <div class="absolute bottom-3 inset-x-4 z-10">
-            <button id="test-sync-checkout" class="w-full py-2.5 px-4 rounded-full lg-pill-active font-semibold text-xs shadow-xl flex items-center justify-between active:scale-95 transition">
-              <span class="inline-flex items-center gap-2">${ic('leaf', 'w-4 h-4')}<span>Aplicar ${state.profileAllergies.length} alergias en mi reserva</span></span>
-              ${ic('arrowRight', 'w-4 h-4')}
-            </button>
+            <div class="lg-float-card rounded-3xl p-4 flex items-center gap-3">
+              <div class="flex-1 min-w-0">
+                <div class="font-bold">${isCollab ? 'Perfil de colaborador' : '¿Ofreces un servicio?'}</div>
+                <div class="lg-muted">${isCollab
+                  ? `Una sola cuenta con ${acc.services.length} ${acc.services.length === 1 ? 'servicio' : 'servicios'}. Agrega más, edita precios y horarios, y escanea pases QR desde tu panel.`
+                  : 'Únete como colaborador con la misma cuenta. Aura te entrevista después de registrarte.'}</div>
+              </div>
+              <button id="acc-collab-cta" class="px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">${isCollab ? 'Abrir mi panel' : 'Quiero colaborar'}</button>
+            </div>
           </div>
         `;
 
-        const scroller = document.getElementById('acc-scroll');
-        scroller?.addEventListener('scroll', () => {
-          const shouldCompact = scroller.scrollTop > 22;
-          if (shouldCompact !== state.accountCompact) {
-            state.accountCompact = shouldCompact;
-            const hdr = document.getElementById('acc-header');
-            if (hdr) hdr.className = `lg-float-island rounded-2xl px-3.5 ${shouldCompact ? 'py-2' : 'py-3.5'} flex items-center justify-between transition-all duration-200`;
-          }
-        });
         document.getElementById('acc-back-home')?.addEventListener('click', () => setScreen('home'));
-        document.getElementById('acc-go-res')?.addEventListener('click', () => setScreen('checkout'));
-        document.getElementById('acc-go-rides')?.addEventListener('click', () => setScreen('home'));
+        document.getElementById('acc-explore')?.addEventListener('click', () => setScreen('home'));
+        document.getElementById('acc-open-auth')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
+        document.getElementById('acc-open-login')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'login'; setScreen('auth'); });
+        document.getElementById('profile-toggle')?.addEventListener('click', () => { state.profileOpen = !state.profileOpen; renderAfterPhone(); });
+        document.getElementById('profile-avatar-btn')?.addEventListener('click', () => document.getElementById('profile-photo-input')?.click());
+        document.getElementById('profile-photo-input')?.addEventListener('change', async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          if (file.type && !file.type.startsWith('image/')) {
+            state.accountNotice = 'Ese archivo no es una imagen. Elige una foto de tu dispositivo.';
+            renderAfterPhone(); return;
+          }
+          const dataUrl = await shrinkImageFile(file, 256);
+          if (!dataUrl) { state.accountNotice = 'No se pudo cargar esa imagen. Prueba con otra foto.'; renderAfterPhone(); return; }
+          if (acc) { acc.profile.photo = dataUrl; savePartnerRegistry(); state.accountNotice = 'Foto de perfil actualizada.'; }
+          else { state.guestPhoto = dataUrl; state.accountNotice = 'Foto lista. Crea tu cuenta para guardarla en tu perfil.'; }
+          renderAfterPhone();
+        });
+        document.getElementById('profile-photo-remove')?.addEventListener('click', () => {
+          if (acc) { acc.profile.photo = ''; savePartnerRegistry(); }
+          state.guestPhoto = '';
+          state.accountNotice = 'Foto eliminada. Se muestran tus iniciales.';
+          renderAfterPhone();
+        });
+        const profileField = (id, apply) => document.getElementById(id)?.addEventListener('input', (e) => {
+          if (!acc) return;
+          apply(e.target.value);
+          savePartnerRegistry();
+        });
+        profileField('profile-name', v => { acc.name = v; });
+        profileField('profile-birthday', v => { acc.profile.birthday = v; });
+        profileField('profile-email', v => { acc.email = v.trim().toLowerCase(); });
+        profileField('profile-phone', v => { acc.profile.phone = v; acc.whatsapp = v; });
+        const setAllergies = (next) => {
+          if (acc) { acc.profile.allergies = next; savePartnerRegistry(); }
+          state.profileAllergies = next.slice();
+          state.checkedBookingProfileAllergies = next.slice();
+        };
         box.querySelectorAll('.prof-alg-btn').forEach(b => {
           b.addEventListener('click', () => {
             const alg = b.dataset.palg;
-            if (state.profileAllergies.includes(alg)) {
-              state.profileAllergies = state.profileAllergies.filter(x => x !== alg);
-              state.checkedBookingProfileAllergies = state.checkedBookingProfileAllergies.filter(x => x !== alg);
-            } else {
-              state.profileAllergies.push(alg);
-              if (!state.checkedBookingProfileAllergies.includes(alg)) state.checkedBookingProfileAllergies.push(alg);
-            }
+            setAllergies(allergies.includes(alg) ? allergies.filter(x => x !== alg) : allergies.concat([alg]));
             renderAfterPhone();
           });
         });
-        box.querySelectorAll('.account-mode-btn').forEach(b => {
-          b.addEventListener('click', () => {
-            if (b.dataset.accountMode === 'aliado' && !state.session) {
-              state.authIntent = 'ally'; state.authTab = 'register'; setScreen('auth'); return;
-            }
-            state.accountMode = b.dataset.accountMode;
-            state.partnerDraft.identity.mode = state.accountMode;
-            renderAfterPhone();
-          });
+        document.getElementById('allergy-other-toggle')?.addEventListener('click', () => {
+          state.allergyOtherOpen = !state.allergyOtherOpen;
+          renderAfterPhone();
+          if (state.allergyOtherOpen) document.getElementById('allergy-other-input')?.focus({ preventScroll: true });
         });
-        document.getElementById('acc-open-onboarding')?.addEventListener('click', () => setScreen('onboarding'));
-        document.getElementById('acc-open-interview')?.addEventListener('click', () => setScreen(state.session ? 'partner-interview' : 'auth'));
-        document.getElementById('acc-open-dashboard')?.addEventListener('click', () => setScreen(state.session ? 'partner-dashboard' : 'auth'));
-        document.getElementById('acc-open-auth')?.addEventListener('click', () => { state.authIntent = 'explorer'; setScreen('auth'); });
+        const addOtherAllergy = () => {
+          const v = (document.getElementById('allergy-other-input')?.value || '').trim();
+          if (!v) return;
+          if (!allergies.includes(v)) setAllergies(allergies.concat([v]));
+          state.allergyOtherOpen = false;
+          renderAfterPhone();
+        };
+        document.getElementById('allergy-other-add')?.addEventListener('click', addOtherAllergy);
+        document.getElementById('allergy-other-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') addOtherAllergy(); });
+        document.getElementById('save-allergies')?.addEventListener('click', () => {
+          if (acc) { state.accountNotice = 'Tus alergias quedaron guardadas en tu perfil.'; renderAfterPhone(); }
+          else {
+            state.intent = 'Guardar mis alergias en mi perfil';
+            state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth');
+          }
+        });
+        document.getElementById('acc-collab-cta')?.addEventListener('click', () => {
+          if (isCollab) { state.accountMode = 'aliado'; setScreen('partner-dashboard'); }
+          else if (acc) { state.accountMode = 'aliado'; setScreen('partner-interview'); }
+          else { state.authIntent = 'ally'; state.authTab = 'register'; setScreen('auth'); }
+        });
         document.getElementById('acc-logout')?.addEventListener('click', () => {
-          state.session = window.HypeServices.logoutSession();
-          saveSession(); state.authMessage = 'Sesión cerrada. Puedes registrar otra cuenta o iniciar sesión.';
+          state.session = H.logoutSession();
+          saveSession();
+          state.profileOpen = false;
+          state.accountNotice = '';
+          state.authMessage = 'Sesión cerrada. Puedes registrar otra cuenta o iniciar sesión.';
           setScreen('auth');
         });
-        document.getElementById('test-sync-checkout')?.addEventListener('click', () => {
-          state.checkedBookingProfileAllergies = [...state.profileAllergies];
-          state.checkoutStep = 'form';
-          setScreen('checkout');
-        });
-        document.getElementById('prev-promo')?.addEventListener('click', () => { state.promoIndex = (state.promoIndex + promos.length - 1) % promos.length; renderAfterPhone(); });
-        document.getElementById('next-promo')?.addEventListener('click', () => { state.promoIndex = (state.promoIndex + 1) % promos.length; renderAfterPhone(); });
-        document.getElementById('close-promo')?.addEventListener('click', () => { state.promoDismissed = true; renderAfterPhone(); });
 
       } else if (['auth', 'partner-interview', 'admin-review', 'partner-dashboard', 'ally-profile'].includes(state.screen)) {
         const H = window.HypeServices;
@@ -1582,20 +1097,28 @@
           if (!state.authIntent) state.authIntent = (state.screen === 'partner-interview' || state.screen === 'partner-dashboard') ? 'ally' : 'explorer';
           const allyMode = state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard';
           box.innerHTML = `
-            ${header(isRegister ? (allyMode ? 'Crear cuenta de Colaborador / Aliado' : 'Crear tu cuenta de Explorador') : (allyMode ? 'Iniciar sesión como Aliado' : 'Iniciar sesión como Explorador'), allyMode ? 'Gestionas el servicio que se oferta · Aura te entrevista por categoría' : 'Reservas, favoritos y experiencias en Acapulco')}
+            <div class="px-3 pt-3 pb-1 shrink-0 z-10">
+              <div class="relative flex items-center justify-center min-h-[44px]">
+                <button class="back-home-btn absolute left-0 w-10 h-10 rounded-full lg-fab flex items-center justify-center" aria-label="Volver al mapa">${ic('arrowLeft', 'w-4 h-4')}</button>
+                <h2 class="font-bold text-base text-center">${isRegister ? (allyMode ? 'Crear Cuenta de Colaborador' : 'Crear Cuenta') : 'Iniciar sesión'}</h2>
+              </div>
+            </div>
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
-              <div class="flex flex-col items-center gap-1 py-1">
-                <span class="maleta-avatar ${allyMode ? 'maleta-aliado' : ''}" style="width:52px;height:68px"></span>
-                <div class="text-lg tracking-wide"><strong class="${allyMode ? 'text-[#6b3410]' : ''}">HYPE</strong> <span class="font-light tracking-[0.18em] ${allyMode ? 'text-[#b07d2b]' : ''}">XPERIENCE</span></div>
-                <div class="lg-muted">${allyMode ? 'Colaborador / Aliado · piel lisa' : 'Explorador · Acapulco'}</div>
+              <div class="flex flex-col items-center gap-1.5 py-1">
+                ${abrazoMark('w-16 h-16')}
+                <div class="hx-wordmark text-base"><strong>HYPE</strong> <span>XPERIENCE</span></div>
+              </div>
+              ${state.intent ? `<div class="lg-float-card rounded-2xl p-3.5">
+                <div class="font-bold uppercase tracking-wider" style="color:#d8b45a">Tu plan se conserva</div>
+                <div>“${escHtml(state.intent)}”. Al terminar vuelves al mapa y sigues donde ibas.</div>
+              </div>` : ''}
+              <div class="flex items-center justify-between px-1">
+                <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${allyMode ? 'COLABORADOR' : 'EXPLORADOR'}</span>
+                <button data-auth-intent="${allyMode ? 'explorer' : 'ally'}" class="auth-intent-btn font-bold underline underline-offset-2">${allyMode ? 'Soy explorador' : 'Quiero colaborar'}</button>
               </div>
               <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
-                <button data-auth-intent="explorer" class="auth-intent-btn py-2 rounded-full font-bold ${!allyMode ? 'lg-pill-active' : 'lg-muted'}">Explorador</button>
-                <button data-auth-intent="ally" class="auth-intent-btn py-2 rounded-full font-bold ${allyMode ? 'lg-pill-active' : 'lg-muted'}">Colaborador / Aliado</button>
-              </div>
-              <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
-                <button data-auth-tab="register" class="auth-tab-btn py-2 rounded-full font-bold ${isRegister ? 'lg-pill-active' : 'lg-muted'}">Registrarme</button>
-                <button data-auth-tab="login" class="auth-tab-btn py-2 rounded-full font-bold ${!isRegister ? 'lg-pill-active' : 'lg-muted'}">Iniciar sesión</button>
+                <button data-auth-tab="register" class="auth-tab-btn py-2.5 rounded-full font-bold ${isRegister ? 'lg-pill-active' : 'lg-muted'}" aria-selected="${isRegister}">Crear Cuenta</button>
+                <button data-auth-tab="login" class="auth-tab-btn py-2.5 rounded-full font-bold ${!isRegister ? 'lg-pill-active' : 'lg-muted'}" aria-selected="${!isRegister}">Iniciar sesión</button>
               </div>
               ${state.authMessage ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.authMessage)}</div>` : ''}
               <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
@@ -1616,24 +1139,23 @@
                 ${isRegister ? `
                 <label class="flex items-start gap-2.5 cursor-pointer">
                   <input id="auth-terms" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" ${state.termsChecked ? 'checked' : ''} />
-                  <span>Acepto los <button type="button" data-legal="terminos" class="legal-link font-bold underline underline-offset-2">Términos y Condiciones</button> y el <button type="button" data-legal="privacidad" class="legal-link font-bold underline underline-offset-2">Aviso de Privacidad</button>${allyMode ? ' y el <button type="button" data-legal="contrato-aliado" class="legal-link font-bold underline underline-offset-2">Contrato de Aliado</button>' : ''}.</span>
+                  <span>Acepto los <button type="button" data-legal="terminos" class="legal-link font-bold underline underline-offset-2">Términos y Condiciones</button> y el <button type="button" data-legal="privacidad" class="legal-link font-bold underline underline-offset-2">Aviso de Privacidad</button>${allyMode ? ' y el <button type="button" data-legal="contrato-aliado" class="legal-link font-bold underline underline-offset-2">Contrato de Colaborador</button>' : ''}.</span>
                 </label>
                 <label class="flex items-start gap-2.5 cursor-pointer">
                   <input id="auth-marketing" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" ${state.marketingChecked ? 'checked' : ''} />
                   <span>Quiero recibir avisos comerciales y promociones. <span class="lg-muted">(Opcional, puedes negarte sin afectar tu cuenta.)</span></span>
                 </label>` : ''}
-                <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (allyMode ? 'Crear cuenta y empezar entrevista' : 'Crear cuenta de Explorador') : (allyMode ? 'Entrar a mi cuenta de Aliado' : 'Entrar como Explorador')}</button>
-                <div class="lg-muted">${allyMode ? 'Aura te entrevista por las categorías que operes: movilidad, mesas, mar, playa, eventos o estancias. One By Pro acepta cada línea antes de ofertarla.' : 'Una sola cuenta: si después operas un servicio, cambias a Colaborador / Aliado desde tu perfil sin crear otra cuenta.'}</div>
+                <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (allyMode ? 'Crear cuenta y hablar con Aura' : 'Crear cuenta de Explorador') : 'Iniciar sesión'}</button>
+                <button id="auth-explore" class="w-full py-3 rounded-full lg-fab font-bold">Explorar sin cuenta</button>
               </div>
-              <button id="auth-explore" class="w-full py-3 rounded-full lg-fab font-bold">Explorar sin cuenta</button>
               ${state.legalDoc ? `<div class="lg-float-card rounded-3xl p-4 space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
-                  <div class="font-bold text-sm">${state.legalDoc === 'terminos' ? 'Términos y Condiciones' : state.legalDoc === 'privacidad' ? 'Aviso de Privacidad' : 'Contrato de Aliado'}</div>
+                  <div class="font-bold text-sm">${state.legalDoc === 'terminos' ? 'Términos y Condiciones' : state.legalDoc === 'privacidad' ? 'Aviso de Privacidad' : 'Contrato de Colaborador'}</div>
                   <button id="legal-close" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center">${ic('close', 'w-3.5 h-3.5')}</button>
                 </div>
                 <div class="lg-muted">Versión 2026-12-13 · Borrador para revisión legal antes del lanzamiento.</div>
                 ${state.legalDoc === 'terminos' ? `
-                  <p><strong>1. Servicio.</strong> HYPE XPERIENCE es una plataforma que conecta Exploradores con Aliados verificados de servicios turísticos en Acapulco. El servicio lo presta el Aliado; la plataforma gestiona reserva, pago y comprobante.</p>
+                  <p><strong>1. Servicio.</strong> HYPE XPERIENCE es una plataforma que conecta Exploradores con colaboradores verificados de servicios turísticos en Acapulco. El servicio lo presta el colaborador; la plataforma gestiona reserva, pago y comprobante.</p>
                   <p><strong>2. Precios.</strong> Todo precio se muestra en MXN con IVA incluido y costo total antes de pagar, conforme a la Ley Federal de Protección al Consumidor.</p>
                   <p><strong>3. Cancelación.</strong> Cada servicio muestra su política de cancelación y reembolso antes de la compra; el comprobante electrónico detalla servicio, fecha, total y proveedor.</p>
                   <p><strong>4. Cuenta.</strong> Eres responsable de tu contraseña. Puedes cerrar tu cuenta y ejercer tus derechos ARCO en cualquier momento.</p>`
@@ -1645,7 +1167,7 @@
                 : `
                   <p><strong>1. Verificación.</strong> Cada línea de servicio se activa solo tras evidencia y aceptación de One By Pro. Solo líneas ACTIVE se ofertan.</p>
                   <p><strong>2. Comisión.</strong> 5% los primeros 30 días desde la activación y 10% desde el día 31, sobre el precio con IVA; las propinas son 100% del personal.</p>
-                  <p><strong>3. Precios y cupo.</strong> El Aliado mantiene precios, horarios y capacidad reales y actualizados; la plataforma muestra el total al Explorador.</p>
+                  <p><strong>3. Precios y cupo.</strong> El colaborador mantiene precios, horarios y capacidad reales y actualizados; la plataforma muestra el total al Explorador.</p>
                   <p><strong>4. Pagos.</strong> Liquidación periódica por SPEI a la CLABE registrada o Stripe Connect, con comprobante por corte.</p>`}
                 <div class="grid grid-cols-2 gap-2 pt-1">
                   <button id="legal-decline" class="py-2.5 rounded-full lg-fab font-bold">No acepto</button>
@@ -1716,14 +1238,25 @@
             state.authMessage = '';
             savePartnerRegistry(); saveSession();
             const acc = state.partnerRegistry.find(a => a.id === res.session.accountId);
-            const hasActive = acc && Object.values(acc.lines).some(l => l.status === 'ACTIVE');
-            if (state.authIntent === 'ally' || state.authIntent === 'interview') {
+            if (acc) {
+              H.ensureAccountShape(acc);
+              if (isRegister && state.guestPhoto && !acc.profile.photo) acc.profile.photo = state.guestPhoto;
+              if (isRegister && state.profileAllergies.length && !acc.profile.allergies.length) {
+                acc.profile.allergies = state.profileAllergies.slice();
+              }
+              state.profileAllergies = acc.profile.allergies.slice();
+              state.checkedBookingProfileAllergies = acc.profile.allergies.slice();
+              savePartnerRegistry();
+            }
+            if (state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard') {
               state.accountMode = 'aliado';
-              setScreen(hasActive ? 'partner-dashboard' : 'partner-interview');
-            } else if (state.authIntent === 'dashboard') {
-              state.accountMode = 'aliado'; setScreen('partner-dashboard');
+              setScreen('partner-dashboard');
             } else {
-              state.accountMode = 'explorador'; setScreen('account');
+              state.accountMode = 'explorador';
+              state.searchFeedback = state.intent
+                ? 'Listo. Conservé tu plan: “' + state.intent + '”. Ya puedes reservar y usar Servicios, HYPE WALLET y Taxi.'
+                : 'Listo. Ya puedes reservar y usar Servicios, HYPE WALLET y Taxi.';
+              setScreen('home');
             }
             state.authIntent = null;
           });
@@ -1732,7 +1265,7 @@
 
           const lines = Object.values(myAccount.lines);
           box.innerHTML = `
-            ${header('Entrevista de Aliado', 'Aura entrevista · una cuenta, todas tus categorías')}
+            ${header('Entrevista de Colaborador', 'Aura entrevista · una cuenta, todas tus categorías')}
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               <div class="lg-float-card rounded-2xl p-3 flex gap-2.5">
                 <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('sparkles', 'w-4 h-4')}</span>
@@ -1780,7 +1313,7 @@
                   : `<div class="lg-muted font-semibold">${line.status === 'PENDING_REVIEW' ? 'En revisión de One By Pro.' : line.status === 'ACTIVE' ? 'Activa: ya aparece en el mapa y en tu dashboard.' : 'Pausada por el administrador.'}</div>`}
                 </div>`;
               }).join('')}
-              <button id="int-go-dashboard" class="w-full py-3 rounded-full lg-fab font-bold">Ver mi dashboard de Aliado</button>
+              <button id="int-go-dashboard" class="w-full py-3 rounded-full lg-fab font-bold">Ver mi panel de colaborador</button>
               <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
             </div>`;
           const syncIdentity = () => {
@@ -1822,7 +1355,7 @@
             .filter(line => line.status !== 'DRAFT' || line.declineReason)
             .map(line => ({ acc, line })));
           box.innerHTML = `
-            ${header('Admin One By Pro', 'Interruptor de registros de aliados · acceso separado')}
+            ${header('Admin One By Pro', 'Interruptor de registros de colaboradores · acceso separado')}
             <div class="px-3.5 pt-2.5"><div class="lg-float-card rounded-2xl p-3 flex items-center gap-3">
               <span class="maleta-avatar maleta-admin" style="width:38px;height:50px"></span>
               <div><div class="font-bold text-xs">One By Pro · Administrador</div>
@@ -1858,6 +1391,26 @@
                   </div>
                 </div>`;
               }).join('') : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">No hay registros en revisión.</div>'}
+              ${(() => {
+                const svcRows = state.partnerRegistry.flatMap(acc => H.ensureAccountShape(acc).services
+                  .filter(svc => svc.status !== 'DRAFT')
+                  .map(svc => ({ acc, svc })));
+                return `<div class="lg-float-card rounded-2xl p-3"><strong>Servicios del colaborador.</strong><div class="lg-muted">Cada servicio nuevo entra a revisión, salvo que su categoría ya esté ACTIVE. Solo ACTIVE se ve en las tarjetas del explorador.</div></div>
+                ${svcRows.length ? svcRows.map(({ acc, svc }) => `
+                <div class="lg-float-card rounded-2xl p-3.5 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0"><div class="font-bold truncate">${escHtml(svc.name)}</div>
+                    <div class="lg-muted">${escHtml(acc.name)} · ${catTitle(svc.categoryId)} · ${escHtml(svc.type)} · ${moneyMXN(svc.price)} ${escHtml(svc.unit)}</div></div>
+                    ${statusChip(svc.status)}
+                  </div>
+                  <div class="lg-muted">${escHtml(H.scheduleText(svc))}${svc.detail ? ' · ' + escHtml(svc.detail) : ''}${svc.zone ? ' · ' + escHtml(svc.zone) : ''}</div>
+                  <div class="flex gap-1.5 flex-wrap">
+                    ${svc.status === 'PENDING_REVIEW' || svc.status === 'SUSPENDED' ? `<button data-admin-svc-accept="${acc.id}:${svc.id}" class="admin-svc-accept-btn px-4 py-2.5 rounded-full lg-pill-active font-bold">Aceptar servicio</button>` : ''}
+                    ${svc.status === 'PENDING_REVIEW' ? `<button data-admin-svc-decline="${acc.id}:${svc.id}" class="admin-svc-decline-btn px-4 py-2.5 rounded-full lg-fab font-bold">Declinar</button>` : ''}
+                    ${svc.status === 'ACTIVE' ? `<button data-admin-svc-pause="${acc.id}:${svc.id}" class="admin-svc-pause-btn px-4 py-2.5 rounded-full lg-fab font-bold">Pausar</button>` : ''}
+                  </div>
+                </div>`).join('') : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">No hay servicios en revisión.</div>'}`;
+              })()}
               <div class="lg-float-card rounded-2xl p-3.5 space-y-1.5">
                 <div class="font-bold">Auditoría</div>
                 ${state.partnerRegistry.flatMap(acc => acc.audit.map(a => ({ acc, a }))).slice(-8).reverse().map(({ acc, a }) =>
@@ -1873,6 +1426,15 @@
             H.adminReviewLine(acc, cat, decision, { admin: 'One By Pro', reason: reasonFor(b.dataset.adminToggle) });
             savePartnerRegistry(); renderAfterPhone();
           }));
+          const adminSvc = (selector, decision) => box.querySelectorAll(selector).forEach(b => b.addEventListener('click', () => {
+            const [accId, svcId] = (b.dataset.adminSvcAccept || b.dataset.adminSvcDecline || b.dataset.adminSvcPause).split(':');
+            const acc = state.partnerRegistry.find(a => a.id === accId);
+            if (acc) H.adminReviewService(acc, svcId, decision, { admin: 'One By Pro' });
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          adminSvc('.admin-svc-accept-btn', 'accept');
+          adminSvc('.admin-svc-decline-btn', 'decline');
+          adminSvc('.admin-svc-pause-btn', 'pause');
           box.querySelectorAll('.admin-decline-btn').forEach(b => b.addEventListener('click', () => {
             const [accId, cat] = b.dataset.adminDecline.split(':');
             const acc = state.partnerRegistry.find(a => a.id === accId);
@@ -1887,7 +1449,7 @@
           const cover = acc && line ? H.coverMedia(acc, line.categoryId) : null;
           const a = line?.answers || {};
           box.innerHTML = `
-            ${header(acc ? escHtml(acc.name) : 'Aliado', line ? catTitle(line.categoryId) + ' · ficha pública' : '')}
+            ${header(acc ? escHtml(acc.name) : 'Colaborador', line ? catTitle(line.categoryId) + ' · ficha pública' : '')}
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               ${cover ? `<img src="${cover.dataUrl}" alt="" class="w-full h-52 object-cover rounded-3xl" />`
                 : `<div class="lg-float-card rounded-3xl h-40 flex items-center justify-center font-semibold">Sin foto de portada todavía</div>`}
@@ -1899,10 +1461,14 @@
                 ${Object.entries(a).map(([k, v]) => `<div><span class="lg-muted">${escHtml(k)}:</span> <strong>${escHtml(v)}</strong></div>`).join('')}
                 <div class="lg-muted">Operado por ${acc ? escHtml(acc.name) : ''} · verificado por One By Pro</div>
               </div>
-              <button id="ally-reserve" class="w-full py-3 rounded-full lg-pill-active font-bold">Reservar con este aliado</button>
+              <button id="ally-reserve" class="w-full py-3 rounded-full lg-pill-active font-bold">Reservar este servicio</button>
               ${myAccount && acc && myAccount.id === acc.id ? '<button id="ally-my-dashboard" class="w-full py-3 rounded-full lg-fab font-bold">Este es mi servicio · Ir a mi dashboard</button>' : ''}
             </div>`;
-          document.getElementById('ally-reserve')?.addEventListener('click', () => setScreen('checkout'));
+          document.getElementById('ally-reserve')?.addEventListener('click', () => {
+            const card = H.publicServiceCards(state.partnerRegistry)
+              .find(c => c.ownerId === acc?.id && c.categoryId === line?.categoryId);
+            if (card) reserveCardById(card.id);
+          });
           document.getElementById('ally-my-dashboard')?.addEventListener('click', () => setScreen('partner-dashboard'));
 
         } else {
@@ -1972,7 +1538,7 @@
             return `<div class="lg-float-card rounded-2xl p-3.5 space-y-3 ${locked ? 'opacity-80' : ''}">${head}${rows[line.categoryId] || ''}</div>`;
           };
           box.innerHTML = `
-            ${header('Dashboard de Aliado', escHtml(myAccount.name || 'Tu cuenta') + ' · vista previa con datos de ejemplo')}
+            ${header('Panel de colaborador', escHtml(myAccount.name || 'Tu cuenta') + ' · una sola cuenta, todos tus servicios')}
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               <div class="grid grid-cols-4 gap-2 text-center">
                 <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">12</div><div class="lg-muted">Reservas hoy</div></div>
@@ -2018,11 +1584,170 @@
                   ${modules.map(m => `<div class="lg-float-card rounded-2xl p-3 font-bold min-h-[50px] flex items-center">${m}</div>`).join('')}
                 </div>
               </div>
-              <div class="lg-muted px-1">Cifras de vista previa. Al conectar reservas y pagos reales, este dashboard mostrará tus datos en vivo.</div>
               <button id="dash-go-interview" class="w-full py-3 rounded-full lg-pill-active font-bold">Entrevista / agregar categorías</button>
               <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
             </div>`;
           document.getElementById('dash-go-interview')?.addEventListener('click', () => setScreen('partner-interview'));
+
+          const syncDraftFields = () => {
+            const get = (id) => document.getElementById(id)?.value ?? state.draftFields[id.replace('draft-', '')];
+            state.draftFields = {
+              name: get('draft-name'), desc: get('draft-desc'), price: get('draft-price'),
+              unit: get('draft-unit'), from: get('draft-from'), to: get('draft-to'),
+              detail: get('draft-detail'), cap: get('draft-cap'), zone: get('draft-zone')
+            };
+          };
+          ['draft-name','draft-desc','draft-price','draft-unit','draft-from','draft-to','draft-detail','draft-cap','draft-zone']
+            .forEach(id => document.getElementById(id)?.addEventListener('input', syncDraftFields));
+          box.querySelectorAll('.draft-cat-btn').forEach(b => b.addEventListener('click', () => {
+            syncDraftFields();
+            state.draftCategory = b.dataset.draftCat;
+            const cat = H.SERVICE_CATEGORIES.find(c => c.id === state.draftCategory);
+            state.draftType = cat.items[0];
+            state.draftFields.unit = H.COLLAB_SERVICE_CATEGORIES[state.draftCategory].unit;
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('.draft-type-btn').forEach(b => b.addEventListener('click', () => {
+            syncDraftFields(); state.draftType = b.dataset.draftType; renderAfterPhone();
+          }));
+          box.querySelectorAll('.draft-day-btn').forEach(b => b.addEventListener('click', () => {
+            syncDraftFields();
+            const d = b.dataset.draftDay;
+            state.draftDays = state.draftDays.includes(d)
+              ? state.draftDays.filter(x => x !== d)
+              : state.draftDays.concat([d]);
+            renderAfterPhone();
+          }));
+          document.getElementById('draft-media-input')?.addEventListener('change', async (e) => {
+            syncDraftFields();
+            const files = [...(e.target.files || [])].slice(0, Math.max(0, 6 - state.draftMedia.length));
+            for (const file of files) {
+              if (file.type.startsWith('video/')) {
+                state.draftMedia.push({ kind: 'video', src: URL.createObjectURL(file), name: file.name });
+              } else if (file.type.startsWith('image/')) {
+                const dataUrl = await shrinkImageFile(file, 640);
+                if (dataUrl) state.draftMedia.push({ kind: 'image', src: dataUrl, name: file.name });
+              }
+            }
+            renderAfterPhone();
+          });
+          box.querySelectorAll('.remove-draft-media-btn').forEach(b => b.addEventListener('click', () => {
+            syncDraftFields();
+            state.draftMedia.splice(Number(b.dataset.removeDraftMedia), 1);
+            renderAfterPhone();
+          }));
+          const resetDraft = () => {
+            state.draftFields = { name: '', desc: '', price: '', unit: H.COLLAB_SERVICE_CATEGORIES[state.draftCategory].unit, from: '09:00', to: '18:00', detail: '', cap: '', zone: '' };
+            state.draftDays = H.WEEK_DAYS.slice();
+            state.draftMedia = [];
+            state.editingServiceId = '';
+            state.draftError = '';
+          };
+          document.getElementById('save-service')?.addEventListener('click', () => {
+            syncDraftFields();
+            const input = {
+              categoryId: state.draftCategory, type: state.draftType,
+              name: state.draftFields.name, desc: state.draftFields.desc,
+              price: Number(state.draftFields.price), unit: state.draftFields.unit,
+              from: state.draftFields.from, to: state.draftFields.to, days: state.draftDays.slice(),
+              detail: state.draftFields.detail, cap: state.draftFields.cap, zone: state.draftFields.zone,
+              media: state.draftMedia.slice()
+            };
+            const wasEditing = !!state.editingServiceId;
+            const res = wasEditing
+              ? H.updateService(myAccount, state.editingServiceId, input)
+              : H.addService(myAccount, input);
+            if (!res.ok) { state.draftError = res.errors.join('. '); renderAfterPhone(); return; }
+            savePartnerRegistry();
+            state.dashNotice = (wasEditing ? 'Servicio actualizado: ' : 'Servicio publicado: ') + res.service.name +
+              (res.service.status === 'ACTIVE'
+                ? '. El explorador ya lo ve en su tarjeta de ' + catTitle(res.service.categoryId) + '.'
+                : '. Quedó en revisión de One By Pro; se verá público al ser aceptado.');
+            resetDraft();
+            renderAfterPhone();
+          });
+          document.getElementById('cancel-edit-service')?.addEventListener('click', () => { resetDraft(); renderAfterPhone(); });
+          box.querySelectorAll('.edit-service-btn').forEach(b => b.addEventListener('click', () => {
+            const svc = myAccount.services.find(x => x.id === b.dataset.editService);
+            if (!svc) return;
+            state.draftCategory = svc.categoryId;
+            state.draftType = svc.type;
+            state.draftFields = {
+              name: svc.name, desc: svc.desc || '', price: String(svc.price), unit: svc.unit,
+              from: svc.from || '09:00', to: svc.to || '18:00',
+              detail: svc.detail || '', cap: svc.cap || '', zone: svc.zone || ''
+            };
+            state.draftDays = (svc.days || []).slice();
+            state.draftMedia = (svc.media || []).slice();
+            state.editingServiceId = svc.id;
+            state.draftError = '';
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('.toggle-service-btn').forEach(b => b.addEventListener('click', () => {
+            const svc = myAccount.services.find(x => x.id === b.dataset.toggleService);
+            if (!svc) return;
+            H.setServicePaused(myAccount, svc.id, svc.status !== 'SUSPENDED');
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('.delete-service-btn').forEach(b => b.addEventListener('click', () => {
+            H.removeService(myAccount, b.dataset.deleteService);
+            if (state.editingServiceId === b.dataset.deleteService) resetDraft();
+            state.dashNotice = 'Servicio eliminado de tu panel.';
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          let scanStream = null;
+          const stopScan = () => {
+            if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+            const v = document.getElementById('scan-video');
+            if (v) { v.classList.add('hidden'); v.srcObject = null; }
+          };
+          const verifyScan = (code) => {
+            const res = H.verifyPass(state.partnerRegistry, code);
+            if (res.ok) {
+              savePartnerRegistry();
+              state.scanResult = { ok: true, text: 'Acceso verificado. ' + res.pass.name + ' · ' + res.pass.type + ' · ' + res.pass.folio + '. El pase quedó marcado como usado.' };
+            } else if (res.reason === 'used') {
+              state.scanResult = { ok: false, text: 'Este pase ya fue usado. ' + res.pass.name + ' · ' + res.pass.folio + '. No se permite un segundo acceso.' };
+            } else {
+              state.scanResult = { ok: false, text: 'Pase no válido. Ese folio no existe en HYPE WALLET.' };
+            }
+            stopScan();
+            renderAfterPhone();
+          };
+          document.getElementById('scan-verify')?.addEventListener('click', () => verifyScan(document.getElementById('scan-code')?.value || ''));
+          document.getElementById('scan-code')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') verifyScan(e.target.value); });
+          document.getElementById('scan-camera')?.addEventListener('click', async () => {
+            if (!navigator.mediaDevices?.getUserMedia) {
+              state.scanResult = { ok: false, text: 'Cámara no disponible aquí. Escribe el folio del pase para verificar el acceso.' };
+              renderAfterPhone(); return;
+            }
+            try {
+              scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+              const v = document.getElementById('scan-video');
+              if (!v) return;
+              v.classList.remove('hidden');
+              v.srcObject = scanStream;
+              await v.play();
+              state.scanResult = { ok: true, text: 'Cámara abierta. Apunta al QR del HYPE WALLET del explorador.' };
+              const resultEl = box.querySelector('[role="status"]');
+              if (!resultEl) renderAfterPhone();
+              if ('BarcodeDetector' in window) {
+                const detector = new BarcodeDetector({ formats: ['qr_code'] });
+                let tries = 0;
+                const timer = setInterval(async () => {
+                  if (!scanStream || ++tries > 75) { clearInterval(timer); return; }
+                  try {
+                    const codes = await detector.detect(v);
+                    if (codes && codes.length) { clearInterval(timer); verifyScan(codes[0].rawValue); }
+                  } catch (_) {}
+                }, 400);
+              }
+            } catch (_) {
+              state.scanResult = { ok: false, text: 'No se pudo abrir la cámara. Revisa el permiso o escribe el folio del pase.' };
+              renderAfterPhone();
+            }
+          });
+
           const shrinkImage = (file) => new Promise((resolve) => {
             const img = new Image();
             const url = URL.createObjectURL(file);
@@ -2732,7 +2457,7 @@
     }
 
     function renderSidebar() {
-      const info = heuristicsByScreen[state.screen];
+      const info = heuristicsByScreen[state.screen] || heuristicsByScreen.home;
       document.getElementById('panel-title').textContent = info.title;
       document.getElementById('heuristics-list').innerHTML = info.items.map(it => `
         <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-1.5 text-xs">

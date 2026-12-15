@@ -5,21 +5,81 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
+  // Taxonomía aprobada 2026-12-15: 5 categorías en Servicios (solo símbolos)
+  // + HYPE TAXI en su propio botón. Movilidad conserva su id interno porque
+  // las líneas de verificación existentes lo usan.
   const SERVICE_CATEGORIES = [
     {
-      id: 'movilidad', title: 'Movilidad', icon: 'taxi',
-      tabs: [
-        { id: 'directo', title: 'Viaje directo', items: ['Go', 'Confort', 'By Pro', 'Aeropuerto'] },
-        { id: 'horas', title: 'Por horas / Flota', items: ['Chofer a disposición', 'Carritos de golf'] }
-      ],
-      items: ['Go', 'Confort', 'By Pro', 'Aeropuerto', 'Chofer a disposición', 'Carritos de golf']
+      id: 'movilidad', title: 'HYPE TAXI', icon: 'taxi',
+      desc: 'Origen, destino y tipo de transporte.',
+      items: ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO']
     },
-    { id: 'mesas-clubes', title: 'Mesas y Clubes', icon: 'utensils', items: ['Restaurantes', 'Beach Clubs', 'Antros', 'Bar 360', 'Chefs/Mixólogos'] },
-    { id: 'mar-tours', title: 'Mar y Tours', icon: 'waves', items: ['Yates', 'La Roqueta', 'Jet Ski', 'Pesca', 'Snorkel', 'Lagunas'] },
-    { id: 'playa-day-pass', title: 'Playa y Day Pass', icon: 'sun', items: ['Camastros', 'Accesos por día a hoteles'] },
-    { id: 'eventos', title: 'Eventos', icon: 'ticket', items: ['Boletos QR', 'La Quebrada', 'Xtasea', 'Atracciones'] },
-    { id: 'estancias-villa', title: 'Estancias y Villa', icon: 'bed', items: ['Hoteles', 'Villas', 'Departamentos', 'Wellness', 'Pre-stocking'] }
+    { id: 'mesas-clubes', title: 'Mesas y Clubes', icon: 'utensils',
+      desc: 'Reserva tu mesa según el plan y la zona.',
+      items: ['Restaurantes', 'Bares'] },
+    { id: 'mar-tours', title: 'Mar y Tours', icon: 'waves',
+      desc: 'Sal a la bahía con servicios verificados.',
+      items: ['Yates', 'La Roqueta', 'Jet ski', 'Paracaídas', 'Banana', 'Buceo', 'Paseo en lancha', 'Esquiar', 'Snorkel', 'Kayak', 'Paddle'] },
+    { id: 'playa-day-pass', title: 'Playa y Day Pass', icon: 'sun',
+      desc: 'Acceso por día para disfrutar la playa.',
+      items: ['Camastros', 'Acceso por día', 'Club de playa'] },
+    { id: 'eventos', title: 'Eventos', icon: 'ticket',
+      desc: 'Boletos digitales con código QR.',
+      items: ['Boletos QR', 'Conciertos', 'Fiestas'] },
+    { id: 'estancias-villa', title: 'Estancias y Villa', icon: 'bed',
+      desc: 'Dónde quedarte en Acapulco.',
+      items: ['Hoteles', 'Villas', 'Casas', 'Departamentos'] }
   ];
+
+  // Categorías que el explorador ve en la hoja Servicios (sin taxi).
+  const EXPLORER_CATEGORIES = SERVICE_CATEGORIES.filter(c => c.id !== 'movilidad');
+
+  const SERVICE_OPTION_META = Object.freeze({
+    'Restaurantes': 'Mesas en restaurantes colaboradores activos.',
+    'Bares': 'Barra y mesas para la noche.',
+    'Yates': 'Salidas en yate por la bahía.',
+    'La Roqueta': 'Cruces y tours a la isla.',
+    'Jet ski': 'Renta por tiempo en zonas autorizadas.',
+    'Paracaídas': 'Vuelo sobre la bahía remolcado por lancha.',
+    'Banana': 'Paseo en banana para grupo, con chaleco salvavidas.',
+    'Buceo': 'Inmersión guiada con equipo incluido.',
+    'Paseo en lancha': 'Recorrido en lancha por la bahía y sus playas.',
+    'Esquiar': 'Esquí acuático remolcado por lancha.',
+    'Snorkel': 'Visor y tubo para ver el fondo marino.',
+    'Kayak': 'Remo tranquilo por la bahía y manglares.',
+    'Paddle': 'Tabla de paddle para remar de pie.',
+    'Camastros': 'Tu lugar reservado frente al mar.',
+    'Acceso por día': 'Day pass con acceso a instalaciones.',
+    'Club de playa': 'Camastros, alberca y mesa junto al mar, con alimentos y bebidas.',
+    'Boletos QR': 'Acceso digital con código QR.',
+    'Conciertos': 'Boletos y mesas para conciertos.',
+    'Fiestas': 'Fiestas y eventos de productores.',
+    'Hoteles': 'Habitaciones de hoteles colaboradores.',
+    'Villas': 'Villas completas para tu grupo.',
+    'Casas': 'Casas completas para tu grupo.',
+    'Departamentos': 'Departamentos por noche o temporada.'
+  });
+
+  const TAXI_TYPES = Object.freeze([
+    { id: 'HYPE GO', desc: 'Taxi verificado para moverte por la ciudad' },
+    { id: 'HYPE CONFORT', desc: 'Unidad con A/C, cabina amplia y silenciosa' },
+    { id: 'HYPE BY PRO', desc: 'Servicio privado de punto a punto o con chófer a disposición' }
+  ]);
+
+  // Formulario adaptativo del colaborador multiservicio: una sola cuenta,
+  // cada servicio en su categoría con su detalle clave y capacidad propios.
+  const COLLAB_SERVICE_CATEGORIES = Object.freeze({
+    'mesas-clubes': { unit: 'por mesa', detailLabel: 'Tipo de cocina o ambiente', detailPlaceholder: 'Ej. Mariscos frente a la bahía', capLabel: 'Personas por mesa' },
+    'mar-tours': { unit: 'por persona', detailLabel: 'Punto de salida', detailPlaceholder: 'Ej. Malecón, muelle principal', capLabel: 'Capacidad' },
+    'playa-day-pass': { unit: 'por día', detailLabel: 'Qué incluye', detailPlaceholder: 'Ej. Camastro, alberca y mesa', capLabel: 'Personas' },
+    'eventos': { unit: 'por boleto', detailLabel: 'Lugar del evento', detailPlaceholder: 'Ej. Forum Mundo Imperial', capLabel: 'Cupo' },
+    'estancias-villa': { unit: 'por noche', detailLabel: 'Habitaciones y baños', detailPlaceholder: 'Ej. 3 habitaciones, 2 baños, alberca', capLabel: 'Huéspedes' },
+    'movilidad': { unit: 'por viaje', detailLabel: 'Unidad y placas', detailPlaceholder: 'Ej. Suburban blanca, placas ABC-123', capLabel: 'Pasajeros' }
+  });
+
+  const SERVICE_UNITS = ['por persona', 'por mesa', 'por hora', 'por día', 'por noche', 'por viaje', 'por boleto', 'por grupo'];
+  const WEEK_DAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+  const BASE_ALLERGIES = ['Mariscos', 'Nueces', 'Gluten', 'Lactosa'];
 
   const VERIFICATION_STATUS = Object.freeze({
     DRAFT: 'DRAFT',
@@ -62,7 +122,7 @@
     staff: {
       id: 'staff', title: 'Staff Operativo',
       fields: [
-        ['inviteCode', 'Código QR / link de invitación'], ['allyName', 'Aliado que invita']
+        ['inviteCode', 'Código QR / link de invitación'], ['allyName', 'Colaborador que invita']
       ]
     }
   });
@@ -137,7 +197,7 @@
       if (!hasProvider && whatsapp.length >= 10 && !/^\d{6}$/.test(String(draft.identity?.otp || ''))) {
         errors.push('Escribe el OTP de 6 dígitos');
       }
-      if (!['explorador', 'aliado'].includes(draft.identity?.mode)) errors.push('Selecciona Explorador o Colaborador / Aliado');
+      if (!['explorador', 'aliado'].includes(draft.identity?.mode)) errors.push('Selecciona Explorador o Colaborador');
     }
     if (step === 2) {
       const type = PARTNER_TYPES[draft.category];
@@ -228,6 +288,9 @@
       whatsapp: input.whatsapp || '',
       lines: {},
       media: {},
+      services: [],
+      passes: [],
+      profile: { photo: '', birthday: '', phone: '', allergies: [] },
       termsVersion: input.termsVersion || '',
       termsAcceptedAt: input.termsVersion ? new Date().toISOString() : '',
       marketingOptIn: !!input.marketingOptIn,
@@ -451,6 +514,263 @@
   }
 
 
+  // ===== Colaborador multiservicio + pase QR en HYPE WALLET =====
+  // Una sola cuenta ofrece varios servicios; cada servicio vive en su
+  // categoría y el explorador lo ve en su propia tarjeta. Modelo de
+  // revisión: si la línea de esa categoría ya está ACTIVE (verificada por
+  // One By Pro), el servicio nuevo de esa categoría entra ACTIVE; si no,
+  // entra PENDING_REVIEW y One By Pro lo acepta/declina/pausa en admin.
+  // Solo ACTIVE se ve público.
+  function ensureAccountShape(account) {
+    if (!account) return account;
+    if (!Array.isArray(account.services)) account.services = [];
+    if (!Array.isArray(account.passes)) account.passes = [];
+    if (!account.profile) account.profile = { photo: '', birthday: '', phone: '', allergies: [] };
+    if (!Array.isArray(account.profile.allergies)) account.profile.allergies = [];
+    if (!account.lines) account.lines = {};
+    if (!account.media) account.media = {};
+    if (!Array.isArray(account.audit)) account.audit = [];
+    return account;
+  }
+
+  function validateServiceInput(input) {
+    const data = input || {};
+    const errors = [];
+    const cat = SERVICE_CATEGORIES.find(c => c.id === data.categoryId);
+    if (!cat) errors.push('Elige una categoría válida');
+    else if (!cat.items.includes(data.type)) errors.push('Elige un tipo de servicio de la categoría');
+    if (String(data.name || '').trim().length < 2) errors.push('Escribe el nombre del servicio');
+    const price = Number(data.price);
+    if (!(price > 0)) errors.push('Escribe un precio válido en MXN');
+    if (data.unit && !SERVICE_UNITS.includes(data.unit)) errors.push('Unidad de cobro no válida');
+    if (Array.isArray(data.media) && data.media.length > 6) errors.push('Máximo 6 imágenes o videos');
+    if (Array.isArray(data.days) && data.days.some(d => !WEEK_DAYS.includes(d))) errors.push('Día no válido');
+    return errors;
+  }
+
+  function serviceStatusFor(account, categoryId) {
+    const line = account.lines && account.lines[categoryId];
+    return line && line.status === VERIFICATION_STATUS.ACTIVE
+      ? VERIFICATION_STATUS.ACTIVE
+      : VERIFICATION_STATUS.PENDING_REVIEW;
+  }
+
+  function normalizeService(account, input, existing) {
+    const data = input || {};
+    return {
+      id: (existing && existing.id) || data.id || ('svc-' + Math.random().toString(36).slice(2, 10)),
+      ownerId: account.id,
+      categoryId: data.categoryId,
+      type: data.type,
+      name: String(data.name || '').trim(),
+      desc: String(data.desc || '').trim(),
+      price: Number(data.price) || 0,
+      unit: data.unit || (COLLAB_SERVICE_CATEGORIES[data.categoryId] || {}).unit || 'por persona',
+      from: data.from || '09:00',
+      to: data.to || '18:00',
+      days: Array.isArray(data.days) && data.days.length ? data.days.slice() : WEEK_DAYS.slice(),
+      detail: String(data.detail || '').trim(),
+      cap: String(data.cap || '').trim(),
+      zone: String(data.zone || '').trim(),
+      media: (Array.isArray(data.media) ? data.media : []).slice(0, 6)
+        .filter(m => m && (m.kind === 'image' || m.kind === 'video') && m.src)
+        .map(m => ({ kind: m.kind, src: m.src, name: m.name || '' })),
+      status: (existing && existing.status) || serviceStatusFor(account, data.categoryId),
+      createdAt: (existing && existing.createdAt) || new Date().toISOString()
+    };
+  }
+
+  function addService(account, input) {
+    ensureAccountShape(account);
+    const errors = validateServiceInput(input);
+    if (errors.length) return { ok: false, errors };
+    const service = normalizeService(account, input, null);
+    account.services.push(service);
+    return { ok: true, service };
+  }
+
+  function updateService(account, serviceId, input) {
+    ensureAccountShape(account);
+    const idx = account.services.findIndex(svc => svc.id === serviceId);
+    if (idx < 0) return { ok: false, errors: ['Servicio no encontrado'] };
+    const errors = validateServiceInput(input);
+    if (errors.length) return { ok: false, errors };
+    const prev = account.services[idx];
+    const next = normalizeService(account, input, prev);
+    // Si cambia de categoría y la nueva no está verificada, vuelve a revisión.
+    if (next.categoryId !== prev.categoryId) next.status = serviceStatusFor(account, next.categoryId);
+    account.services[idx] = next;
+    return { ok: true, service: next };
+  }
+
+  function setServicePaused(account, serviceId, paused) {
+    ensureAccountShape(account);
+    const svc = account.services.find(x => x.id === serviceId);
+    if (!svc) return { ok: false, error: 'Servicio no encontrado' };
+    svc.status = paused ? VERIFICATION_STATUS.SUSPENDED : serviceStatusFor(account, svc.categoryId);
+    return { ok: true, service: svc };
+  }
+
+  function removeService(account, serviceId) {
+    ensureAccountShape(account);
+    const before = account.services.length;
+    account.services = account.services.filter(x => x.id !== serviceId);
+    return { ok: account.services.length < before };
+  }
+
+  // Interruptor admin también por servicio (cola de revisión).
+  function adminReviewService(account, serviceId, decision, opts) {
+    ensureAccountShape(account);
+    const o = opts || {};
+    const svc = account.services.find(x => x.id === serviceId);
+    if (!svc) return { ok: false, error: 'Servicio no encontrado' };
+    const from = svc.status;
+    let to = '';
+    if (decision === 'accept' && [VERIFICATION_STATUS.PENDING_REVIEW, VERIFICATION_STATUS.SUSPENDED].includes(from)) to = VERIFICATION_STATUS.ACTIVE;
+    else if (decision === 'decline' && from === VERIFICATION_STATUS.PENDING_REVIEW) to = VERIFICATION_STATUS.DRAFT;
+    else if (decision === 'pause' && from === VERIFICATION_STATUS.ACTIVE) to = VERIFICATION_STATUS.SUSPENDED;
+    else return { ok: false, error: `No se puede ${decision} un servicio en ${from}` };
+    svc.status = to;
+    account.audit.push({
+      categoryId: svc.categoryId, serviceId: svc.id, decision, from, to,
+      admin: o.admin || 'admin', reason: String(o.reason || ''),
+      at: o.now || new Date().toISOString()
+    });
+    return { ok: true, status: to };
+  }
+
+  function scheduleText(svc) {
+    const days = svc.days && svc.days.length ? svc.days.join(' ') + ' · ' : '';
+    return days + (svc.from || '') + '–' + (svc.to || '');
+  }
+
+  // Tarjetas públicas del explorador: servicios ACTIVE por separado. Las
+  // líneas ACTIVE anteriores sin servicios cargados (p. ej. Reservas
+  // Arizmendi) se muestran como tarjeta heredada sin precio inventado.
+  function publicServiceCards(registry) {
+    const cards = [];
+    for (const account of registry || []) {
+      ensureAccountShape(account);
+      for (const svc of account.services) {
+        if (svc.status !== VERIFICATION_STATUS.ACTIVE) continue;
+        const cat = SERVICE_CATEGORIES.find(c => c.id === svc.categoryId);
+        cards.push({
+          ...svc,
+          ownerName: account.name,
+          categoryTitle: cat ? cat.title : svc.categoryId,
+          schedule: scheduleText(svc),
+          cover: (svc.media && svc.media[0]) || null,
+          legacy: false
+        });
+      }
+      for (const line of Object.values(account.lines)) {
+        if (line.status !== VERIFICATION_STATUS.ACTIVE) continue;
+        if (account.services.some(svc => svc.categoryId === line.categoryId)) continue;
+        const cat = SERVICE_CATEGORIES.find(c => c.id === line.categoryId);
+        const a = line.answers || {};
+        const cover = coverMedia(account, line.categoryId);
+        cards.push({
+          id: 'line:' + account.id + ':' + line.categoryId,
+          ownerId: account.id,
+          ownerName: account.name,
+          categoryId: line.categoryId,
+          categoryTitle: cat ? cat.title : line.categoryId,
+          type: cat ? cat.items[0] : '',
+          name: a.serviceName || a.businessName || a.brand || account.name,
+          desc: '',
+          price: null,
+          unit: '',
+          from: '', to: '', days: [],
+          schedule: a.schedule || '',
+          detail: a.dock || a.zone || a.venue || '',
+          cap: a.capacity || '',
+          zone: a.zone || '',
+          media: cover ? [{ kind: 'image', src: cover.dataUrl, name: cover.name }] : [],
+          cover: cover ? { kind: 'image', src: cover.dataUrl, name: cover.name } : null,
+          status: VERIFICATION_STATUS.ACTIVE,
+          legacy: true
+        });
+      }
+    }
+    return cards;
+  }
+
+  function makeFolio(random) {
+    const rnd = typeof random === 'function' ? random : Math.random;
+    let code = '';
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (let i = 0; i < 6; i++) code += chars[Math.floor(rnd() * chars.length) % chars.length];
+    return 'HX-' + code;
+  }
+
+  function passQrPayload(pass) {
+    return 'HYPE-WALLET|' + pass.folio + '|' + pass.serviceId + '|' + pass.ownerId;
+  }
+
+  // Reserva → pase QR automático en la HYPE WALLET del explorador. El pase
+  // vive en la cuenta del explorador y se refleja en los emitidos del dueño.
+  function createPass(registry, explorerId, card, opts) {
+    const o = opts || {};
+    const explorer = (registry || []).find(a => a.id === explorerId);
+    if (!explorer) return { ok: false, error: 'Crea tu cuenta para reservar' };
+    if (!card || card.status !== VERIFICATION_STATUS.ACTIVE) {
+      return { ok: false, error: 'Este servicio no está activo' };
+    }
+    ensureAccountShape(explorer);
+    let folio = o.folio || makeFolio(o.random);
+    const taken = new Set((registry || []).flatMap(a => (a.passes || []).map(p => p.folio)));
+    while (taken.has(folio)) folio = makeFolio(o.random);
+    const pass = {
+      id: 'pass-' + Math.random().toString(36).slice(2, 10),
+      folio,
+      serviceId: card.id,
+      ownerId: card.ownerId,
+      explorerId,
+      name: card.name,
+      type: card.type,
+      categoryId: card.categoryId,
+      categoryTitle: card.categoryTitle || '',
+      price: card.price == null ? null : Number(card.price),
+      unit: card.unit || '',
+      schedule: card.schedule || scheduleText(card),
+      status: 'Activo',
+      createdAt: o.now || new Date().toISOString(),
+      usedAt: ''
+    };
+    explorer.passes.push(pass);
+    return { ok: true, pass };
+  }
+
+  function issuedPasses(registry, ownerId) {
+    return (registry || [])
+      .flatMap(a => (a.passes || []).map(p => ({ ...p, explorerName: a.name })))
+      .filter(p => p.ownerId === ownerId);
+  }
+
+  // Escaneo del colaborador: verifica folio (QR o manual). Usado no reingresa.
+  function verifyPass(registry, folio, opts) {
+    const o = opts || {};
+    const code = String(folio || '').trim().toUpperCase().replace(/^HYPE-WALLET\|/, '').split('|')[0];
+    for (const account of registry || []) {
+      ensureAccountShape(account);
+      const pass = account.passes.find(p => p.folio === code);
+      if (!pass) continue;
+      if (pass.status === 'Usado') return { ok: false, reason: 'used', pass };
+      pass.status = 'Usado';
+      pass.usedAt = o.now || new Date().toISOString();
+      return { ok: true, reason: 'verified', pass };
+    }
+    return { ok: false, reason: 'invalid', pass: null };
+  }
+
+  // Regla invitado/liberado del mapa (flujo Mapa → Registro → Liberado → Cuenta).
+  function homeAccessRules(hasSession) {
+    return hasSession
+      ? { showBottomNav: true, showPeopleDate: true, showDestinationCard: true, showGps: true, showAura: true }
+      : { showBottomNav: false, showPeopleDate: false, showDestinationCard: false, showGps: true, showAura: true };
+  }
+
+
   return {
     SERVICE_CATEGORIES,
     VERIFICATION_STATUS,
@@ -487,6 +807,29 @@
     coverMedia,
     FLOW_EVENTS,
     flowGuard,
-    routeAfterAuth
+    routeAfterAuth,
+    EXPLORER_CATEGORIES,
+    SERVICE_OPTION_META,
+    TAXI_TYPES,
+    COLLAB_SERVICE_CATEGORIES,
+    SERVICE_UNITS,
+    WEEK_DAYS,
+    BASE_ALLERGIES,
+    ensureAccountShape,
+    validateServiceInput,
+    serviceStatusFor,
+    addService,
+    updateService,
+    setServicePaused,
+    removeService,
+    adminReviewService,
+    scheduleText,
+    publicServiceCards,
+    makeFolio,
+    passQrPayload,
+    createPass,
+    issuedPasses,
+    verifyPass,
+    homeAccessRules
   };
 });
