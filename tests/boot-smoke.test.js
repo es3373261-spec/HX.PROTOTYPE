@@ -1,0 +1,172 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+// Prueba de arranque (smoke), etapa 1 Calidad QA, aprobada por Pedro
+// 2026-12-17: las pruebas de lógica no detectaban una pantalla vacía
+// (fallo 2026-12-15: renderAfterPhone no definido, archivos entregados
+// pero la app no pintaba). Esta prueba ejecuta la app real (index +
+// hype-services + app.js) en un DOM simulado mínimo, sin dependencias,
+// para invitado (?native=1) y admin (?native=1&admin=1), y exige
+// pintado real: si el contenedor queda vacío o falta un elemento clave,
+// falla. Firebase/Mapbox quedan fuera a propósito: sin nube la app debe
+// pintar igual en modo local.
+
+const PUB = path.join(__dirname, '..', 'public');
+const indexHtml = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
+const servicesSrc = fs.readFileSync(path.join(PUB, 'hype-services.js'), 'utf8');
+const appSrc = fs.readFileSync(path.join(PUB, 'app.js'), 'utf8');
+
+// --- DOM simulado mínimo -------------------------------------------------
+// Solo lo que app.js usa al arrancar: getElementById, querySelector(All)
+// por #id/.clase/[data-*], innerHTML, classList, dataset, addEventListener.
+class El {
+  constructor(tag = 'div') {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.dataset = {};
+    this.style = {};
+    this._html = '';
+    this._text = '';
+    this._classes = new Set();
+    this._found = new Map(); // selectores ya resueltos dentro de innerHTML
+    this.value = '';
+    this.checked = false;
+    this.scrollTop = 0;
+    this.scrollHeight = 0;
+    const classes = this._classes;
+    this.classList = {
+      add: (...c) => c.forEach(x => classes.add(x)),
+      remove: (...c) => c.forEach(x => classes.delete(x)),
+      toggle: (c, force) => { if (force === undefined ? !classes.has(c) : force) classes.add(c); else classes.delete(c); },
+      contains: (c) => classes.has(c),
+    };
+  }
+  set className(v) { this._classes = new Set(String(v).split(/\s+/).filter(Boolean)); const s = this._classes; this.classList.contains = c => s.has(c); }
+  get className() { return [...this._classes].join(' '); }
+  set innerHTML(v) { this._html = String(v); this._found.clear(); }
+  get innerHTML() { return this._html; }
+  set textContent(v) { this._text = String(v); }
+  get textContent() { return this._text || this._html.replace(/<[^>]*>/g, ' '); }
+  addEventListener() {}
+  removeEventListener() {}
+  appendChild(child) { this.children.push(child); return child; }
+  insertAdjacentHTML(position, html) {
+    this._html = position === 'afterbegin' ? String(html) + this._html : this._html + String(html);
+    this._found.clear();
+  }
+  remove() {}
+  contains() { return false; }
+  setAttribute(k, v) { if (k === 'id') this.id = v; if (k.startsWith('data-')) this.dataset[k.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = v; }
+  getAttribute(k) { return k === 'id' ? (this.id || null) : null; }
+  focus() {}
+  click() {}
+  dispatchEvent() { return true; }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  querySelectorAll(sel) {
+    if (this._found.has(sel)) return this._found.get(sel);
+    const out = [];
+    const html = this._html;
+    const push = (attrs) => {
+      const el = new El();
+      const id = attrs.match(/\bid="([^"]+)"/); if (id) el.id = id[1];
+      const cls = attrs.match(/\bclass="([^"]+)"/); if (cls) el.className = cls[1];
+      for (const m of attrs.matchAll(/\bdata-([\w-]+)="([^"]*)"/g)) {
+        el.dataset[m[1].replace(/-(\w)/g, (_, c) => c.toUpperCase())] = m[2];
+      }
+      const val = attrs.match(/\bvalue="([^"]*)"/); if (val) el.value = val[1];
+      out.push(el);
+    };
+    if (sel.startsWith('#')) {
+      const m = html.match(new RegExp('<[^>]*\\bid="' + sel.slice(1) + '"[^>]*>'));
+      if (m) push(m[0]);
+    } else if (sel.startsWith('.')) {
+      const cls = sel.slice(1);
+      for (const m of html.matchAll(/<[^>]*\bclass="([^"]*)"[^>]*>/g)) {
+        if (m[1].split(/\s+/).includes(cls)) push(m[0]);
+      }
+    } else if (sel.startsWith('[data-')) {
+      const attr = sel.slice(1, -1).split('=')[0];
+      for (const m of html.matchAll(new RegExp('<[^>]*\\b' + attr + '(?:="[^"]*")?[^>]*>', 'g'))) push(m[0]);
+    }
+    this._found.set(sel, out);
+    return out;
+  }
+}
+
+function bootApp(search) {
+  // Registro de elementos del index.html real (ids y clases del shell).
+  const byId = new Map();
+  const body = new El('body');
+  body.innerHTML = indexHtml;
+  for (const m of indexHtml.matchAll(/<(\w+)[^>]*\bid="([^"]+)"[^>]*>/g)) {
+    const el = new El(m[1]);
+    el.id = m[2];
+    const cls = m[0].match(/\bclass="([^"]*)"/);
+    if (cls) el.className = cls[1];
+    byId.set(m[2], el);
+  }
+  const document = {
+    body,
+    head: new El('head'),
+    documentElement: new El('html'),
+    getElementById: (id) => byId.get(id) || body.querySelector('#' + id),
+    querySelector: (sel) => body.querySelector(sel),
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+    createElement: (tag) => new El(tag),
+    addEventListener() {},
+  };
+  const store = new Map();
+  const sandbox = {
+    console,
+    document,
+    navigator: {},
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
+    location: { search, pathname: '/', href: 'https://hx-prototype.web.app/' + search },
+    history: { replaceState() {} },
+    URLSearchParams,
+    Event: class { constructor(type) { this.type = type; } },
+    requestAnimationFrame: (fn) => { fn(); return 0; },
+    // Timers inertes: el arranque no debe depender de ellos y un
+    // setInterval real mantendría vivo el proceso de pruebas.
+    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  // Mismo orden que index.html, sin CDN ni nube: hype-services y app.
+  vm.runInContext(servicesSrc, sandbox, { filename: 'hype-services.js' });
+  vm.runInContext(appSrc, sandbox, { filename: 'app.js' });
+  return { byId, document };
+}
+
+test('arranque invitado (?native=1): pinta mapa, Aura y navegación, sin pantalla vacía', () => {
+  const { byId } = bootApp('?native=1');
+  const box = byId.get('phone-native');
+  assert.ok(box, 'existe #phone-native en index.html');
+  // renderHome pinta el lienzo del mapa en el contenedor y la interfaz
+  // en la capa #home-ui-layer; el pintado real es la suma de ambas.
+  const uiLayer = box.querySelector('#home-ui-layer');
+  assert.ok(uiLayer, 'capa de interfaz #home-ui-layer pintada');
+  const html = box.innerHTML + uiLayer.innerHTML;
+  assert.ok(html.length > 500, 'contenedor con contenido visible, no vacío (len=' + html.length + ')');
+  assert.match(html, /hx-map-canvas/, 'lienzo del mapa presente');
+  assert.match(html, /aura-search-input/, 'barra de Aura presente');
+  assert.match(html, /go-account-btn|hx-bottom-nav|home-nav/, 'navegación/cuenta presente');
+});
+
+test('arranque admin (?native=1&admin=1): pinta acceso/cola de revisión, sin pantalla vacía', () => {
+  const { byId } = bootApp('?native=1&admin=1');
+  const box = byId.get('phone-native');
+  assert.ok(box, 'existe #phone-native en index.html');
+  const html = box.innerHTML;
+  assert.ok(html.length > 500, 'contenedor con contenido visible, no vacío (len=' + html.length + ')');
+  assert.match(html, /Admin One By Pro|Cola de revisión|Pendientes|Resumen/, 'panel admin o su acceso presente');
+});
