@@ -1307,7 +1307,15 @@
         const H = window.HypeServices;
         const myAccount = state.partnerRegistry.find(a => a.id === state.session?.accountId);
         const catTitle = (id) => H.SERVICE_CATEGORIES.find(c => c.id === id)?.title || id;
-        const statusChip = (st) => `<span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${st}</span>`;
+        const statusChip = (st) => `<span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0" style="color:${st === 'ACTIVE' || st === 'Activo' ? '#0E8345' : st === 'PENDING_REVIEW' || st === 'En revisión' ? '#D92D20' : 'inherit'}">${st}</span>`;
+        const adminHeader = () => `
+          <div class="px-3 pt-3 pb-1 shrink-0 z-10">
+            <div class="lg-float-island rounded-full px-2.5 py-2 flex items-center gap-2.5">
+              <button class="back-home-btn w-8 h-8 rounded-full lg-fab flex items-center justify-center shrink-0" aria-label="Volver">${ic('arrowLeft', 'w-4 h-4')}</button>
+              <div class="hx-wordmark text-sm flex-1 text-center"><strong>HYPE</strong> <span>XPERIENCE</span></div>
+              <span class="lg-pill px-2.5 py-1 rounded-full font-bold text-[11px] shrink-0">Admin One By Pro</span>
+            </div>
+          </div>`;
         const header = (title, sub) => `
           <div class="px-3 pt-3 pb-1 shrink-0 z-10">
             <div class="lg-float-island rounded-2xl px-3.5 py-3 flex items-center gap-2.5">
@@ -1722,7 +1730,7 @@
           document.getElementById('int-go-dashboard')?.addEventListener('click', () => { syncIdentity(); savePartnerRegistry(); setScreen('partner-dashboard'); });
         } else if (state.screen === 'admin-review' && state.cloudEnabled && !state.cloudIsAdmin) {
           box.innerHTML = `
-            ${header('Admin One By Pro', 'Acceso separado · solo administradores')}
+            ${adminHeader()}
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               <div class="lg-float-card rounded-3xl p-4 space-y-3">
                 <div class="font-bold text-sm">${state.cloudUser ? 'Esta cuenta no es administradora' : 'Inicia sesión como administrador'}</div>
@@ -1751,14 +1759,10 @@
             .filter(line => line.status !== 'DRAFT' || line.declineReason)
             .map(line => ({ acc, line })));
           box.innerHTML = `
-            ${header('Admin One By Pro', 'Interruptor de registros de colaboradores · acceso separado')}
-            <div class="px-3.5 pt-2.5"><div class="lg-float-card rounded-2xl p-3 flex items-center gap-3">
-              <span class="maleta-avatar maleta-admin" style="width:38px;height:50px"></span>
-              <div><div class="font-bold text-xs">One By Pro · Administrador</div>
-              <div class="lg-muted text-xs">Perfil predeterminado: maleta de piel de cocodrilo café</div></div>
+            ${adminHeader()}
             </div></div>
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
-              <div class="lg-float-card rounded-2xl p-3"><strong>Cola de revisión.</strong><div class="lg-muted">Acepta, declina o pausa cada línea de servicio. El agente armó el expediente; la decisión es tuya y queda en auditoría.</div></div>
+              <div class="flex items-center justify-between px-1"><span class="font-bold">Cola de revisión</span><span class="lg-muted">${rows.filter(r => r.line.status === 'PENDING_REVIEW').length} pendientes</span></div>
               <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
                 <div class="font-bold">Colaboradores (${state.partnerRegistry.filter(a => Object.keys(a.lines || {}).length || (a.services || []).length).length})</div>
                 ${state.partnerRegistry.filter(a => Object.keys(a.lines || {}).length || (a.services || []).length).map(acc => {
@@ -1788,13 +1792,11 @@
                   </div>
                   ${line.declineReason ? `<div class="lg-fab rounded-2xl p-2.5"><strong>Motivo de declinación:</strong> ${escHtml(line.declineReason)}</div>` : ''}
                   <div class="lg-fab rounded-2xl p-3 space-y-2">
-                    <div class="font-bold">Comisión Hype de esta línea</div>
-                    <div class="lg-muted">Actual: ${H.commissionPctFor(line)}%${line.commissionPct != null ? ' (manual)' : ' (automática Maestro)'} sobre el precio a reportar del colaborador.</div>
+                    <div class="flex items-center justify-between"><span class="font-bold">Comisión</span><span>${H.commissionPctFor(line)}%${line.commissionPct != null ? ' manual' : ' automática'}</span></div>
                     <div class="flex gap-2">
                       <input data-line-commission="${key}" type="number" min="0" max="100" step="0.5" value="${line.commissionPct != null ? line.commissionPct : ''}" placeholder="Auto: ${H.defaultCommissionPct(line.activatedAt)}%" class="flex-1 min-w-0 lg-pill rounded-full px-4 py-2.5 outline-none font-semibold" aria-label="Comisión en porcentaje" />
                       <button data-save-line-commission="${key}" class="save-line-commission-btn px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">Guardar %</button>
                     </div>
-                    <div class="lg-muted">Vacío = automática (5% primeros 30 días, 10% desde el día 31).</div>
                   </div>
                   <input data-admin-reason="${key}" placeholder="Motivo (al declinar o pausar)" class="admin-reason w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" />
                   <div class="flex items-center gap-2">
@@ -1812,7 +1814,7 @@
                 const svcRows = state.partnerRegistry.flatMap(acc => H.ensureAccountShape(acc).services
                   .filter(svc => svc.status !== 'DRAFT')
                   .map(svc => ({ acc, svc })));
-                return `<div class="lg-float-card rounded-2xl p-3"><strong>Servicios del colaborador.</strong><div class="lg-muted">Cada servicio nuevo entra a revisión, salvo que su categoría ya esté ACTIVE. Solo ACTIVE se ve en las tarjetas del explorador.</div></div>
+                return `<div class="flex items-center justify-between px-1 pt-1"><span class="font-bold">Servicios</span><span class="lg-muted">${svcRows.filter(r => r.svc.status === 'PENDING_REVIEW').length} pendientes</span></div>
                 ${svcRows.length ? svcRows.map(({ acc, svc }) => { const bd = H.priceBreakdown(svc.price, svc); return `
                 <div class="lg-float-card rounded-2xl p-3.5 space-y-2.5">
                   <div class="flex items-center justify-between gap-2">
@@ -1829,7 +1831,6 @@
                       <input data-svc-commission="${acc.id}:${svc.id}" type="number" min="0" max="100" step="0.5" value="${svc.commissionPct != null ? svc.commissionPct : ''}" placeholder="Auto: ${H.defaultCommissionPct(svc.activatedAt)}%" class="flex-1 min-w-0 lg-pill rounded-full px-4 py-2.5 outline-none font-semibold" aria-label="Comisión del servicio en porcentaje" />
                       <button data-save-svc-commission="${acc.id}:${svc.id}" class="save-svc-commission-btn px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">Guardar %</button>
                     </div>
-                    <div class="lg-muted">Vacío = automática Maestro (5% / 10%).</div>
                   </div>
                   <div class="flex gap-1.5 flex-wrap">
                     ${svc.status === 'PENDING_REVIEW' || svc.status === 'SUSPENDED' ? `<button data-admin-svc-accept="${acc.id}:${svc.id}" class="admin-svc-accept-btn px-4 py-2.5 rounded-full lg-pill-active font-bold">Aceptar servicio</button>` : ''}
@@ -3390,17 +3391,8 @@
             <div class="hx-wordmark text-base lg-float-island rounded-full px-4 py-1.5 pointer-events-auto"><strong>HYPE</strong> <span>XPERIENCE</span></div>
           </div>
           <div class="flex items-center gap-1.5 pointer-events-none">
-            ${hasSession ? `
-              <span class="lg-float-island px-2 h-9 rounded-full text-xs font-semibold inline-flex items-center gap-1 pointer-events-auto">
-                <button id="people-minus" class="w-6 h-6 rounded-full lg-fab flex items-center justify-center" aria-label="Quitar una persona">${ic('minus', 'w-3 h-3')}</button>
-                <span>${state.guests} pers. · Hoy</span>
-                <button id="people-plus" class="w-6 h-6 rounded-full lg-fab flex items-center justify-center" aria-label="Agregar una persona">${ic('plus', 'w-3 h-3')}</button>
-              </span>` : ''}
-            <button id="live-gps-fab" class="${state.usingLiveGps ? 'lg-pill-active' : 'lg-float-island'} px-3 h-9 rounded-full text-xs font-semibold inline-flex items-center gap-1 pointer-events-auto active:scale-95 transition" title="Mi GPS">
-              ${ic('pin', 'w-3.5 h-3.5')}<span>${state.usingLiveGps ? 'Acapulco' : 'Mi GPS'}</span>
-            </button>
-            <button id="recenter-map-fab" class="lg-float-island w-9 h-9 rounded-full flex items-center justify-center pointer-events-auto active:scale-95 transition" title="Centrar mapa / siguiente lugar">
-              ${ic('compass', 'w-4 h-4')}
+            <button id="live-gps-fab" class="${state.usingLiveGps ? 'lg-pill-active px-3' : 'lg-float-island w-9'} h-9 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 pointer-events-auto active:scale-95 transition" title="${state.usingLiveGps ? 'Ubicación activa · tocar para apagar' : 'Usar mi ubicación'}" aria-label="${state.usingLiveGps ? 'Apagar ubicación' : 'Usar mi ubicación'}" aria-pressed="${state.usingLiveGps}">
+              <span class="relative inline-flex">${ic('pin', 'w-4 h-4')}${state.usingLiveGps ? '' : '<span class="absolute left-1/2 top-1/2 w-5 h-[2px] rounded-full" style="background:currentColor;transform:translate(-50%,-50%) rotate(-45deg)"></span>'}</span>${state.usingLiveGps ? '<span>Acapulco</span>' : ''}
             </button>
             <div class="flex-1"></div>
             <button id="go-account-btn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shadow-sm border border-white/75 shrink-0 pointer-events-auto active:scale-95 transition" style="background:#0E8345; color:#FFFFFF;" title="Cuenta" aria-label="Cuenta">
@@ -3479,8 +3471,6 @@
           { enableHighAccuracy: true, timeout: 6000 }
         );
       });
-      q('#people-minus')?.addEventListener('click', () => { state.guests = Math.max(1, state.guests - 1); renderAfterPhone(); });
-      q('#people-plus')?.addEventListener('click', () => { state.guests = Math.min(12, state.guests + 1); renderAfterPhone(); });
       q('#minimize-pin-card')?.addEventListener('click', () => { state.pinCardMinimized = true; renderAfterPhone(); });
       q('#expand-pin-card')?.addEventListener('click', () => { state.pinCardMinimized = false; renderAfterPhone(); });
       q('#open-detail-from-card')?.addEventListener('click', () => setScreen('detail'));
