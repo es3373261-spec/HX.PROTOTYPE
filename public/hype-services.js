@@ -784,6 +784,8 @@
           unit: '',
           from: '', to: '', days: [],
           schedule: a.schedule || '',
+          lat: a.pinLat ? Number(a.pinLat) : null,
+          lng: a.pinLng ? Number(a.pinLng) : null,
           detail: a.dock || a.zone || a.venue || '',
           cap: a.capacity || '',
           zone: a.zone || '',
@@ -795,6 +797,24 @@
       }
     }
     return cards;
+  }
+
+  // Pines del mapa principal: solo oferta ACTIVE con ubicación registrada
+  // en la entrevista (pin de abordaje) o en el servicio. Nada predefinido.
+  function mapPins(registry) {
+    const pins = [];
+    for (const card of publicServiceCards(registry)) {
+      const lat = Number(card.lat), lng = Number(card.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || !lat || !lng) continue;
+      pins.push({
+        id: card.id, ownerId: card.ownerId, ownerName: card.ownerName,
+        categoryId: card.categoryId, categoryTitle: card.categoryTitle,
+        type: card.type, name: card.name, detail: card.detail || '',
+        schedule: card.schedule || '', finalPrice: card.finalPrice,
+        unit: card.unit || '', lat, lng
+      });
+    }
+    return pins;
   }
 
   function makeFolio(random) {
@@ -1003,6 +1023,7 @@
     adminReviewService,
     scheduleText,
     publicServiceCards,
+    mapPins,
     makeFolio,
     passQrPayload,
     createPass,

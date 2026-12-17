@@ -44,6 +44,7 @@
       camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>',
       cocktail: '<path d="M5 4h14l-7 8Z M12 12v7M8 21h8M17 6l2-2"/>',
       yacht: '<path d="M3 15l1.5 4h15L21 15M12 15V4M12 4l6 8h-6"/>',
+      anchor: '<circle cx="12" cy="5" r="2.2"/><path d="M12 7.2V21M5 13H2a10 10 0 0 0 20 0h-3"/>',
       jetski: '<path d="M3 16c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5M6 12l3-5h5l2 3"/>',
       parachute: '<path d="M4 10a8 8 0 0 1 16 0Z"/><path d="M4 10l6 6M20 10l-6 6M12 4v12"/><circle cx="12" cy="18.5" r="1.8"/>',
       banana: '<path d="M4 15c4 4 12 4 16-2-1 5-5 8-10 8-4 0-7-2-8-6Z"/><path d="M18 9c1-2 3-3 4-3-0 2-1 4-3 5"/>',
@@ -277,6 +278,8 @@
       cloudStatus: window.HX_CLOUD_ENABLED ? 'conectando' : 'local',
       cloudNotice: '',
       modeMenuOpen: false,
+      accountViewMode: null,
+      selectedMapPinId: '',
       picker: null,
       authPrefill: null,
 
@@ -717,23 +720,23 @@
     async function syncMap(canvasEl) {
       if (!canvasEl) return;
       const isNight = state.glassTheme === 'night';
-      const activeRest = getActiveRest();
       const provider = mapProvider();
+      const pins = window.HypeServices.mapPins(state.partnerRegistry);
+      const pinIcon = (pin) => pin.categoryId === 'mar-tours' ? 'anchor'
+        : (window.HypeServices.SERVICE_CATEGORIES.find(c => c.id === pin.categoryId) || {}).icon || 'pin';
+      const selectPin = (pin) => {
+        state.selectedMapPinId = pin.id;
+        state.pinCardMinimized = false;
+        if (!state.session) { state.intent = 'Ver ' + pin.name + ' y reservar'; state.auraOpen = false; }
+        renderAfterPhone();
+      };
 
       if (!provider) {
-        const coordsMap = {
-          cello: { x: 248, y: 205 },
-          meztizza: { x: 132, y: 245 },
-          lavela: { x: 268, y: 315 },
-          marcos: { x: 102, y: 355 }
-        };
-        const uX = 72, uY = 445;
-        const rPos = coordsMap[activeRest.id] || coordsMap.cello;
-        const cX = Math.round((uX + rPos.x) / 2) - 22;
-        const cY = Math.round((uY + rPos.y) / 2) - 24;
-        const bLeft = Math.round(((0.25 * uX + 0.5 * cX + 0.25 * rPos.x) / 360) * 100);
-        const bTop = Math.round(((0.25 * uY + 0.5 * cY + 0.25 * rPos.y) / 700) * 100);
-
+        const proj = (lat, lng) => ({
+          x: Math.max(4, Math.min(96, (lng + 99.98) / 0.26 * 100)),
+          y: Math.max(6, Math.min(94, (16.92 - lat) / 0.20 * 100))
+        });
+        const u = proj(state.userCoords.lat, state.userCoords.lng);
         canvasEl.innerHTML = `
           <svg viewBox="0 0 360 700" preserveAspectRatio="xMidYMid slice" class="w-full h-full">
             <rect width="360" height="700" fill="${isNight ? '#0b192c' : '#e4efe9'}" />
@@ -741,30 +744,21 @@
             <path d="M 0,515 Q 115,465 225,505 T 360,475 L 360,700 L 0,700 Z" fill="${isNight ? '#07263d' : '#bae6fd'}" opacity="0.92" />
             <path d="M 45,35 L 145,500 M 175,20 L 245,490 M 285,40 L 325,470 M 0,195 L 360,245 M 0,310 L 360,365" stroke="${isNight ? '#172a42' : '#f4f8f6'}" stroke-width="4.5" fill="none" />
             <path d="M -15,470 Q 95,410 185,320 T 370,120" stroke="${isNight ? '#334155' : '#ffffff'}" stroke-width="10" fill="none" stroke-linecap="round" />
-            <path d="M ${uX},${uY} Q ${cX},${cY} ${rPos.x},${rPos.y}" stroke="${isNight ? '#38bdf8' : '#0284c7'}" stroke-width="8" fill="none" opacity="0.2" stroke-linecap="round" />
-            <path d="M ${uX},${uY} Q ${cX},${cY} ${rPos.x},${rPos.y}" stroke="${isNight ? '#38bdf8' : '#0284c7'}" stroke-width="3.5" fill="none" class="route-anim" stroke-linecap="round" />
-            <circle cx="${uX}" cy="${uY}" r="14" fill="#0ea5e9" opacity="0.25" />
-            <circle cx="${uX}" cy="${uY}" r="5.5" fill="#0284c7" stroke="#ffffff" stroke-width="2" />
           </svg>
-          <div style="left:20%; top:66%;" class="absolute lg-pill px-2 py-0.5 rounded-full text-xs font-semibold">${state.userCoords.label}</div>
-          <div style="left:${bLeft}%; top:${bTop}%;" class="absolute lg-float-island px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1 shadow-lg">
-            ${ic('taxi', 'w-3.5 h-3.5 text-sky-500')}<span>${activeRest.etaMin} min · MXN ${activeRest.taxiFare}</span>
+          <div style="left:${u.x}%; top:${u.y}%;" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none">
+            <span class="relative w-3.5 h-3.5 rounded-full bg-sky-600 border-2 border-white shadow"></span>
+            <span class="mt-0.5 px-2 py-0.5 rounded-full lg-pill text-xs font-semibold whitespace-nowrap shadow">${escHtml(state.userCoords.label)}</span>
           </div>
-          ${Object.values(RESTAURANTS).map(r => {
-            const p = coordsMap[r.id];
-            const isSel = r.id === state.selectedPinId;
-            return `<button data-pin="${r.id}" style="left:${Math.round((p.x/360)*100)}%; top:${Math.round((p.y/700)*100)}%;" class="fb-pin-btn pointer-events-auto absolute px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shadow-lg ${isSel ? 'lg-pill-active ring-2 ring-sky-400' : 'lg-float-island'}">${ic('utensils', 'w-3.5 h-3.5')}<span>${r.short}</span></button>`;
+          ${pins.map(pin => {
+            const pos = proj(pin.lat, pin.lng);
+            const isSel = pin.id === state.selectedMapPinId;
+            return `<button data-map-pin="${escHtml(pin.id)}" style="left:${pos.x}%; top:${pos.y}%;" class="fb-pin-btn pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110' : 'lg-float-island'}">${ic(pinIcon(pin), 'w-3.5 h-3.5')}<span>${escHtml(pin.name)}</span></button>`;
           }).join('')}
         `;
         canvasEl.querySelectorAll('.fb-pin-btn').forEach(b => {
           b.addEventListener('click', () => {
-            state.selectedPinId = b.dataset.pin; state.pinCardMinimized = false;
-            if (!state.session) {
-              const rest = RESTAURANTS[b.dataset.pin];
-              if (rest) state.intent = 'Ver ' + rest.name + ' y reservar';
-              state.auraOpen = false;
-            }
-            renderAfterPhone();
+            const pin = pins.find(x => x.id === b.dataset.mapPin);
+            if (pin) selectPin(pin);
           });
         });
         return;
@@ -832,84 +826,31 @@
         .setLngLat([state.userCoords.lng, state.userCoords.lat])
         .addTo(mapState.map);
 
-      // Restaurant Liquid Glass Markers
-      Object.values(mapState.restMarkers).forEach(m => m.remove());
+      // Pines de lugares registrados ACTIVE (pin de abordaje de la entrevista)
+      Object.values(mapState.restMarkers).forEach(mk => mk.remove());
       mapState.restMarkers = {};
-
-      Object.values(RESTAURANTS).forEach(r => {
-        const isSel = r.id === state.selectedPinId;
+      if (mapState.etaMarker) { mapState.etaMarker.remove(); mapState.etaMarker = null; }
+      pins.forEach(pin => {
+        const isSel = pin.id === state.selectedMapPinId;
         const pinEl = document.createElement('div');
         pinEl.className = 'lg-map-marker';
         pinEl.style.zIndex = isSel ? '400' : '300';
         pinEl.innerHTML = `
           <div class="flex justify-center">
-            <button type="button" class="px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110 ring-2 ring-sky-400' : 'lg-float-island hover:scale-105'}">
-              ${ic('utensils', 'w-3.5 h-3.5')}
-              <span>${r.short}</span>
+            <button type="button" class="px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110' : 'lg-float-island'}">
+              ${ic(pinIcon(pin), 'w-3.5 h-3.5')}
+              <span>${escHtml(pin.name)}</span>
             </button>
           </div>
         `;
-        pinEl.addEventListener('click', () => {
-          state.selectedPinId = r.id;
-          state.pinCardMinimized = false;
-          if (!state.session) { state.intent = 'Ver ' + r.name + ' y reservar'; state.auraOpen = false; }
-          window.trackUXEvent?.('ux_select_map_pin', { restaurant_id: r.id, restaurant_name: r.name });
-          renderAfterPhone();
-        });
+        pinEl.addEventListener('click', () => selectPin(pin));
         const marker = new mapState.gl.Marker({ element: pinEl, anchor: 'center' })
-          .setLngLat([r.lng, r.lat])
+          .setLngLat([pin.lng, pin.lat])
           .addTo(mapState.map);
-        mapState.restMarkers[r.id] = marker;
+        mapState.restMarkers[pin.id] = marker;
       });
 
-      // Route Polyline (Cached OSRM real road geometry with immediate curved fallback)
-      const cacheKey = `${state.userCoords.lat.toFixed(4)},${state.userCoords.lng.toFixed(4)}->${activeRest.id}`;
-      const fallbackPts = buildCurvedFallbackCoords(state.userCoords.lat, state.userCoords.lng, activeRest.lat, activeRest.lng);
-
-      if (mapState.routeCache[cacheKey]) {
-        const cached = mapState.routeCache[cacheKey];
-        if (cached.etaMin) activeRest.etaMin = cached.etaMin;
-        drawRouteAndEta(cached.coords, activeRest, isNight);
-      } else {
-        drawRouteAndEta(fallbackPts, activeRest, isNight);
-        const token = ++mapState.fetchToken;
-        try {
-          const url = `https://router.project-osrm.org/route/v1/driving/${state.userCoords.lng},${state.userCoords.lat};${activeRest.lng},${activeRest.lat}?overview=full&geometries=geojson`;
-          const resp = await fetch(url);
-          if (resp.ok) {
-            const data = await resp.json();
-            const route = data?.routes?.[0];
-            if (route?.geometry?.coordinates?.length) {
-              const latLngs = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-              const realMin = Math.max(4, Math.round(route.duration / 60));
-              mapState.routeCache[cacheKey] = { coords: latLngs, etaMin: realMin };
-              if (token === mapState.fetchToken && mapState.map && state.screen === 'home') {
-                activeRest.etaMin = realMin;
-                drawRouteAndEta(latLngs, activeRest, state.glassTheme === 'night');
-              }
-            }
-          }
-        } catch (_) {}
-      }
-
-      // Smooth camera fit when restaurant pin or user GPS changes
-      const focusKey = `${cacheKey}|${state.nativeMode}`;
-      setTimeout(() => {
-        if (!mapState.map) return;
-        mapState.map.resize();
-        if (mapState.lastFocusedKey !== focusKey) {
-          mapState.lastFocusedKey = focusKey;
-          const bounds = new mapState.gl.LngLatBounds(
-            [state.userCoords.lng, state.userCoords.lat],
-            [activeRest.lng, activeRest.lat]
-          );
-          mapState.map.fitBounds(bounds, {
-            padding: { top: 108, bottom: state.pinCardMinimized ? 110 : 215, left: 42, right: 42 },
-            maxZoom: 15,
-            duration: 650
-          });
-        }
-      }, 60);
+      setTimeout(() => { if (mapState.map) mapState.map.resize(); }, 60);
     }
 
     function fmtTime(sec) {
@@ -1151,7 +1092,11 @@
                   <button id="acc-mode-explorer" class="w-full text-left px-3 py-2 rounded-xl font-bold lg-pill-active" role="menuitem">Explorador</button>
                   <button id="acc-mode-admin" class="w-full text-left px-3 py-2 rounded-xl font-bold" role="menuitem">Administrador</button>
                 </div>` : ''}
-              </div>` : `<span class="ml-auto lg-pill px-3 py-1.5 rounded-full font-bold text-[11px]">${hasActive ? 'COLABORADOR' : isCollab ? 'EN REVISIÓN' : 'EXPLORADOR'}</span>`) : ''}
+              </div>` : isCollab ? (() => {
+                const modeLabel = state.accountViewMode || 'Colaborador';
+                const modeColor = modeLabel === 'Colaborador' ? (hasActive ? '#22c55e' : '#ef4444') : 'inherit';
+                return `<button id="acc-view-mode-btn" class="ml-auto lg-pill px-3.5 py-1.5 rounded-full font-bold text-[11px]" style="color:${modeColor}" aria-label="Cambiar entre Explorador y Colaborador">${modeLabel}</button>`;
+              })() : `<span class="ml-auto lg-pill px-3 py-1.5 rounded-full font-bold text-[11px]">EXPLORADOR</span>`) : ''}
             </div>
           </div>
           <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-10 space-y-3.5 text-xs">
@@ -1165,7 +1110,7 @@
                 <input id="profile-photo-input" type="file" accept="image/*" class="hidden" />
                 <div class="min-w-0 flex-1">
                   <div class="font-bold text-base truncate">${acc ? escHtml(acc.name) : 'Invitado'}</div>
-                  <div class="lg-muted">${acc ? (state.cloudIsAdmin ? 'Explorador' : isCollab ? 'Colaborador' : 'Explorador') : 'Explora sin cuenta. Regístrate cuando quieras.'}</div>
+                  ${acc ? '' : '<div class="lg-muted">Explora sin cuenta. Regístrate cuando quieras.</div>'}
                 </div>
               </div>
               <div class="flex items-center gap-3">
@@ -1236,15 +1181,13 @@
               </div>
             </div>
 
-            ${state.cloudIsAdmin ? '' : `
+            ${(state.cloudIsAdmin || isCollab) ? '' : `
             <div class="lg-float-card rounded-3xl p-4 flex items-center gap-3">
               <div class="flex-1 min-w-0">
-                <div class="font-bold">${isCollab ? 'Perfil de colaborador' : '¿Ofreces un servicio?'}</div>
-                <div class="lg-muted">${isCollab
-                  ? `Una sola cuenta con ${acc.services.length} ${acc.services.length === 1 ? 'servicio' : 'servicios'}. Agrega más, edita precios y horarios, y escanea pases QR desde tu panel.`
-                  : 'Únete como colaborador con la misma cuenta. Aura te entrevista después de registrarte.'}</div>
+                <div class="font-bold">¿Ofreces un servicio?</div>
+                <div class="lg-muted">Únete como colaborador con la misma cuenta. Aura te entrevista después de registrarte.</div>
               </div>
-              <button id="acc-collab-cta" class="px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">${isCollab ? 'Abrir mi panel' : 'Quiero colaborar'}</button>
+              <button id="acc-collab-cta" class="px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">Quiero colaborar</button>
             </div>`}
           </div>
         `;
@@ -1252,6 +1195,18 @@
         document.getElementById('acc-back-home')?.addEventListener('click', () => setScreen('home'));
         document.getElementById('acc-mode-btn')?.addEventListener('click', () => { state.modeMenuOpen = !state.modeMenuOpen; renderAfterPhone(); });
         document.getElementById('acc-mode-explorer')?.addEventListener('click', () => { state.modeMenuOpen = false; renderAfterPhone(); });
+        document.getElementById('acc-view-mode-btn')?.addEventListener('click', () => {
+          const current = state.accountViewMode || 'Colaborador';
+          if (current === 'Colaborador') {
+            state.accountViewMode = 'Explorador';
+            state.accountMode = 'explorador';
+            setScreen('home');
+          } else {
+            state.accountViewMode = 'Colaborador';
+            state.accountMode = 'aliado';
+            setScreen(hasActive || (acc && acc.services.length) ? 'partner-dashboard' : 'partner-interview');
+          }
+        });
         document.getElementById('acc-mode-admin')?.addEventListener('click', () => { state.modeMenuOpen = false; if (state.cloudIsAdmin) setScreen('admin-review'); });
         document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
           state.glassTheme = state.glassTheme === 'day' ? 'night' : 'day';
@@ -1567,63 +1522,131 @@
           });
 
         } else if (state.screen === 'partner-interview') {
-
+          // Entrevista como conversación con Aura: cada pregunta es un
+          // mensaje de Aura y la respuesta se captura integrada, para
+          // preconfigurar el perfil de forma homogénea.
           const lines = Object.values(myAccount.lines);
+          const auraMsg = (html) => `
+            <div class="flex gap-2 items-start">
+              <span class="w-8 h-8 rounded-full lg-icon-orb flex items-center justify-center shrink-0">${ic('sparkles', 'w-4 h-4')}</span>
+              <div class="lg-float-card rounded-3xl rounded-tl-md px-3.5 py-2.5 max-w-[88%]">${html}</div>
+            </div>`;
+          const replyBox = (html) => `
+            <div class="flex justify-end">
+              <div class="lg-float-island rounded-3xl rounded-tr-md px-3.5 py-3 w-[88%] space-y-2">${html}</div>
+            </div>`;
+          const WEEK = [['L','Lunes'],['M','Martes'],['X','Miércoles'],['J','Jueves'],['V','Viernes'],['S','Sábado'],['D','Domingo']];
+          const PIN_CATEGORIES = ['mar-tours', 'mesas-clubes', 'playa-day-pass', 'eventos', 'estancias-villa'];
+          const pinBounds = { latMax: 16.92, latMin: 16.72, lngMin: -99.98, lngMax: -99.72 };
+          const pinPos = (a) => {
+            const lat = Number(a.pinLat), lng = Number(a.pinLng);
+            if (!lat || !lng) return null;
+            return {
+              x: Math.max(2, Math.min(98, (lng - pinBounds.lngMin) / (pinBounds.lngMax - pinBounds.lngMin) * 100)),
+              y: Math.max(4, Math.min(96, (pinBounds.latMax - lat) / (pinBounds.latMax - pinBounds.latMin) * 100))
+            };
+          };
+          const scheduleHtml = (line, editable) => {
+            const a = line.answers;
+            const days = String(a.scheduleDays || '').split(' ').filter(Boolean);
+            return `
+              <div class="flex flex-wrap gap-1.5" role="group" aria-label="Días de servicio">
+                ${WEEK.map(([d, label]) => `<button type="button" data-int-day="${line.categoryId}:${d}" aria-pressed="${days.includes(d)}" aria-label="${label}" ${editable ? '' : 'disabled'}
+                  class="int-day-btn w-9 h-9 rounded-full font-bold ${days.includes(d) ? 'lg-pill-active' : 'lg-pill'}">${d}</button>`).join('')}
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="space-y-1"><span class="lg-muted font-bold">Desde</span>
+                  ${pickerButton('time', 'int-sched-from-' + line.categoryId, a.scheduleFrom || '', 'Hora inicial')}</label>
+                <label class="space-y-1"><span class="lg-muted font-bold">Hasta</span>
+                  ${pickerButton('time', 'int-sched-to-' + line.categoryId, a.scheduleTo || '', 'Hora final')}</label>
+              </div>
+              ${a.schedule ? `<div class="lg-muted font-semibold">${escHtml(a.schedule)}</div>` : ''}`;
+          };
+          const pinHtml = (line, editable) => {
+            const pos = pinPos(line.answers);
+            const isMar = line.categoryId === 'mar-tours';
+            return `
+              <div data-int-pinmap="${line.categoryId}" class="relative rounded-3xl overflow-hidden h-44 ${editable ? 'cursor-pointer' : ''}" role="button" aria-label="Toca el mapa para marcar ${isMar ? 'el punto de abordaje' : 'la ubicación'}"
+                style="background:linear-gradient(160deg, ${state.glassTheme === 'night' ? '#0b2436 0%, #0a2e3f 55%, #07263d 100%' : '#dff3ee 0%, #cdeef5 55%, #bae6fd 100%'})">
+                <svg viewBox="0 0 360 180" preserveAspectRatio="none" class="absolute inset-0 w-full h-full" aria-hidden="true">
+                  <path d="M0,128 Q90,96 170,112 T360,84 L360,180 L0,180 Z" fill="${state.glassTheme === 'night' ? '#0e3a52' : '#7dd3fc'}" opacity="0.65"/>
+                  <path d="M18,30 Q120,58 205,44 T345,66" stroke="${state.glassTheme === 'night' ? '#1e4a63' : '#ffffff'}" stroke-width="7" fill="none" stroke-linecap="round" opacity="0.8"/>
+                  <path d="M60,150 Q150,120 240,132 T350,118" stroke="${state.glassTheme === 'night' ? '#155e75' : '#38bdf8'}" stroke-width="3" fill="none" stroke-dasharray="6 5" opacity="0.7"/>
+                </svg>
+                <span class="absolute left-3 top-2.5 lg-pill px-2.5 py-1 rounded-full font-bold text-[11px]">Acapulco</span>
+                ${pos ? `<span class="absolute w-10 h-10 -ml-5 -mt-5 rounded-full lg-pill-active flex items-center justify-center shadow-xl" style="left:${pos.x}%;top:${pos.y}%">${ic(isMar ? 'anchor' : 'pin', 'w-5 h-5')}</span>`
+                  : `<span class="absolute inset-x-3 bottom-2.5 lg-float-island rounded-full px-3 py-2 text-center font-semibold">Toca el mapa para poner tu pin</span>`}
+              </div>
+              ${pos ? `<div class="lg-muted font-semibold">Pin guardado · ${escHtml(line.answers.pinLat)}, ${escHtml(line.answers.pinLng)}. Toca de nuevo para moverlo.</div>` : ''}`;
+          };
           box.innerHTML = `
-            ${header('Entrevista de Colaborador', 'Aura entrevista · una cuenta, todas tus categorías')}
-            <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
-              <div class="lg-float-card rounded-2xl p-3 flex gap-2.5">
-                <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('sparkles', 'w-4 h-4')}</span>
-                <div><strong>Soy Aura, tu entrevistadora.</strong><div class="lg-muted">Elige las categorías que operas. Por cada una te pido los datos y la evidencia de que tienes lo que describes. One By Pro acepta o declina cada línea por separado; solo ACTIVE aparece en el mapa.</div></div>
-              </div>
-              ${state.interviewMessage ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.interviewMessage)}</div>` : ''}
-              <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
-                <label class="block space-y-1"><span class="font-semibold">Tu nombre o negocio</span>
-                  <input id="int-name" value="${escHtml(myAccount.name)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
-                <label class="block space-y-1"><span class="font-semibold">WhatsApp de contacto</span>
-                  <input id="int-whatsapp" value="${escHtml(myAccount.whatsapp)}" type="tel" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
-              </div>
-              <div>
-                <div class="font-bold px-1 pb-1.5">¿Qué categorías operas?</div>
+            ${header('Entrevista de Colaborador', 'Aura te entrevista y preconfigura tu perfil')}
+            <div class="flex-1 overflow-y-auto px-3.5 pt-3 pb-28 space-y-3.5 text-xs">
+              ${auraMsg(`<strong>Hola, soy Aura.</strong> Te hago unas preguntas y dejo tu perfil preconfigurado, igual para todas tus categorías. One By Pro revisa cada línea por separado y solo lo validado aparece en el mapa.`)}
+              ${state.interviewMessage ? auraMsg(`<strong>${escHtml(state.interviewMessage)}</strong>`) : ''}
+              ${auraMsg('Primero, ¿cómo te llamas o cómo se llama tu negocio, y a qué WhatsApp te escribimos?')}
+              ${replyBox(`
+                <input id="int-name" value="${escHtml(myAccount.name)}" placeholder="Tu nombre o negocio" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" aria-label="Tu nombre o negocio" />
+                <input id="int-whatsapp" value="${escHtml(myAccount.whatsapp)}" type="tel" placeholder="WhatsApp de contacto" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" aria-label="WhatsApp de contacto" />`)}
+              ${auraMsg('¿Qué categorías operas? Toca para agregar o quitar.')}
+              ${replyBox(`
                 <div class="grid grid-cols-2 gap-2">
                   ${H.SERVICE_CATEGORIES.map(c => `
-                    <button data-int-category="${c.id}" class="int-category-btn ${myAccount.lines[c.id] ? 'lg-pill-active' : 'lg-float-card'} rounded-2xl p-3 text-left font-bold min-h-[52px]">
+                    <button data-int-category="${c.id}" aria-pressed="${!!myAccount.lines[c.id]}" class="int-category-btn ${myAccount.lines[c.id] ? 'lg-pill-active' : 'lg-float-card'} rounded-2xl p-3 text-left font-bold min-h-[52px]">
                       ${c.title}${myAccount.lines[c.id] ? `<div class="text-[11px] opacity-80">${myAccount.lines[c.id].status}</div>` : ''}
                     </button>`).join('')}
-                </div>
-              </div>
+                </div>`)}
               ${lines.map(line => {
                 const req = H.CATEGORY_REQUIREMENTS[line.categoryId];
                 const check = H.lineChecklist(myAccount, line.categoryId);
                 const editable = line.status === 'DRAFT';
+                const statusColor = line.status === 'ACTIVE' ? '#22c55e' : '#ef4444';
                 return `
-                <div class="lg-float-card rounded-2xl p-3.5 space-y-3">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="font-bold">${catTitle(line.categoryId)}</div>${statusChip(line.status)}
-                  </div>
-                  ${line.declineReason ? `<div class="lg-fab rounded-2xl p-2.5"><strong>Declinado:</strong> ${escHtml(line.declineReason)}<div class="lg-muted">Corrige y reenvía; no pierdes lo capturado.</div></div>` : ''}
-                  ${req.questions.map(([field, prompt]) => `
-                    <label class="block space-y-1"><span class="font-semibold">${prompt}</span>
-                      <input data-int-answer="${line.categoryId}:${field}" value="${escHtml(line.answers[field])}" ${editable ? '' : 'disabled'} class="int-answer w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>`).join('')}
-                  ${req.evidence.map(([field, prompt]) => `
-                    <label class="block space-y-1"><span class="font-semibold">Evidencia: ${prompt}</span>
-                      <span class="flex items-center gap-2">
-                        <input data-int-evidence="${line.categoryId}:${field}" type="file" accept="image/*,.pdf" ${editable ? '' : 'disabled'} class="int-evidence flex-1 min-w-0 text-[11px]" />
-                      </span>
-                      ${line.evidence[field] ? `<span class="lg-muted">Adjunto: ${escHtml(line.evidence[field])}</span>` : '<span class="lg-muted">Sin adjuntar</span>'}
-                    </label>`).join('')}
-                  ${editable ? `
-                    <div class="lg-muted font-semibold">${check.complete ? 'Expediente completo. Listo para revisión.' : `Faltan ${check.missingQuestions.length} datos y ${check.missingEvidence.length} evidencias.`}</div>
-                    <button data-int-submit="${line.categoryId}" class="int-submit-btn w-full py-2.5 rounded-full lg-pill-active font-bold">Enviar ${catTitle(line.categoryId)} a revisión</button>`
-                  : `<div class="lg-muted font-semibold">${line.status === 'PENDING_REVIEW' ? 'En revisión de One By Pro.' : line.status === 'ACTIVE' ? 'Activa: ya aparece en el mapa y en tu dashboard.' : 'Pausada por el administrador.'}</div>`}
-                </div>`;
+                ${auraMsg(`Vamos con <strong>${catTitle(line.categoryId)}</strong>. <span class="font-bold" style="color:${statusColor}">${line.status === 'ACTIVE' ? 'Validada' : line.status === 'PENDING_REVIEW' ? 'En revisión' : line.status === 'SUSPENDED' ? 'Pausada' : 'En borrador'}</span>${line.declineReason ? `<div class="mt-1"><strong>Declinado:</strong> ${escHtml(line.declineReason)}<div class="lg-muted">Corrige y reenvía; no pierdes lo capturado.</div></div>` : ''}`)}
+                ${req.questions.map(([field, prompt]) => field === 'schedule' ? `
+                  ${auraMsg('¿Qué días das servicio y en qué horario?')}
+                  ${replyBox(scheduleHtml(line, editable))}` : `
+                  ${auraMsg(escHtml(prompt))}
+                  ${replyBox(`<input data-int-answer="${line.categoryId}:${field}" value="${escHtml(line.answers[field] || '')}" ${editable ? '' : 'disabled'} class="int-answer w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" aria-label="${escHtml(prompt)}" />`)}`).join('')}
+                ${PIN_CATEGORIES.includes(line.categoryId) ? `
+                  ${auraMsg(line.categoryId === 'mar-tours'
+                    ? '¿Dónde es el abordaje? Marca el pin en el mapa; así te verán los exploradores al abrir la app.'
+                    : 'Marca tu ubicación en el mapa; así te verán los exploradores al abrir la app.')}
+                  ${replyBox(pinHtml(line, editable))}` : ''}
+                ${req.evidence.map(([field, prompt]) => `
+                  ${auraMsg(`Adjunta tu evidencia: <strong>${escHtml(prompt)}</strong>.`)}
+                  ${replyBox(`
+                    <label class="flex items-center gap-2.5 ${editable ? 'cursor-pointer' : 'opacity-60'}">
+                      <span class="px-4 py-2.5 rounded-full lg-pill-active font-bold inline-flex items-center gap-1.5 shrink-0">${ic('plus', 'w-4 h-4')}Adjuntar</span>
+                      <span class="lg-muted font-semibold truncate">${line.evidence[field] ? escHtml(line.evidence[field]) : 'Sin adjuntar'}</span>
+                      <input data-int-evidence="${line.categoryId}:${field}" type="file" accept="image/*,.pdf" ${editable ? '' : 'disabled'} class="int-evidence hidden" />
+                    </label>`)}`).join('')}
+                ${editable
+                  ? auraMsg(check.complete
+                      ? `Tu expediente de <strong>${catTitle(line.categoryId)}</strong> está completo. ¿Lo envío a revisión de One By Pro?`
+                      : `Todavía faltan ${check.missingQuestions.length} datos y ${check.missingEvidence.length} evidencias de <strong>${catTitle(line.categoryId)}</strong>. En cuanto estén, lo enviamos a revisión.`)
+                    + replyBox(`<button data-int-submit="${line.categoryId}" class="int-submit-btn w-full py-2.5 rounded-full lg-pill-active font-bold">Enviar ${catTitle(line.categoryId)} a revisión</button>`)
+                  : auraMsg(line.status === 'PENDING_REVIEW'
+                      ? 'Ya está en revisión de One By Pro. En cuanto lo validen, tu estatus cambia a verde y apareces en el mapa.'
+                      : line.status === 'ACTIVE'
+                        ? 'Validada: ya apareces en el mapa y en tu panel.'
+                        : 'Pausada por el administrador.')}`;
               }).join('')}
-              <button id="int-go-dashboard" class="w-full py-3 rounded-full lg-fab font-bold">Ver mi panel de colaborador</button>
-              <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
+              ${auraMsg('Cuando quieras, revisa tu panel: ahí publicas servicios, precios y horarios.')}
+              ${replyBox(`
+                <button id="int-go-dashboard" class="w-full py-3 rounded-full lg-pill-active font-bold">Ver mi panel de colaborador</button>
+                <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>`)}
             </div>`;
           const syncIdentity = () => {
             myAccount.name = document.getElementById('int-name')?.value || '';
             myAccount.whatsapp = document.getElementById('int-whatsapp')?.value || '';
+          };
+          const composeSchedule = (cat) => {
+            const line = myAccount.lines[cat];
+            if (!line) return;
+            const days = String(line.answers.scheduleDays || '').split(' ').filter(Boolean);
+            const from = line.answers.scheduleFrom || '', to = line.answers.scheduleTo || '';
+            line.answers.schedule = days.length && from && to ? `${days.join(' ')} · ${from}–${to}` : '';
           };
           box.querySelectorAll('.int-category-btn').forEach(b => b.addEventListener('click', () => {
             syncIdentity();
@@ -1636,7 +1659,44 @@
             const [cat, field] = input.dataset.intAnswer.split(':');
             H.setLineAnswer(myAccount, cat, field, input.value); savePartnerRegistry();
           }));
+          box.querySelectorAll('.int-day-btn').forEach(b => b.addEventListener('click', () => {
+            syncIdentity();
+            const [cat, day] = b.dataset.intDay.split(':');
+            const line = myAccount.lines[cat];
+            if (!line) return;
+            const order = ['L','M','X','J','V','S','D'];
+            let days = String(line.answers.scheduleDays || '').split(' ').filter(Boolean);
+            days = days.includes(day) ? days.filter(d => d !== day) : days.concat(day);
+            line.answers.scheduleDays = order.filter(d => days.includes(d)).join(' ');
+            composeSchedule(cat);
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          for (const line of lines) {
+            for (const [suffix, field] of [['from', 'scheduleFrom'], ['to', 'scheduleTo']]) {
+              document.getElementById(`int-sched-${suffix}-${line.categoryId}`)?.addEventListener('input', (e) => {
+                H.setLineAnswer(myAccount, line.categoryId, field, e.target.value);
+                composeSchedule(line.categoryId);
+                savePartnerRegistry(); renderAfterPhone();
+              });
+            }
+          }
+          box.querySelectorAll('[data-int-pinmap]').forEach(el => el.addEventListener('click', (e) => {
+            const cat = el.dataset.intPinmap;
+            const line = myAccount.lines[cat];
+            if (!line || line.status !== 'DRAFT') return;
+            syncIdentity();
+            const rect = el.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+            const lng = pinBounds.lngMin + x * (pinBounds.lngMax - pinBounds.lngMin);
+            const lat = pinBounds.latMax - y * (pinBounds.latMax - pinBounds.latMin);
+            H.setLineAnswer(myAccount, cat, 'pinLat', lat.toFixed(6));
+            H.setLineAnswer(myAccount, cat, 'pinLng', lng.toFixed(6));
+            savePartnerRegistry(); renderAfterPhone();
+          }));
           box.querySelectorAll('.int-evidence').forEach(input => input.addEventListener('change', () => {
+            syncIdentity();
             const [cat, field] = input.dataset.intEvidence.split(':');
             H.addLineEvidence(myAccount, cat, field, input.files?.[0]?.name || '');
             savePartnerRegistry(); renderAfterPhone();
@@ -1649,12 +1709,11 @@
             }
             const res = H.submitServiceLine(myAccount, b.dataset.intSubmit);
             state.interviewMessage = res.ok
-              ? `${catTitle(b.dataset.intSubmit)} enviado a revisión (PENDING_REVIEW). One By Pro lo acepta o declina con su interruptor.`
+              ? `${catTitle(b.dataset.intSubmit)} enviado a revisión. One By Pro lo valida y tu estatus cambia a verde.`
               : `Expediente incompleto: faltan ${res.missingQuestions.length} datos y ${res.missingEvidence.length} evidencias.`;
             savePartnerRegistry(); renderAfterPhone();
           }));
           document.getElementById('int-go-dashboard')?.addEventListener('click', () => { syncIdentity(); savePartnerRegistry(); setScreen('partner-dashboard'); });
-
         } else if (state.screen === 'admin-review' && state.cloudEnabled && !state.cloudIsAdmin) {
           box.innerHTML = `
             ${header('Admin One By Pro', 'Acceso separado · solo administradores')}
@@ -3279,7 +3338,6 @@
     function renderHome(box) {
       const acc = currentAccount();
       const hasSession = !!acc;
-      const activeRest = getActiveRest();
 
       if (!box.querySelector('#hx-map-canvas')) {
         destroyMap();
@@ -3291,31 +3349,27 @@
       const mapCanvas = box.querySelector('#hx-map-canvas');
       const uiLayer = box.querySelector('#home-ui-layer');
 
-      const destCard = hasSession ? (state.pinCardMinimized ? `
+      const selectedPin = window.HypeServices.mapPins(state.partnerRegistry)
+        .find(pin => pin.id === state.selectedMapPinId) || null;
+      const destCard = selectedPin ? (state.pinCardMinimized ? `
             <div class="flex justify-start pointer-events-auto">
               <button id="expand-pin-card" class="lg-float-island px-3.5 py-2 rounded-full font-bold inline-flex items-center gap-2 shadow-xl">
-                ${ic('utensils', 'w-3.5 h-3.5')}<span>${activeRest.short} · ${activeRest.slots[0]}</span>${ic('chevUp', 'w-3.5 h-3.5')}
+                ${ic(selectedPin.categoryId === 'mar-tours' ? 'anchor' : 'pin', 'w-3.5 h-3.5')}<span>${escHtml(selectedPin.name)}</span>${ic('chevUp', 'w-3.5 h-3.5')}
               </button>
             </div>` : `
-            <div class="lg-float-card rounded-3xl p-3 space-y-2.5 pointer-events-auto">
+            <div class="lg-float-card rounded-3xl p-3.5 space-y-2 pointer-events-auto">
               <div class="flex items-start justify-between gap-2">
-                <button id="open-detail-from-card" class="text-left min-w-0 flex-1">
-                  <div class="flex items-center gap-1.5">
-                    <span class="font-bold text-sm truncate">${activeRest.name}</span>${ic('chevRight', 'w-3.5 h-3.5 opacity-65')}
-                  </div>
-                  <div class="lg-muted flex items-center gap-1.5 truncate mt-0.5">
-                    <span class="inline-flex items-center gap-0.5 font-semibold">${ic('star', 'w-3 h-3')} ${activeRest.rating}</span>
-                    <span>·</span><span>${activeRest.cuisine}</span>
-                  </div>
-                </button>
+                <div class="min-w-0 flex-1">
+                  <div class="font-bold text-sm truncate">${escHtml(selectedPin.name)}</div>
+                  <div class="lg-muted truncate mt-0.5">${escHtml(selectedPin.categoryTitle)}${selectedPin.detail ? ' · ' + escHtml(selectedPin.detail) : ''}</div>
+                  ${selectedPin.schedule ? `<div class="lg-muted truncate">${escHtml(selectedPin.schedule)}</div>` : ''}
+                  ${selectedPin.finalPrice != null ? `<div class="font-bold mt-0.5">$${Number(selectedPin.finalPrice).toLocaleString('es-MX')} MXN ${escHtml(selectedPin.unit || '')}</div>` : ''}
+                </div>
                 <button id="minimize-pin-card" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center shrink-0" title="Despejar vista del mapa">${ic('chevDown', 'w-3.5 h-3.5')}</button>
               </div>
-              <div class="flex items-center gap-1.5">
-                ${activeRest.slots.map(s => `<button data-restid="${activeRest.id}" data-slot="${s}" class="pin-slot-btn flex-1 py-2 rounded-full lg-pill-active font-semibold text-center active:scale-95 transition">${s}</button>`).join('')}
-                <button id="pin-taxi-direct" class="px-3 py-2 rounded-full lg-fab font-semibold shrink-0 inline-flex items-center gap-1.5 active:scale-95 transition" title="Pedir Taxi a este restaurante">
-                  ${ic('taxi', 'w-3.5 h-3.5')}<span>MXN ${activeRest.taxiFare}</span>
-                </button>
-              </div>
+              ${hasSession
+                ? `<button id="pin-open-services" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Ver en Servicios</button>`
+                : `<button id="pin-go-register" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Crear Cuenta para reservar</button>`}
             </div>`) : '';
 
       const routeOverlay = (state.quickTaxiSheet && state.taxiDestPin) ? `
@@ -3327,7 +3381,10 @@
         <div class="absolute z-[401] pointer-events-none w-7 h-7 rounded-full lg-fab flex items-center justify-center font-bold text-xs" style="left:${state.taxiDestPin[0]}%;top:${state.taxiDestPin[1]}%;transform:translate(-50%,-100%)">B</div>` : '';
 
       uiLayer.innerHTML = `
-        <div class="px-3 pt-3 pointer-events-none">
+        <div class="px-3 pt-3 pointer-events-none space-y-2">
+          <div class="flex justify-center pointer-events-none">
+            <div class="hx-wordmark text-base lg-float-island rounded-full px-4 py-1.5 pointer-events-auto"><strong>HYPE</strong> <span>XPERIENCE</span></div>
+          </div>
           <div class="flex items-center gap-1.5 pointer-events-none">
             ${hasSession ? `
               <span class="lg-float-island px-2 h-9 rounded-full text-xs font-semibold inline-flex items-center gap-1 pointer-events-auto">
@@ -3385,11 +3442,17 @@
 
       q('#go-account-btn')?.addEventListener('click', () => setScreen('account'));
       q('#recenter-map-fab')?.addEventListener('click', () => {
-        const keys = Object.keys(RESTAURANTS);
-        state.selectedPinId = keys[(keys.indexOf(state.selectedPinId) + 1) % keys.length];
-        state.pinCardMinimized = false;
-        if (!hasSession) state.intent = 'Ver ' + RESTAURANTS[state.selectedPinId].name + ' y reservar';
-        mapState.lastFocusedKey = null;
+        const pins = window.HypeServices.mapPins(state.partnerRegistry);
+        if (pins.length) {
+          const idx = pins.findIndex(pin => pin.id === state.selectedMapPinId);
+          const next = pins[(idx + 1) % pins.length];
+          state.selectedMapPinId = next.id;
+          state.pinCardMinimized = false;
+          if (!hasSession) state.intent = 'Ver ' + next.name + ' y reservar';
+          if (mapState.map) mapState.map.flyTo({ center: [next.lng, next.lat], zoom: 14, duration: 650 });
+        } else if (mapState.map) {
+          mapState.map.flyTo({ center: [-99.839, 16.804], zoom: 13, duration: 650 });
+        }
         renderAfterPhone();
       });
       q('#live-gps-fab')?.addEventListener('click', () => {
@@ -3417,22 +3480,17 @@
       q('#minimize-pin-card')?.addEventListener('click', () => { state.pinCardMinimized = true; renderAfterPhone(); });
       q('#expand-pin-card')?.addEventListener('click', () => { state.pinCardMinimized = false; renderAfterPhone(); });
       q('#open-detail-from-card')?.addEventListener('click', () => setScreen('detail'));
-      qa('.pin-slot-btn').forEach(btn => btn.addEventListener('click', () => {
-        const r = RESTAURANTS[btn.dataset.restid];
-        state.selectedPinId = r.id;
-        state.restaurant = r.name;
-        state.paymentVariant = r.variant;
-        state.timeSlot = btn.dataset.slot;
-        state.checkoutStep = 'form';
-        setScreen('checkout');
-      }));
-      q('#pin-taxi-direct')?.addEventListener('click', () => {
-        state.taxiDest = activeRest.name;
-        state.homeNav = 'Taxi';
-        state.quickTaxiSheet = true;
-        state.taxiConfirmed = false;
+      q('#pin-open-services')?.addEventListener('click', () => {
+        if (selectedPin) {
+          state.selectedCategory = selectedPin.categoryId === 'movilidad' ? 'mesas-clubes' : selectedPin.categoryId;
+          const cat = H.EXPLORER_CATEGORIES.find(c => c.id === state.selectedCategory);
+          if (cat) state.selectedServiceOption = cat.items.includes(selectedPin.type) ? selectedPin.type : cat.items[0];
+        }
+        state.homeNav = 'Servicios';
+        state.hxDrawerOpen = true;
         renderAfterPhone();
       });
+      q('#pin-go-register')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
 
       // Aura: la tarjeta solo se despliega al tocar la caja o el símbolo.
       const auraInput = q('#aura-search-input');

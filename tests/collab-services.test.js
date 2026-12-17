@@ -159,3 +159,24 @@ test('cuenta nueva trae perfil, servicios y pases; forma se repara en datos viej
   assert.deepEqual(old.services, []);
   assert.deepEqual(old.profile, { photo: '', birthday: '', phone: '', allergies: [] });
 });
+
+test('pines del mapa: solo ACTIVE con pin de abordaje registrado', () => {
+  const acc = H.createPartnerAccount({ id: 'acc-pin', name: 'Rebeca Arizmendi', whatsapp: '7441234567' });
+  H.addServiceLine(acc, 'mar-tours');
+  acc.lines['mar-tours'].answers = {
+    serviceName: 'LED YATELIN', dock: 'Malecón', capacity: '15',
+    schedule: 'L M X J V S D · 10:00–19:00', scheduleDays: 'L M X J V S D',
+    scheduleFrom: '10:00', scheduleTo: '19:00',
+    pinLat: '16.848100', pinLng: '-99.903200'
+  };
+  assert.deepEqual(H.mapPins([acc]), []); // DRAFT no aparece en el mapa
+  acc.lines['mar-tours'].status = 'PENDING_REVIEW';
+  assert.deepEqual(H.mapPins([acc]), []); // en revisión tampoco
+  acc.lines['mar-tours'].status = 'ACTIVE';
+  const pins = H.mapPins([acc]);
+  assert.equal(pins.length, 1);
+  assert.equal(pins[0].name, 'LED YATELIN');
+  assert.equal(pins[0].lat, 16.8481);
+  assert.equal(pins[0].lng, -99.9032);
+  assert.equal(pins[0].schedule, 'L M X J V S D · 10:00–19:00');
+});
