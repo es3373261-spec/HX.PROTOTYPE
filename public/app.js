@@ -1368,7 +1368,6 @@
             </div>
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               <div class="flex flex-col items-center gap-1.5 py-1">
-                ${abrazoMark('w-16 h-16')}
                 <div class="hx-wordmark text-base"><strong>HYPE</strong> <span>XPERIENCE</span></div>
               </div>
               ${state.intent ? `<div class="lg-float-card rounded-2xl p-3.5">
@@ -3359,7 +3358,7 @@
           ${state.auraOpen ? auraCardHtml(hasSession) : ''}
           <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2 pointer-events-auto">
             <button id="aura-symbol-btn" class="aura-symbol-btn ${state.auraOpen ? 'open' : ''} ${state.intent && !state.auraOpen ? 'has-intent' : ''}"
-              aria-expanded="${state.auraOpen}" aria-label="${state.auraOpen ? 'Cerrar chat de Aura' : 'Abrir chat de Aura'}">${abrazoMark('w-9 h-9')}</button>
+              aria-expanded="${state.auraOpen}" aria-label="${state.auraOpen ? 'Cerrar chat de Aura' : 'Abrir chat de Aura'}">${ic('sparkles', 'w-5 h-5')}</button>
             <input id="aura-search-input" class="aura-search-input flex-1 min-w-0 bg-transparent outline-none font-semibold" type="search" autocomplete="off"
               placeholder="¿Qué plan buscas en Acapulco?" value="${escHtml(state.auraDraft)}" />
             <button id="aura-search-submit" class="lg-pill-active w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition" title="Enviar" aria-label="Enviar a Aura">${ic('search', 'w-4 h-4')}</button>
