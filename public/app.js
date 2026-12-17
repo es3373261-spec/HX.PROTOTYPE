@@ -277,6 +277,7 @@
       cloudStatus: window.HX_CLOUD_ENABLED ? 'conectando' : 'local',
       cloudNotice: '',
       modeMenuOpen: false,
+      picker: null,
       authPrefill: null,
 
       userCoords: { ...DEFAULT_USER_COORDS },
@@ -1019,6 +1020,111 @@
 
     // Pantallas del flujo actual (Cuenta, registro, entrevista, admin,
     // panel de colaborador, ficha y checkout) en el box Después/nativo.
+    // Paneles propios liquid glass para fecha/hora: los selectores nativos
+    // de Android no se pueden pintar con el diseño de la página.
+    const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    function pickerButton(kind, target, value, placeholder) {
+      const label = value
+        ? (kind === 'date' ? formatPickerDate(value) : value)
+        : placeholder;
+      return `<button type="button" class="glass-picker-btn w-full lg-fab rounded-2xl px-3.5 py-2.5 font-semibold text-left" data-kind="${kind}" data-target="${target}">${escHtml(label)}</button><input id="${target}" type="hidden" value="${escHtml(value || '')}" />`;
+    }
+    function formatPickerDate(v) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+      return m ? `${Number(m[3])} ${MESES[Number(m[2]) - 1].slice(0, 3).toLowerCase()} ${m[1]}` : v;
+    }
+    function openPicker(kind, target) {
+      const current = document.getElementById(target)?.value || '';
+      const now = new Date();
+      let y = now.getFullYear(), mo = now.getMonth(), sel = current;
+      const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(current);
+      if (dm) { y = Number(dm[1]); mo = Number(dm[2]) - 1; }
+      let hh = 12, mm = 0;
+      const tm = /^(\d{2}):(\d{2})$/.exec(current);
+      if (tm) { hh = Number(tm[1]); mm = Number(tm[2]); }
+      state.picker = { kind, target, sel, y, mo, hh, mm };
+      renderPhones();
+    }
+    function closePicker(accept) {
+      const pk = state.picker;
+      if (!pk) return;
+      if (accept) {
+        const value = pk.kind === 'date' ? pk.sel : String(pk.hh).padStart(2, '0') + ':' + String(pk.mm).padStart(2, '0');
+        state.picker = null;
+        renderPhones();
+        const input = document.getElementById(pk.target);
+        if (input) { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }
+        const btn = document.querySelector(`.glass-picker-btn[data-target="${pk.target}"]`);
+        if (btn) btn.textContent = pk.kind === 'date' ? formatPickerDate(value) : value;
+        return;
+      }
+      state.picker = null;
+      renderPhones();
+    }
+    function renderPickerOverlay(box) {
+      document.querySelectorAll('.glass-picker-btn').forEach(b => b.addEventListener('click', () => openPicker(b.dataset.kind, b.dataset.target)));
+      const pk = state.picker;
+      if (!pk) return;
+      let body = '';
+      if (pk.kind === 'date') {
+        const first = new Date(pk.y, pk.mo, 1).getDay();
+        const days = new Date(pk.y, pk.mo + 1, 0).getDate();
+        let cells = '';
+        for (let i = 0; i < first; i++) cells += '<span></span>';
+        for (let d = 1; d <= days; d++) {
+          const v = `${pk.y}-${String(pk.mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          cells += `<button type="button" data-pick-day="${v}" class="py-2 rounded-full font-bold ${pk.sel === v ? 'lg-pill-active' : 'lg-pill'}">${d}</button>`;
+        }
+        body = `
+          <div class="flex items-center gap-2">
+            <button type="button" id="pick-prev" class="w-9 h-9 rounded-full lg-fab font-bold" aria-label="Mes anterior">‹</button>
+            <div class="flex-1 text-center font-bold">${MESES[pk.mo]} de ${pk.y}</div>
+            <button type="button" id="pick-next" class="w-9 h-9 rounded-full lg-fab font-bold" aria-label="Mes siguiente">›</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="pick-year-down" class="px-3 py-1.5 rounded-full lg-fab font-bold">− año</button>
+            <div class="flex-1 text-center lg-muted font-semibold">${pk.sel ? formatPickerDate(pk.sel) : 'Selecciona una fecha'}</div>
+            <button type="button" id="pick-year-up" class="px-3 py-1.5 rounded-full lg-fab font-bold">+ año</button>
+          </div>
+          <div class="grid grid-cols-7 gap-1 text-center lg-muted font-bold"><span>D</span><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span></div>
+          <div class="grid grid-cols-7 gap-1 text-center">${cells}</div>`;
+      } else {
+        const step = (id, label) => `<button type="button" id="${id}" class="w-10 h-10 rounded-full lg-fab font-bold text-base">${label}</button>`;
+        body = `
+          <div class="flex items-center justify-center gap-3 py-2">
+            <div class="text-center space-y-2">${step('pick-h-up', '+')}<div class="text-3xl font-bold">${String(pk.hh).padStart(2, '0')}</div>${step('pick-h-down', '−')}</div>
+            <div class="text-3xl font-bold">:</div>
+            <div class="text-center space-y-2">${step('pick-m-up', '+')}<div class="text-3xl font-bold">${String(pk.mm).padStart(2, '0')}</div>${step('pick-m-down', '−')}</div>
+          </div>`;
+      }
+      const overlay = document.createElement('div');
+      overlay.className = 'absolute inset-0 z-50 flex items-end sm:items-center justify-center p-3';
+      overlay.style.background = 'rgba(0,0,0,.45)';
+      overlay.innerHTML = `
+        <div class="lg-float-island rounded-[28px] p-4 w-full max-w-sm space-y-3 text-xs" role="dialog" aria-label="${pk.kind === 'date' ? 'Selecciona una fecha' : 'Selecciona una hora'}">
+          <div class="font-bold text-sm">${pk.kind === 'date' ? 'Selecciona una fecha' : 'Selecciona una hora'}</div>
+          ${body}
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" id="pick-cancel" class="py-2.5 rounded-full lg-fab font-bold">Cancelar</button>
+            <button type="button" id="pick-accept" class="py-2.5 rounded-full lg-pill-active font-bold">Aceptar</button>
+          </div>
+        </div>`;
+      box.appendChild(overlay);
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) closePicker(false); });
+      overlay.querySelector('#pick-cancel')?.addEventListener('click', () => closePicker(false));
+      overlay.querySelector('#pick-accept')?.addEventListener('click', () => closePicker(true));
+      overlay.querySelector('#pick-prev')?.addEventListener('click', () => { pk.mo--; if (pk.mo < 0) { pk.mo = 11; pk.y--; } renderPhones(); });
+      overlay.querySelector('#pick-next')?.addEventListener('click', () => { pk.mo++; if (pk.mo > 11) { pk.mo = 0; pk.y++; } renderPhones(); });
+      overlay.querySelector('#pick-year-down')?.addEventListener('click', () => { pk.y--; renderPhones(); });
+      overlay.querySelector('#pick-year-up')?.addEventListener('click', () => { pk.y++; renderPhones(); });
+      overlay.querySelectorAll('[data-pick-day]').forEach(b => b.addEventListener('click', () => { pk.sel = b.dataset.pickDay; renderPhones(); }));
+      const adj = (id, fn) => overlay.querySelector('#' + id)?.addEventListener('click', () => { fn(); renderPhones(); });
+      adj('pick-h-up', () => { pk.hh = (pk.hh + 1) % 24; });
+      adj('pick-h-down', () => { pk.hh = (pk.hh + 23) % 24; });
+      adj('pick-m-up', () => { pk.mm = (pk.mm + 5) % 60; });
+      adj('pick-m-down', () => { pk.mm = (pk.mm + 55) % 60; });
+    }
+
     function renderAfterScreens(box) {
       if (state.screen === 'account') {
         const acc = currentAccount();
@@ -1087,7 +1193,7 @@
                 <label class="block space-y-1"><span class="font-semibold">Nombre</span>
                   <input id="profile-name" value="${escHtml(acc.name)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="name" /></label>
                 <label class="block space-y-1"><span class="font-semibold">Cumpleaños</span>
-                  <input id="profile-birthday" type="date" value="${escHtml(acc.profile.birthday)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>
+                  ${pickerButton('date', 'profile-birthday', acc.profile.birthday, 'Selecciona tu cumpleaños')}</label>
                 <label class="block space-y-1"><span class="font-semibold">Correo electrónico</span>
                   <input id="profile-email" type="email" value="${escHtml(acc.email)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="email" /></label>
                 <label class="block space-y-1"><span class="font-semibold">Número de teléfono</span>
@@ -1844,9 +1950,9 @@
               <div class="lg-muted">Este es tu precio. One By Pro agrega su comisión y el explorador ve el precio final.</div>
               <div class="grid grid-cols-2 gap-2">
                 <label class="block space-y-1"><span class="font-semibold">Desde</span>
-                  <input id="draft-from" type="time" value="${escHtml(state.draftFields.from)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>
+                  ${pickerButton('time', 'draft-from', state.draftFields.from, 'Hora de inicio')}</label>
                 <label class="block space-y-1"><span class="font-semibold">Hasta</span>
-                  <input id="draft-to" type="time" value="${escHtml(state.draftFields.to)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>
+                  ${pickerButton('time', 'draft-to', state.draftFields.to, 'Hora de término')}</label>
               </div>
               <div class="flex flex-wrap gap-1.5">
                 ${H.WEEK_DAYS.map(d => `<button data-draft-day="${d}" aria-pressed="${state.draftDays.includes(d)}" class="draft-day-btn w-10 h-10 rounded-full font-bold ${state.draftDays.includes(d) ? 'lg-pill-active' : 'lg-fab'}">${d}</button>`).join('')}
@@ -3123,8 +3229,8 @@
                   <div class="space-y-2">
                     <input id="bypro-itinerary" class="w-full lg-fab rounded-2xl px-3.5 py-3 outline-none font-semibold" placeholder="¿A dónde irán? Ej. Cena, club y regreso" value="${escHtml(state.byproItinerary)}" autocomplete="off" />
                     <div class="grid grid-cols-2 gap-2">
-                      <label class="space-y-1"><span class="lg-muted font-bold">Recolección</span><input id="bypro-pickup" type="time" class="w-full lg-fab rounded-2xl px-3 py-2.5 outline-none font-semibold" value="${escHtml(state.byproPickup)}" /></label>
-                      <label class="space-y-1"><span class="lg-muted font-bold">Regreso a casa</span><input id="bypro-return" type="time" class="w-full lg-fab rounded-2xl px-3 py-2.5 outline-none font-semibold" value="${escHtml(state.byproReturn)}" /></label>
+                      <label class="space-y-1"><span class="lg-muted font-bold">Recolección</span>${pickerButton('time', 'bypro-pickup', state.byproPickup || '', 'Hora de recolección')}</label>
+                      <label class="space-y-1"><span class="lg-muted font-bold">Regreso a casa</span>${pickerButton('time', 'bypro-return', state.byproReturn || '', 'Hora de regreso')}</label>
                     </div>
                   </div>`}
               </div>` : ''}
@@ -3488,6 +3594,7 @@
 
       if (state.screen === 'home') renderHome(box);
       else renderAfterScreens(box);
+      renderPickerOverlay(box);
     }
 
     function renderSidebar() {
