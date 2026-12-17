@@ -382,6 +382,41 @@
     async resetPassword(email) { await this.auth.sendPasswordResetEmail(email); },
     async signOut() { if (this.enabled) await this.auth.signOut(); },
 
+    // Conductor HYPE TAXI en línea: posición en tiempo real. publicVisible
+    // solo true con línea movilidad ACTIVE (las reglas lo verifican), así
+    // en revisión se prepara sin mostrarse al público.
+    async publishDriverLocation(data) {
+      if (!this.enabled || !this.user) return { ok: false, skipped: true };
+      await this.db.collection('driverLocations').doc(this.user.uid).set({
+        uid: this.user.uid,
+        name: String(data.name || '').slice(0, 80),
+        serviceType: data.serviceType || 'HYPE GO',
+        lat: Number(data.lat), lng: Number(data.lng),
+        online: true,
+        publicVisible: data.publicVisible === true,
+        updatedAt: Date.now()
+      }, { merge: true });
+      return { ok: true };
+    },
+    async setDriverOffline() {
+      if (!this.enabled || !this.user) return { ok: false, skipped: true };
+      try {
+        await this.db.collection('driverLocations').doc(this.user.uid)
+          .set({ online: false, publicVisible: false, updatedAt: Date.now() }, { merge: true });
+      } catch (_) {}
+      return { ok: true };
+    },
+    subscribeDriverLocations(onChange) {
+      if (!this.enabled) return () => {};
+      return this.db.collection('driverLocations')
+        .where('publicVisible', '==', true)
+        .onSnapshot((snap) => {
+          const rows = [];
+          snap.forEach(doc => rows.push({ id: doc.id, ...doc.data() }));
+          onChange(rows);
+        }, () => {});
+    },
+
     async loadPublicCatalog() {
       if (!this.enabled) return [];
       const [allySnap, svcSnap, lineSnap] = await Promise.all([

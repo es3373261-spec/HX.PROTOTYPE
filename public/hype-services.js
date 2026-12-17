@@ -817,6 +817,26 @@
     return pins;
   }
 
+  // Conductores HYPE TAXI en línea: solo reales, públicos (línea ACTIVE,
+  // publicVisible) y con posición fresca. Nada inventado.
+  const DRIVER_FRESH_MS = 120000;
+  function driverPins(locations, now) {
+    const t = typeof now === 'number' ? now : Date.now();
+    return (locations || []).filter(d => {
+      if (!d || d.online !== true || d.publicVisible !== true) return false;
+      const lat = Number(d.lat), lng = Number(d.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || !lat || !lng) return false;
+      const updatedAt = Number(d.updatedAt) || 0;
+      return updatedAt > 0 && (t - updatedAt) <= DRIVER_FRESH_MS;
+    }).map(d => ({
+      id: 'driver:' + (d.uid || d.id || ''),
+      uid: d.uid || d.id || '',
+      name: d.name || 'Conductor HYPE TAXI',
+      serviceType: ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO'].includes(d.serviceType) ? d.serviceType : 'HYPE GO',
+      lat: Number(d.lat), lng: Number(d.lng), updatedAt: Number(d.updatedAt)
+    }));
+  }
+
   function makeFolio(random) {
     const rnd = typeof random === 'function' ? random : Math.random;
     let code = '';
@@ -1024,6 +1044,8 @@
     scheduleText,
     publicServiceCards,
     mapPins,
+    driverPins,
+    DRIVER_FRESH_MS,
     makeFolio,
     passQrPayload,
     createPass,

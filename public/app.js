@@ -208,8 +208,78 @@
       return 'Conectando con la nube…';
     }
     async function cloudSignOut() {
+      await stopDriverMode();
       if (state.cloudEnabled && window.HXCloud) { try { await window.HXCloud.cloud.signOut(); } catch (_) {} }
       state.cloudUser = null; state.cloudIsAdmin = false;
+    }
+    // Modo conductor HYPE TAXI: en línea comparte ubicación en tiempo real
+    // (watchPosition). Pública solo con línea movilidad ACTIVE; en revisión
+    // se prepara sin mostrarse. Al salir o cerrar sesión deja de compartir.
+    let driverWatchId = null;
+    let driverLastPublish = 0;
+    function driverLineOf(acc) {
+      return acc && acc.lines ? acc.lines['movilidad'] || null : null;
+    }
+    function driverServiceTypeOf(acc) {
+      const svc = (acc.services || []).find(s => s.categoryId === 'movilidad'
+        && ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO'].includes(s.type));
+      return svc ? svc.type : 'HYPE GO';
+    }
+    async function publishDriverPosition(acc, coords) {
+      state.driverCoords = coords;
+      if (!state.cloudEnabled || !state.cloudUser || !window.HXCloud) return;
+      const line = driverLineOf(acc);
+      try {
+        await window.HXCloud.cloud.publishDriverLocation({
+          name: acc.name || 'Conductor HYPE TAXI',
+          serviceType: driverServiceTypeOf(acc),
+          lat: coords.lat, lng: coords.lng,
+          publicVisible: !!line && line.status === 'ACTIVE'
+        });
+      } catch (_) { state.driverError = 'No se pudo publicar tu ubicación. Revisa tu conexión.'; }
+    }
+    function startDriverMode(acc) {
+      if (!navigator.geolocation) {
+        state.driverError = 'Este dispositivo no permite compartir ubicación.';
+        renderAfterPhone(); return;
+      }
+      state.driverError = '';
+      state.driverOnline = true;
+      renderAfterPhone();
+      driverWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          const now = Date.now();
+          state.driverCoords = coords;
+          if (now - driverLastPublish >= 4000) {
+            driverLastPublish = now;
+            publishDriverPosition(acc, coords);
+          }
+          if (state.screen === 'partner-dashboard') renderAfterPhone();
+        },
+        (err) => {
+          state.driverOnline = false;
+          if (driverWatchId !== null) { navigator.geolocation.clearWatch(driverWatchId); driverWatchId = null; }
+          state.driverError = err && err.code === 1
+            ? 'Permiso de ubicación denegado. Actívalo en los ajustes del navegador para ponerte en línea.'
+            : 'No se pudo obtener tu ubicación. Revisa el GPS e inténtalo de nuevo.';
+          if (state.cloudEnabled && window.HXCloud) window.HXCloud.cloud.setDriverOffline();
+          renderAfterPhone();
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      );
+    }
+    async function stopDriverMode() {
+      if (driverWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(driverWatchId);
+        driverWatchId = null;
+      }
+      const wasOnline = state.driverOnline;
+      state.driverOnline = false;
+      state.driverCoords = null;
+      if (wasOnline && state.cloudEnabled && window.HXCloud) {
+        await window.HXCloud.cloud.setDriverOffline();
+      }
     }
     // Botón del panel admin que regresa al mapa: entra como la cuenta de
     // explorador única de Pedro. Si aún no existe, lleva a crearla con
@@ -280,6 +350,11 @@
       modeMenuOpen: false,
       accountViewMode: null,
       selectedMapPinId: '',
+      driverOnline: false,
+      driverError: '',
+      driverCoords: null,
+      driverLocations: [],
+      selectedDriverId: '',
       picker: null,
       authPrefill: null,
 
@@ -583,6 +658,7 @@
       theme: null,
       canvasEl: null,
       restMarkers: {},
+      driverMarkers: {},
       userMarker: null,
       etaMarker: null,
       styleReady: false,
@@ -622,6 +698,7 @@
       mapState.theme = null;
       mapState.canvasEl = null;
       mapState.restMarkers = {};
+      mapState.driverMarkers = {};
       mapState.userMarker = null;
       mapState.etaMarker = null;
       mapState.styleReady = false;
@@ -722,6 +799,14 @@
       const isNight = state.glassTheme === 'night';
       const provider = mapProvider();
       const pins = window.HypeServices.mapPins(state.partnerRegistry);
+      const drivers = window.HypeServices.driverPins(state.driverLocations)
+        .filter(d => !(state.cloudUser && d.uid === state.cloudUser.uid));
+      const selectDriver = (d) => {
+        state.selectedDriverId = d.id;
+        state.selectedMapPinId = '';
+        if (!state.session) { state.intent = 'Pedir ' + d.serviceType + ' con ' + d.name; state.auraOpen = false; }
+        renderAfterPhone();
+      };
       const pinIcon = (pin) => pin.categoryId === 'mar-tours' ? 'anchor'
         : (window.HypeServices.SERVICE_CATEGORIES.find(c => c.id === pin.categoryId) || {}).icon || 'pin';
       const selectPin = (pin) => {
@@ -749,12 +834,22 @@
             <span class="relative w-3.5 h-3.5 rounded-full bg-sky-600 border-2 border-white shadow"></span>
             <span class="mt-0.5 px-2 py-0.5 rounded-full lg-pill text-xs font-semibold whitespace-nowrap shadow">${escHtml(state.userCoords.label)}</span>
           </div>
+          ${drivers.map(d => {
+            const pos = proj(d.lat, d.lng);
+            return `<button data-driver-pin="${escHtml(d.id)}" style="left:${pos.x}%; top:${pos.y}%;background:#FFFFFF;color:#000000;" class="fb-driver-btn pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg border border-black/20">${ic('taxi', 'w-4 h-4')}<span>${escHtml(d.serviceType)}</span></button>`;
+          }).join('')}
           ${pins.map(pin => {
             const pos = proj(pin.lat, pin.lng);
             const isSel = pin.id === state.selectedMapPinId;
             return `<button data-map-pin="${escHtml(pin.id)}" style="left:${pos.x}%; top:${pos.y}%;" class="fb-pin-btn pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110' : 'lg-float-island'}">${ic(pinIcon(pin), 'w-3.5 h-3.5')}<span>${escHtml(pin.name)}</span></button>`;
           }).join('')}
         `;
+        canvasEl.querySelectorAll('.fb-driver-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            const d = drivers.find(x => x.id === b.dataset.driverPin);
+            if (d) selectDriver(d);
+          });
+        });
         canvasEl.querySelectorAll('.fb-pin-btn').forEach(b => {
           b.addEventListener('click', () => {
             const pin = pins.find(x => x.id === b.dataset.mapPin);
@@ -848,6 +943,26 @@
           .setLngLat([pin.lng, pin.lat])
           .addTo(mapState.map);
         mapState.restMarkers[pin.id] = marker;
+      });
+
+      // Conductores HYPE TAXI en línea: pin taxi negro sobre píldora clara,
+      // se mueve con cada actualización en vivo.
+      Object.values(mapState.driverMarkers || {}).forEach(mk => mk.remove());
+      mapState.driverMarkers = {};
+      drivers.forEach(d => {
+        const el = document.createElement('div');
+        el.className = 'lg-map-marker';
+        el.style.zIndex = '350';
+        el.innerHTML = `
+          <div class="flex justify-center">
+            <button type="button" style="background:#FFFFFF;color:#000000;" class="px-2.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg border border-black/20 transition-transform active:scale-95">
+              ${ic('taxi', 'w-4 h-4')}<span>${escHtml(d.serviceType)}</span>
+            </button>
+          </div>`;
+        el.addEventListener('click', () => selectDriver(d));
+        mapState.driverMarkers[d.id] = new mapState.gl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([d.lng, d.lat])
+          .addTo(mapState.map);
       });
 
       setTimeout(() => { if (mapState.map) mapState.map.resize(); }, 60);
@@ -1292,6 +1407,7 @@
           else { state.authIntent = 'ally'; state.authTab = 'register'; setScreen('auth'); }
         });
         document.getElementById('acc-logout')?.addEventListener('click', () => {
+          stopDriverMode();
           if (state.cloudEnabled) cloudSignOut();
           state.session = H.logoutSession();
           saveSession();
@@ -2122,6 +2238,25 @@
                 <input id="staff-contact" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="correo@ejemplo.com o 7441234567" /></label>
               <button id="add-staff-btn" class="w-full py-3 rounded-full lg-pill-active font-bold">Agregar staff</button>
             </div>`;
+          const driverLine = driverLineOf(myAccount);
+          const driverCardHtml = driverLine ? `
+            <div class="lg-float-card rounded-3xl p-4 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-bold text-sm inline-flex items-center gap-2">
+                  <span style="color:#000000;background:#FFFFFF;" class="w-8 h-8 rounded-full inline-flex items-center justify-center border border-black/20">${ic('taxi', 'w-5 h-5')}</span>
+                  Modo conductor · ${escHtml(driverServiceTypeOf(myAccount))}
+                </div>
+                <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0" style="color:${state.driverOnline ? '#0E8345' : 'inherit'}">${state.driverOnline ? 'En línea' : 'Fuera de línea'}</span>
+              </div>
+              <div class="lg-muted">${state.driverOnline
+                ? (driverLine.status === 'ACTIVE'
+                    ? 'Compartiendo tu ubicación en tiempo real: los exploradores te ven en el mapa.'
+                    : 'Ubicación activa en tu dispositivo. Se mostrará en el mapa público cuando tu línea HYPE TAXI esté ACTIVE.')
+                : 'Ponte en línea para compartir tu ubicación en tiempo real con los usuarios.'}</div>
+              ${state.driverCoords && state.driverOnline ? `<div class="lg-muted">Posición actual: ${state.driverCoords.lat.toFixed(5)}, ${state.driverCoords.lng.toFixed(5)}</div>` : ''}
+              ${state.driverError ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.driverError)}</div>` : ''}
+              <button id="driver-toggle" aria-pressed="${state.driverOnline}" class="w-full py-3 rounded-full font-bold active:scale-[0.98] transition ${state.driverOnline ? 'lg-fab' : 'lg-pill-active'}">${state.driverOnline ? 'Salir de línea' : 'Ponerme en línea'}</button>
+            </div>` : '';
           const homeView = `
             <div class="grid grid-cols-4 gap-2 text-center">
               <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${analytics.todayCount}</div><div class="lg-muted">Reservas hoy</div></div>
@@ -2130,6 +2265,7 @@
               <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${analytics.passes.length}</div><div class="lg-muted">Pases emitidos</div></div>
             </div>
             ${state.dashNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.dashNotice)}</div>` : ''}
+            ${driverCardHtml}
             ${!hasAnything ? '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no agregas categorías. Empieza la entrevista con Aura o publica tu primer servicio.</div>' : ''}
             ${lines.length ? `<div class="lg-float-card rounded-2xl p-3.5 space-y-2">
               <div class="font-bold">Tus líneas de servicio</div>
@@ -2205,6 +2341,10 @@
             savePartnerRegistry(); renderAfterPhone();
           }));
           document.getElementById('dash-go-interview')?.addEventListener('click', () => setScreen('partner-interview'));
+          document.getElementById('driver-toggle')?.addEventListener('click', async () => {
+            if (state.driverOnline) { await stopDriverMode(); renderAfterPhone(); }
+            else startDriverMode(myAccount);
+          });
 
           const syncDraftFields = () => {
             const get = (id) => document.getElementById(id)?.value ?? state.draftFields[id.replace('draft-', '')];
@@ -2418,6 +2558,7 @@
         }
         box.querySelectorAll('.back-home-btn').forEach(b => b.addEventListener('click', () => setScreen('home')));
         box.querySelectorAll('.logout-btn').forEach(b => b.addEventListener('click', () => {
+          stopDriverMode();
           if (state.cloudEnabled) cloudSignOut();
           state.session = H.logoutSession(); saveSession();
           state.dashModule = '';
@@ -3356,6 +3497,21 @@
 
       const selectedPin = window.HypeServices.mapPins(state.partnerRegistry)
         .find(pin => pin.id === state.selectedMapPinId) || null;
+      const selectedDriver = window.HypeServices.driverPins(state.driverLocations)
+        .find(d => d.id === state.selectedDriverId) || null;
+      const driverCard = selectedDriver ? `
+            <div class="lg-float-card rounded-3xl p-3.5 space-y-2 pointer-events-auto">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="font-bold text-sm truncate inline-flex items-center gap-1.5"><span style="color:#000000;background:#FFFFFF;" class="w-6 h-6 rounded-full inline-flex items-center justify-center border border-black/20">${ic('taxi', 'w-3.5 h-3.5')}</span>${escHtml(selectedDriver.name)}</div>
+                  <div class="lg-muted truncate mt-0.5">${escHtml(selectedDriver.serviceType)} · En línea ahora</div>
+                </div>
+                <button id="close-driver-card" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center shrink-0" aria-label="Cerrar">${ic('close', 'w-3.5 h-3.5')}</button>
+              </div>
+              ${hasSession
+                ? `<button id="driver-open-taxi" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Pedir ${escHtml(selectedDriver.serviceType)}</button>`
+                : `<button id="driver-go-register" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Crear Cuenta para pedir taxi</button>`}
+            </div>` : '';
       const destCard = selectedPin ? (state.pinCardMinimized ? `
             <div class="flex justify-start pointer-events-auto">
               <button id="expand-pin-card" class="lg-float-island px-3.5 py-2 rounded-full font-bold inline-flex items-center gap-2 shadow-xl">
@@ -3406,6 +3562,7 @@
         </div>
         <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
+          ${driverCard}
           ${destCard}
           ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${escHtml(state.searchFeedback)}</div>` : ''}
           ${state.auraOpen ? auraCardHtml(hasSession) : ''}
@@ -3417,10 +3574,10 @@
             <button id="aura-search-submit" class="lg-pill-active w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition" title="Enviar" aria-label="Enviar a Aura">${ic('search', 'w-4 h-4')}</button>
           </div>
           ${hasSession ? `
-            <nav class="lg-float-island rounded-full p-1.5 grid grid-cols-3 gap-1 pointer-events-auto" aria-label="Accesos liberados con cuenta">
-              <button data-home-nav="Servicios" aria-label="Servicios" aria-selected="${state.homeNav === 'Servicios'}" class="home-nav-btn py-2.5 rounded-full flex items-center justify-center active:scale-95 transition ${state.homeNav === 'Servicios' ? 'lg-pill-active' : 'lg-muted'}">${ic('grid', 'w-6 h-6')}</button>
-              <button data-home-nav="HYPE WALLET" aria-label="HYPE WALLET" aria-selected="${state.homeNav === 'HYPE WALLET'}" class="home-nav-btn py-2.5 rounded-full flex items-center justify-center active:scale-95 transition ${state.homeNav === 'HYPE WALLET' ? 'lg-pill-active' : 'lg-muted'}">${ic('wallet', 'w-6 h-6')}</button>
-              <button data-home-nav="Taxi" aria-label="Taxi" aria-selected="${state.homeNav === 'Taxi'}" class="home-nav-btn py-2.5 rounded-full flex items-center justify-center active:scale-95 transition ${state.homeNav === 'Taxi' ? 'lg-pill-active' : 'lg-muted'}">${ic('taxi', 'w-6 h-6')}</button>
+            <nav class="grid grid-cols-3 gap-2.5 pointer-events-auto" aria-label="Accesos liberados con cuenta">
+              <button data-home-nav="Servicios" aria-label="Servicios" aria-selected="${state.homeNav === 'Servicios'}" class="home-nav-btn py-3 rounded-full flex items-center justify-center active:scale-95 transition shadow-lg ${state.homeNav === 'Servicios' ? 'lg-pill-active' : 'lg-float-island lg-muted'}">${ic('grid', 'w-6 h-6')}</button>
+              <button data-home-nav="HYPE WALLET" aria-label="HYPE WALLET" aria-selected="${state.homeNav === 'HYPE WALLET'}" class="home-nav-btn py-3 rounded-full flex items-center justify-center active:scale-95 transition shadow-lg ${state.homeNav === 'HYPE WALLET' ? 'lg-pill-active' : 'lg-float-island lg-muted'}">${ic('wallet', 'w-6 h-6')}</button>
+              <button data-home-nav="Taxi" aria-label="Taxi" aria-selected="${state.homeNav === 'Taxi'}" style="background:#FFFFFF;color:#000000;" class="home-nav-btn py-3 rounded-full flex items-center justify-center active:scale-95 transition shadow-lg border border-black/20 ${state.homeNav === 'Taxi' ? 'ring-2 ring-black/70' : ''}">${ic('taxi', 'w-6 h-6')}</button>
             </nav>` : ''}
         </div>
         ${hasSession && state.hxDrawerOpen ? servicesSheetHtml() : ''}
@@ -3485,6 +3642,14 @@
         renderAfterPhone();
       });
       q('#pin-go-register')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
+      q('#close-driver-card')?.addEventListener('click', () => { state.selectedDriverId = ''; renderAfterPhone(); });
+      q('#driver-open-taxi')?.addEventListener('click', () => {
+        if (selectedDriver) state.taxiType = selectedDriver.serviceType;
+        state.homeNav = 'Taxi'; state.quickTaxiSheet = true;
+        state.taxiConfirmed = false; state.taxiPeopleOpen = false;
+        renderAfterPhone();
+      });
+      q('#driver-go-register')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
 
       // Aura: la tarjeta solo se despliega al tocar la caja o el símbolo.
       const auraInput = q('#aura-search-input');
@@ -3885,6 +4050,11 @@
         }
         renderPhones();
       }).catch(() => {});
+      // Conductores en línea en vivo para el mapa (también sin cuenta).
+      cloud.subscribeDriverLocations((rows) => {
+        state.driverLocations = rows;
+        if (state.screen === 'home') renderAfterPhone();
+      });
       cloud.onAuth((user, isAdmin) => { handleCloudUser(user, isAdmin); });
     }
 

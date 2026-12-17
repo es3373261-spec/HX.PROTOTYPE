@@ -128,6 +128,30 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Conductor HYPE TAXI en línea: lectura pública solo si publicVisible,
+    // y publicVisible solo puede ser true con línea movilidad ACTIVE.
+    // Escribe únicamente el dueño; al salir marca offline.
+    match /driverLocations/{uid} {
+      allow read: if resource.data.get('publicVisible', false) == true
+                  || isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.online is bool
+        && request.resource.data.publicVisible is bool
+        && (request.resource.data.publicVisible == false
+            || (request.resource.data.online == true && lineActive(uid, 'movilidad')))
+        && (!('lat' in request.resource.data)
+            || (request.resource.data.lat is number
+                && request.resource.data.lat >= -90 && request.resource.data.lat <= 90))
+        && (!('lng' in request.resource.data)
+            || (request.resource.data.lng is number
+                && request.resource.data.lng >= -180 && request.resource.data.lng <= 180))
+        && request.resource.data.get('serviceType', 'HYPE GO')
+             in ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO']
+        && request.resource.data.get('name', '').size() <= 80;
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
     match /audit/{id} {
       allow read, write: if isAdmin();
     }
