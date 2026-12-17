@@ -402,7 +402,14 @@
 
   // Panel del colaborador: 4 módulos funcionales unificados (2026-12-15).
   function dashboardModules(account) {
-    return [...BASE_DASHBOARD_MODULES];
+    const modules = [...BASE_DASHBOARD_MODULES];
+    for (const line of Object.values((account && account.lines) || {})) {
+      if (line.status !== VERIFICATION_STATUS.ACTIVE) continue;
+      for (const mod of (CATEGORY_REQUIREMENTS[line.categoryId] || {}).modules || []) {
+        if (!modules.includes(mod)) modules.push(mod);
+      }
+    }
+    return modules;
   }
 
 
@@ -1124,6 +1131,304 @@
   }
 
 
+  // ===== Admin One By Pro: analítica, alertas y corte desde datos reales =====
+  const ADMIN_ZONES = Object.freeze(['Pie de la Cuesta', 'Tradicional', 'Dorada', 'Diamante']);
+  const ADMIN_STATUS_LABELS = Object.freeze({
+    DRAFT: 'BORRADOR', PENDING_REVIEW: 'EN REVISIÓN', ACTIVE: 'ACTIVO', SUSPENDED: 'PAUSADO'
+  });
+  function adminStatusLabel(status) { return ADMIN_STATUS_LABELS[status] || String(status || '—'); }
+  function adminZoneFor(input) {
+    const data = typeof input === 'string' ? { zone: input } : (input || {});
+    const text = normalize([data.zone, data.detail, data.dock, data.venue, data.name].filter(Boolean).join(' '));
+    if (/todo acapulco|toda la ciudad|todo el puerto/.test(text)) return 'Todo Acapulco';
+    if (/pie de la cuesta|barra de coyuca|coyuca/.test(text)) return 'Pie de la Cuesta';
+    if (/diamante|puerto marques|revolcadero|bonfil|tres vidas|la isla|playa diamante/.test(text)) return 'Diamante';
+    if (/dorada|costera|condesa|icacos|hornitos|hornos|progreso|club de golf/.test(text)) return 'Dorada';
+    if (/tradicional|caleta|caletilla|roqueta|zocalo|malecon|centro|quebrada|sinfonia|playa manzanillo|pichilingue/.test(text)) return 'Tradicional';
+    const lat = Number(data.lat), lng = Number(data.lng);
+    if (Number.isFinite(lng) && lng) {
+      if (lng <= -99.935) return 'Pie de la Cuesta';
+      if (lng <= -99.875) return 'Tradicional';
+      if (lng <= -99.825) return 'Dorada';
+      return 'Diamante';
+    }
+    return 'Sin zona registrada';
+  }
+  function adminLineName(account, line) {
+    const a = (line && line.answers) || {};
+    return a.serviceName || a.businessName || a.brand || account.name || 'Sin nombre';
+  }
+  function adminEntries(registry) {
+    const entries = [];
+    for (const account of registry || []) {
+      ensureAccountShape(account);
+      for (const line of Object.values(account.lines)) {
+        if (line.status === VERIFICATION_STATUS.DRAFT && !line.declineReason) continue;
+        const a = line.answers || {};
+        const cat = SERVICE_CATEGORIES.find(c => c.id === line.categoryId);
+        entries.push({
+          key: 'line:' + account.id + ':' + line.categoryId, kind: 'line',
+          accountId: account.id, categoryId: line.categoryId,
+          categoryTitle: cat ? cat.title : line.categoryId,
+          name: adminLineName(account, line), status: line.status,
+          zone: adminZoneFor({ zone: a.zone, detail: a.dock || a.venue, lat: a.pinLat, lng: a.pinLng, name: adminLineName(account, line) }),
+          lat: Number(a.pinLat) || null, lng: Number(a.pinLng) || null,
+          account, line, service: null
+        });
+      }
+      for (const svc of account.services) {
+        if (svc.status === VERIFICATION_STATUS.DRAFT) continue;
+        const cat = SERVICE_CATEGORIES.find(c => c.id === svc.categoryId);
+        entries.push({
+          key: 'svc:' + account.id + ':' + svc.id, kind: 'service',
+          accountId: account.id, categoryId: svc.categoryId,
+          categoryTitle: cat ? cat.title : svc.categoryId,
+          name: svc.name || account.name || 'Sin nombre', status: svc.status,
+          zone: adminZoneFor({ zone: svc.zone, detail: svc.detail, lat: svc.lat, lng: svc.lng, name: svc.name }),
+          lat: Number(svc.lat) || null, lng: Number(svc.lng) || null,
+          account, line: account.lines[svc.categoryId] || null, service: svc
+        });
+      }
+    }
+    return entries;
+  }
+  function adminCollaborators(registry) {
+    return (registry || []).map(account => {
+      ensureAccountShape(account);
+      const entries = adminEntries([account]);
+      const businesses = [...new Set(entries.map(e => e.name).filter(Boolean))];
+      const categories = [...new Set(entries.map(e => e.categoryTitle))];
+      const categoryIds = [...new Set(entries.map(e => e.categoryId))];
+      const zones = [...new Set(entries.map(e => e.zone))];
+      return { account, entries, businesses, categories, categoryIds, zones,
+        isCollaborator: entries.length > 0 || Object.keys(account.lines).length > 0 || account.services.length > 0 };
+    }).filter(row => row.isCollaborator);
+  }
+  function adminPeriodStart(period, now) {
+    const n = now ? new Date(now) : new Date();
+    if (period === 'hoy') return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+    if (period === 'semana') return new Date(n.getFullYear(), n.getMonth(), n.getDate() - 6).getTime();
+    if (period === 'mes') return new Date(n.getFullYear(), n.getMonth(), 1).getTime();
+    return -Infinity;
+  }
+  function adminMatchesQuery(row, query) {
+    const q = normalize(query);
+    if (!q) return true;
+    const acc = row.account;
+    const hay = normalize([acc.name, acc.email, acc.whatsapp, acc.profile && acc.profile.phone,
+      row.businesses.join(' '), row.categories.join(' '), row.zones.join(' ')].filter(Boolean).join(' '));
+    return q.split(/\s+/).every(term => hay.includes(term));
+  }
+  function adminRowMatches(row, filters) {
+    const f = filters || {};
+    if (!adminMatchesQuery(row, f.query)) return false;
+    const categoryId = f.categoryId || f.category;
+    if (categoryId && categoryId !== 'todas' && !row.categoryIds.includes(categoryId)) return false;
+    if (f.zone && f.zone !== 'todas' && !row.zones.includes(f.zone) && !row.zones.includes('Todo Acapulco')) return false;
+    return true;
+  }
+  function adminPassZone(registry, pass) {
+    const owner = (registry || []).find(a => a.id === pass.ownerId);
+    if (!owner) return 'Sin zona registrada';
+    ensureAccountShape(owner);
+    const svc = owner.services.find(s => s.id === pass.serviceId)
+      || owner.services.find(s => s.categoryId === pass.categoryId);
+    if (svc) return adminZoneFor({ zone: svc.zone, detail: svc.detail, lat: svc.lat, lng: svc.lng, name: svc.name });
+    const line = owner.lines[pass.categoryId];
+    const a = (line && line.answers) || {};
+    return adminZoneFor({ zone: a.zone, detail: a.dock || a.venue, lat: a.pinLat, lng: a.pinLng, name: pass.name });
+  }
+  function adminFilteredPasses(registry, filters, now) {
+    const f = filters || {};
+    const rows = adminCollaborators(registry).filter(row => adminRowMatches(row, f));
+    const ownerIds = new Set(rows.map(row => row.account.id));
+    const start = adminPeriodStart(f.period || 'mes', now);
+    const passes = [];
+    for (const explorer of registry || []) {
+      for (const pass of explorer.passes || []) {
+        if (!ownerIds.has(pass.ownerId)) continue;
+        const at = new Date(pass.createdAt).getTime();
+        if (!Number.isFinite(at) || at < start) continue;
+        const categoryId = f.categoryId || f.category;
+        if (categoryId && categoryId !== 'todas' && pass.categoryId !== categoryId) continue;
+        const zone = adminPassZone(registry, pass);
+        if (f.zone && f.zone !== 'todas' && zone !== f.zone && zone !== 'Todo Acapulco') continue;
+        passes.push({ ...pass, explorerName: explorer.name, zone });
+      }
+    }
+    return { rows, passes };
+  }
+  function adminPassAmounts(pass) {
+    const report = Number(pass.reportPrice != null ? pass.reportPrice : pass.price) || 0;
+    const commission = Number(pass.commissionAmount) || 0;
+    const final = Number(pass.finalPrice != null ? pass.finalPrice : pass.price) || 0;
+    return { report, commission, final };
+  }
+  function adminAnalytics(registry, filters, now) {
+    const f = filters || {};
+    const filtered = adminFilteredPasses(registry, f, now);
+    const passes = filtered.passes;
+    const categoryId = f.categoryId || f.category;
+    const queryTerms = normalize(f.query).split(/\s+/).filter(Boolean);
+    const rows = filtered.rows.map(row => {
+      const accountHay = normalize([row.account.name, row.account.email, row.account.whatsapp,
+        row.account.profile && row.account.profile.phone].filter(Boolean).join(' '));
+      const accountMatches = queryTerms.length && queryTerms.every(term => accountHay.includes(term));
+      const entries = row.entries.filter(entry => {
+        if (categoryId && categoryId !== 'todas' && entry.categoryId !== categoryId) return false;
+        if (f.zone && f.zone !== 'todas' && entry.zone !== f.zone && entry.zone !== 'Todo Acapulco') return false;
+        if (!queryTerms.length || accountMatches) return true;
+        const hay = normalize([entry.name, entry.categoryTitle, entry.zone, row.account.name, row.account.email].join(' '));
+        return queryTerms.every(term => hay.includes(term));
+      });
+      return { ...row, entries: entries.length ? entries : row.entries };
+    });
+    const round2 = (n) => Math.round(n * 100) / 100;
+    const totals = { sales: 0, reservations: 0, income: 0, commission: 0,
+      cash: 0, card: 0, cashCount: 0, cardCount: 0, used: 0, cancellations: 0, averageTicket: 0 };
+    const byOwner = new Map(rows.map(row => [row.account.id, {
+      account: row.account, businesses: row.businesses, categories: row.categories,
+      categoryIds: row.categoryIds, zones: row.zones, entries: row.entries,
+      services: row.account.services.filter(s => s.status !== VERIFICATION_STATUS.DRAFT).length,
+      lines: Object.values(row.account.lines).filter(l => l.status !== VERIFICATION_STATUS.DRAFT || l.declineReason).length,
+      pending: row.entries.filter(e => e.status === VERIFICATION_STATUS.PENDING_REVIEW).length,
+      reservations: 0, sales: 0, income: 0, commission: 0, cash: 0, card: 0, cancellations: 0
+    }]));
+    for (const pass of passes) {
+      const row = byOwner.get(pass.ownerId);
+      if (/cancel/i.test(String(pass.status || ''))) {
+        totals.cancellations++;
+        if (row) row.cancellations++;
+        continue;
+      }
+      const amounts = adminPassAmounts(pass);
+      totals.reservations++;
+      totals.sales += amounts.final; totals.income += amounts.report; totals.commission += amounts.commission;
+      if (pass.paymentMethod === 'efectivo') { totals.cash += amounts.final; totals.cashCount++; }
+      else { totals.card += amounts.final; totals.cardCount++; }
+      if (pass.status === 'Usado') totals.used++;
+      if (row) {
+        row.reservations++; row.sales += amounts.final; row.income += amounts.report; row.commission += amounts.commission;
+        if (pass.paymentMethod === 'efectivo') row.cash += amounts.final; else row.card += amounts.final;
+      }
+    }
+    for (const key of ['sales','income','commission','cash','card']) totals[key] = round2(totals[key]);
+    totals.averageTicket = totals.reservations ? round2(totals.sales / totals.reservations) : 0;
+    totals.collaboratorIncome = totals.income;
+    totals.ticketAverage = totals.averageTicket;
+    const collaboratorRows = [...byOwner.values()].map(row => ({
+      ...row, name: row.account.name, email: row.account.email,
+      phone: row.account.whatsapp || (row.account.profile && row.account.profile.phone) || '',
+      sales: round2(row.sales), income: round2(row.income), collaboratorIncome: round2(row.income),
+      commission: round2(row.commission), cash: round2(row.cash), card: round2(row.card)
+    })).sort((a, b) => b.sales - a.sales || b.reservations - a.reservations || String(a.account.name).localeCompare(String(b.account.name)));
+    const n = now ? new Date(now) : new Date();
+    let buckets = [];
+    if ((f.period || 'mes') === 'hoy') {
+      buckets = [{ label: 'Hoy', start: adminPeriodStart('hoy', n), end: Infinity, sales: 0, reservations: 0, commission: 0 }];
+    } else if (f.period === 'semana') {
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() - i);
+        buckets.push({ label: d.toLocaleDateString('es-MX', { weekday: 'short' }).replace('.', ''),
+          start: d.getTime(), end: d.getTime() + 86400000, sales: 0, reservations: 0, commission: 0 });
+      }
+    } else if (f.period === 'todo') {
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(n.getFullYear(), n.getMonth() - i, 1);
+        const next = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+        buckets.push({ label: d.toLocaleDateString('es-MX', { month: 'short' }).replace('.', ''),
+          start: d.getTime(), end: next.getTime(), sales: 0, reservations: 0, commission: 0 });
+      }
+    } else {
+      const ranges = [[1,7],[8,14],[15,21],[22,31]];
+      buckets = ranges.map(([from, to]) => ({
+        label: from + '–' + to,
+        start: new Date(n.getFullYear(), n.getMonth(), from).getTime(),
+        end: new Date(n.getFullYear(), n.getMonth(), to + 1).getTime(),
+        sales: 0, reservations: 0, commission: 0
+      }));
+    }
+    for (const pass of passes) {
+      if (/cancel/i.test(String(pass.status || ''))) continue;
+      const at = new Date(pass.createdAt).getTime();
+      const bucket = buckets.find(b => at >= b.start && at < b.end);
+      if (!bucket) continue;
+      const amounts = adminPassAmounts(pass);
+      bucket.sales = round2(bucket.sales + amounts.final);
+      bucket.commission = round2(bucket.commission + amounts.commission);
+      bucket.reservations++;
+    }
+    return { totals, rows: collaboratorRows, collaborators: collaboratorRows, ranking: collaboratorRows, entries: collaboratorRows.flatMap(row => row.entries), passes, series: buckets };
+  }
+  function adminAlerts(registry, filters) {
+    const f = filters || {};
+    const alerts = [];
+    for (const row of adminCollaborators(registry)) {
+      if (!adminRowMatches(row, f)) continue;
+      const acc = row.account;
+      for (const entry of row.entries) {
+        const categoryId = f.categoryId || f.category;
+        if (categoryId && categoryId !== 'todas' && entry.categoryId !== categoryId) continue;
+        if (f.zone && f.zone !== 'todas' && entry.zone !== f.zone && entry.zone !== 'Todo Acapulco') continue;
+        if (entry.status === VERIFICATION_STATUS.PENDING_REVIEW) {
+          alerts.push({ id: 'decision:' + entry.key, kind: 'decision', entryKey: entry.key,
+            accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+            title: acc.name + ' · decisión pendiente',
+            detail: entry.name + ' · ' + entry.categoryTitle + ' está EN REVISIÓN.' });
+        }
+        if (entry.kind === 'line') {
+          const req = CATEGORY_REQUIREMENTS[entry.categoryId];
+          const missing = (req ? req.evidence : []).filter(([field]) => !String(entry.line.evidence[field] || '').trim());
+          if (missing.length && entry.status !== VERIFICATION_STATUS.DRAFT) {
+            alerts.push({ id: 'evidence:' + entry.key, kind: 'datos', entryKey: entry.key,
+              accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+              title: entry.name + ' · evidencia faltante',
+              detail: 'Falta: ' + missing.map(([, label]) => label).join(', ') + '.' });
+          }
+          const mediaCount = (acc.media[entry.categoryId] || []).length;
+          if (mediaCount === 0 && entry.status !== VERIFICATION_STATUS.DRAFT) {
+            alerts.push({ id: 'photos:' + entry.key, kind: 'datos', entryKey: entry.key,
+              accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+              title: entry.name + ' · fotos 0/12',
+              detail: 'Todavía no hay fotos en la galería de ' + entry.categoryTitle + '.' });
+          }
+          const schedule = String(entry.line.answers.schedule || '');
+          if (/12:00\s*[–-]\s*12:00/.test(schedule) || (entry.line.answers.scheduleFrom === '12:00' && entry.line.answers.scheduleTo === '12:00')) {
+            alerts.push({ id: 'schedule:' + entry.key, kind: 'datos', entryKey: entry.key,
+              accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+              title: entry.name + ' · horario por confirmar',
+              detail: 'El horario 12:00–12:00 puede ser 24 horas o un error de captura.' });
+          }
+        } else if (entry.service && entry.service.from === '12:00' && entry.service.to === '12:00') {
+          alerts.push({ id: 'schedule:' + entry.key, kind: 'datos', entryKey: entry.key,
+            accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+            title: entry.name + ' · horario por confirmar',
+            detail: 'El horario 12:00–12:00 puede ser 24 horas o un error de captura.' });
+        }
+      }
+    }
+    return alerts;
+  }
+  function adminCsv(analytics, filters) {
+    const f = filters || {};
+    const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const lines = [
+      ['Corte One By Pro', 'Periodo', f.period || 'mes', 'Categoría', f.categoryId || f.category || 'todas', 'Zona', f.zone || 'todas'].map(esc).join(','),
+      ['Colaborador','Negocio','Categoría','Zona','Estado','Reservas','Ventas MXN','Ingreso colaborador MXN','Comisión MXN','Efectivo MXN','Tarjeta MXN','Pendientes'].map(esc).join(',')
+    ];
+    for (const row of (analytics && analytics.rows) || []) {
+      const status = row.pending ? 'EN REVISIÓN' : (row.entries.some(e => e.status === VERIFICATION_STATUS.ACTIVE) ? 'ACTIVO' : 'SIN ACTIVAR');
+      lines.push([row.account.name, row.businesses.join(' / '), row.categories.join(' / '), row.zones.join(' / '), status,
+        row.reservations, row.sales.toFixed(2), row.income.toFixed(2), row.commission.toFixed(2),
+        row.cash.toFixed(2), row.card.toFixed(2), row.pending].map(esc).join(','));
+    }
+    const t = (analytics && analytics.totals) || {};
+    lines.push(['TOTAL','','','', '', t.reservations || 0, Number(t.sales || 0).toFixed(2), Number(t.income || 0).toFixed(2),
+      Number(t.commission || 0).toFixed(2), Number(t.cash || 0).toFixed(2), Number(t.card || 0).toFixed(2), ''].map(esc).join(','));
+    return '\ufeff' + lines.join('\r\n');
+  }
+
+
   return {
     SERVICE_CATEGORIES,
     VERIFICATION_STATUS,
@@ -1199,6 +1504,8 @@
     createCheckoutPasses,
     groupPassesByDay,
     collaboratorAnalytics,
+    ADMIN_ZONES, adminStatusLabel, adminZoneFor, adminEntries, adminCollaborators,
+    adminAnalytics, adminAlerts, adminCsv,
     verifyPass,
     homeAccessRules
   };

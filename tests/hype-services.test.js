@@ -119,7 +119,7 @@ test('dashboard se genera con módulos de categorías ACTIVE', () => {
   const acc = H.createPartnerAccount({ id:'acc4', name:'Marta', whatsapp:'7441234567' });
   H.addServiceLine(acc, 'mesas-clubes');
   let modules = H.dashboardModules(acc);
-  assert.ok(modules.includes('Reservas'));
+  assert.ok(modules.includes('Reservas y calendario'));
   assert.ok(!modules.includes('Cocina'));
   const req = H.CATEGORY_REQUIREMENTS['mesas-clubes'];
   for (const [f] of req.questions) H.setLineAnswer(acc, 'mesas-clubes', f, 'dato');

@@ -61,13 +61,27 @@
       party: '<path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4Z M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/>',
       house: '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/>',
       building: '<path d="M5 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17M3 21h18M9 7h2M9 11h2M9 15h2"/>',
-      scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>'
+      scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>',
+      chart: '<path d="M4 4v15.5h16"/><path d="M8 16v-5M12 16V8M16 16v-8"/>',
+      doc: '<path d="M7 3.5h7L18.5 8v12.5h-11.5Z"/><path d="M14 3.5V8h4.5M9.5 12h5M9.5 15.5h5"/>',
+      trend: '<path d="M4 4v15.5h16"/><path d="m6.5 15 4-4 3 2.5 4.5-6"/><path d="M14.5 7.5H18V11"/>',
+      receipt: '<path d="M6 3.5h12V20l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4Z"/><path d="M9 8h6M9 11.5h6"/>',
+      bell: '<path d="M18 16.5H6c1.2-1.4 1.8-2.8 1.8-5.2a4.2 4.2 0 0 1 8.4 0c0 2.4.6 3.8 1.8 5.2Z"/><path d="M10 19a2.2 2.2 0 0 0 4 0"/>',
+      phone: '<path d="M6.6 3.8 9 3l1.5 4.2-1.7 1.6a12.5 12.5 0 0 0 6.4 6.4l1.6-1.7L21 15l-.8 2.4a2 2 0 0 1-2.2 1.4C10.6 17.7 6.3 13.4 5.2 6A2 2 0 0 1 6.6 3.8Z"/>',
+      message: '<path d="M20 4.5H4v11h3.5V20l4.7-4.5H20Z"/><path d="M8 9h8M8 12h5"/>',
+      mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7.5 7.5 6 7.5-6"/>',
+      eye: '<path d="M2.8 12S6 5.8 12 5.8 21.2 12 21.2 12 18 18.2 12 18.2 2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.7"/>',
+      image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 4.5-4.5 3 3L16 12l3 3"/>',
+      download: '<path d="M12 4v11M7.5 11 12 15.5 16.5 11"/><path d="M5 19.5h14"/>',
+      swap: '<path d="M7 4v13M3.8 8.2 7 4l3.2 4.2"/><path d="M17 20V7M13.8 15.8 17 20l3.2-4.2"/>',
+      pencil: '<path d="m14.5 5.5 4 4L8 20H4v-4Z"/><path d="m13 7 4 4"/>',
+      logout: '<path d="M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10"/><path d="M14 8l4 4-4 4M18 12H9"/>'
     };
 
     // Símbolo general Abrazo de la Bahía (concepto 1). La maleta de
     // cocodrilo queda solo como identidad del Admin One By Pro.
     function abrazoMark(cls = 'w-9 h-9') {
-      return `<svg class="abrazo-mark ${cls}" viewBox="0 0 1024 1024" aria-hidden="true"><g fill="none" stroke-linecap="round"><path class="abrazo-arc" d="M215 448 A302 292 0 1 0 796 445" stroke="currentColor" stroke-width="104"/><path class="abrazo-wave" d="M307 560 A205 198 0 0 0 717 560" stroke="#35c7b8" stroke-width="72"/></g><circle class="abrazo-sun" cx="512" cy="372" r="76" fill="#d8b45a"/></svg>`;
+      return `<svg class="abrazo-mark ${cls}" viewBox="0 0 1024 1024" aria-hidden="true"><g fill="none" stroke-linecap="round"><path class="abrazo-arc" d="M215 448 A302 292 0 1 0 796 445" stroke="currentColor" stroke-width="104"/><path class="abrazo-wave" d="M307 560 A205 198 0 0 0 717 560" stroke="currentColor" stroke-width="72"/></g><circle class="abrazo-sun" cx="512" cy="372" r="76" fill="currentColor"/></svg>`;
     }
     const OPTION_ICONS = {
       'Restaurantes': 'utensils', 'Bares': 'cocktail', 'Yates': 'yacht', 'La Roqueta': 'pin',
@@ -363,6 +377,20 @@
       selectedDriverId: '',
       picker: null,
       authPrefill: null,
+      adminSection: 'expediente',
+      adminQuery: '',
+      adminPeriod: 'mes',
+      adminCategory: 'todas',
+      adminZone: 'todas',
+      adminSelectedKey: '',
+      adminAlertFilter: 'todas',
+      adminReadAlerts: [],
+      adminNotice: '',
+      adminReasonKey: '',
+      adminReasonAction: '',
+      adminEvidence: null,
+      adminFocus: null,
+      adminFilterOpen: '',
 
       userCoords: null,
       usingLiveGps: false,
@@ -468,6 +496,142 @@
     function moneyMXN(n) {
       return n == null ? 'Precio por confirmar' : '$' + Number(n).toLocaleString('es-MX') + ' MXN';
     }
+
+    function hxStatusLabel(status) {
+      return window.HypeServices.adminStatusLabel
+        ? window.HypeServices.adminStatusLabel(status)
+        : ({ DRAFT: 'BORRADOR', PENDING_REVIEW: 'EN REVISIÓN', ACTIVE: 'ACTIVO', SUSPENDED: 'PAUSADO' }[status] || status);
+    }
+    function hxBottomNavHtml(items, active) {
+      return `<nav class="hx-bottom-nav" aria-label="Navegación principal">${items.map(item => `
+        <button type="button" data-hx-nav="${item.id}" class="hx-bottom-nav-btn ${(item._active || active === item.id) ? 'is-active' : ''}"
+          aria-label="${escHtml(item.label)}" title="${escHtml(item.label)}" aria-current="${(item._active || active === item.id) ? 'page' : 'false'}">
+          ${ic(item.icon, 'w-5 h-5')}<span class="hx-nav-label">${escHtml(item.label)}</span>
+          ${item.badge ? `<span class="hx-nav-badge">${item.badge}</span>` : ''}
+        </button>`).join('')}</nav>`;
+    }
+    function hxRailHtml() {
+      const acc = currentAccount();
+      const initials = state.screen === 'admin-review' ? 'A'
+        : acc ? (acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX') : 'HX';
+      const switchLabel = state.screen === 'admin-review' ? 'Cambiar a Explorador'
+        : state.cloudIsAdmin ? 'Cambiar a Administrador' : 'Cambiar a Explorador';
+      return `<aside class="hx-rail" aria-label="Controles">
+        <div class="hx-rail-spacer"></div>
+        <button type="button" data-hx-rail="theme" class="hx-rail-btn" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>
+        <button type="button" data-hx-rail="switch" class="hx-rail-btn hx-switch-btn" aria-label="${switchLabel}" title="${switchLabel}">${ic('swap', 'w-5 h-5')}</button>
+        <button type="button" data-hx-rail="avatar" class="hx-rail-avatar" aria-label="Cuenta" title="Cuenta">${acc && acc.profile && acc.profile.photo && state.screen !== 'admin-review' ? `<img src="${acc.profile.photo}" alt="" />` : escHtml(initials)}</button>
+      </aside>`;
+    }
+    function hxNavItems() {
+      const acc = currentAccount();
+      if (state.screen === 'admin-review') {
+        const pending = window.HypeServices.adminAlerts(state.partnerRegistry, {}).length;
+        return { active: state.adminSection, items: [
+          { id: 'admin:resumen', icon: 'chart', label: 'Resumen' },
+          { id: 'admin:expediente', icon: 'doc', label: 'Expediente' },
+          { id: 'admin:operacion', icon: 'trend', label: 'Operación' },
+          { id: 'admin:corte', icon: 'receipt', label: 'Corte' },
+          { id: 'admin:pendientes', icon: 'bell', label: 'Pendientes', badge: pending || '' }
+        ].map(x => ({ ...x, activeId: x.id.slice(6) })) };
+      }
+      if (state.screen === 'partner-dashboard' || state.screen === 'partner-interview') {
+        const items = [
+          { id: 'collab:panel', icon: 'chart', label: 'Panel' },
+          { id: 'collab:aura', icon: 'sparkles', label: 'Aura' },
+          { id: 'collab:servicios', icon: 'grid', label: 'Servicios' },
+          { id: 'collab:reservas', icon: 'calendar', label: 'Reservas' },
+          { id: 'collab:ingresos', icon: 'trend', label: 'Ingresos' }
+        ];
+        if (acc && acc.lines['mesas-clubes']) items.push({ id: 'collab:menu', icon: 'utensils', label: 'Menú' });
+        items.push({ id: 'collab:staff', icon: 'scan', label: 'Staff' });
+        if (acc && acc.lines['movilidad']) items.push({ id: 'collab:conductor', icon: 'taxi', label: 'Conductor' });
+        const active = state.screen === 'partner-interview' ? 'aura' : (state.dashModule || 'panel');
+        return { active, items: items.map(x => ({ ...x, activeId: x.id.slice(7) })) };
+      }
+      if (state.screen === 'auth') {
+        return { active: state.legalDoc ? 'legal' : 'acceso', items: [
+          { id: 'access:explorar', icon: 'pin', label: 'Explorar', activeId: 'explorar' },
+          { id: 'access:acceso', icon: 'user', label: 'Acceso', activeId: 'acceso' },
+          { id: 'access:legal', icon: 'doc', label: 'Legal', activeId: 'legal' }
+        ] };
+      }
+      if (!acc) {
+        return { active: state.screen === 'account' ? 'cuenta' : 'explorar', items: [
+          { id: 'explorer:explorar', icon: 'pin', label: 'Explorar', activeId: 'explorar' },
+          { id: 'explorer:acceso', icon: 'user', label: 'Acceso', activeId: 'acceso' },
+          { id: 'explorer:cuenta', icon: 'users', label: 'Cuenta', activeId: 'cuenta' }
+        ] };
+      }
+      let active = 'explorar';
+      if (state.screen === 'account') active = 'cuenta';
+      else if (state.screen === 'detail' || state.screen === 'checkout' || state.screen === 'ally-profile') active = 'servicios';
+      else if (state.walletOpen) active = 'wallet';
+      else if (state.quickTaxiSheet) active = 'taxi';
+      else if (state.hxDrawerOpen) active = 'servicios';
+      return { active, items: [
+        { id: 'explorer:explorar', icon: 'pin', label: 'Explorar', activeId: 'explorar' },
+        { id: 'explorer:servicios', icon: 'grid', label: 'Servicios', activeId: 'servicios' },
+        { id: 'explorer:wallet', icon: 'wallet', label: 'Wallet', activeId: 'wallet' },
+        { id: 'explorer:taxi', icon: 'taxi', label: 'Taxi', activeId: 'taxi' },
+        { id: 'explorer:cuenta', icon: 'user', label: 'Cuenta', activeId: 'cuenta' }
+      ] };
+    }
+    function hxChromeHtml() {
+      const nav = hxNavItems();
+      const items = nav.items.map(item => ({ ...item, id: item.id }));
+      // hxBottomNavHtml compara contra activeId cuando existe.
+      return hxRailHtml() + `<div class="hx-bottom-nav-wrap">${hxBottomNavHtml(items.map(item => ({ ...item, _active: nav.active === item.activeId })), '__none__')}</div>`;
+    }
+    function hxGoNav(id) {
+      const [mode, dest] = String(id).split(':');
+      state.auraOpen = false;
+      if (mode === 'admin') {
+        state.adminSection = dest;
+        if (state.screen !== 'admin-review') setScreen('admin-review'); else renderAfterPhone();
+        return;
+      }
+      if (mode === 'collab') {
+        if (dest === 'aura') { setScreen('partner-interview'); return; }
+        state.dashModule = dest === 'panel' ? '' : dest;
+        state.accountMode = 'aliado';
+        if (state.screen !== 'partner-dashboard') setScreen('partner-dashboard'); else renderAfterPhone();
+        return;
+      }
+      if (mode === 'access') {
+        if (dest === 'explorar') { state.legalDoc = null; setScreen('home'); }
+        else if (dest === 'legal') { state.legalDoc = state.legalDoc || 'terminos'; if (state.screen !== 'auth') setScreen('auth'); else renderAfterPhone(); }
+        else { state.legalDoc = null; if (state.screen !== 'auth') setScreen('auth'); else renderAfterPhone(); }
+        return;
+      }
+      // Explorador
+      if (dest === 'cuenta') { state.hxDrawerOpen = false; state.walletOpen = false; state.quickTaxiSheet = false; setScreen('account'); return; }
+      if (dest === 'acceso') { state.authIntent = 'explorer'; setScreen('auth'); return; }
+      state.homeNav = dest === 'servicios' ? 'Servicios' : dest === 'wallet' ? 'HYPE WALLET' : dest === 'taxi' ? 'Taxi' : 'Explorar';
+      state.hxDrawerOpen = dest === 'servicios';
+      state.walletOpen = dest === 'wallet';
+      state.quickTaxiSheet = dest === 'taxi';
+      if (state.quickTaxiSheet) { state.taxiConfirmed = false; state.taxiPeopleOpen = false; }
+      if (state.screen !== 'home') setScreen('home'); else renderAfterPhone();
+    }
+    function bindHxChrome(root) {
+      root.querySelectorAll('[data-hx-nav]').forEach(b => b.addEventListener('click', () => hxGoNav(b.dataset.hxNav)));
+      root.querySelectorAll('[data-hx-rail]').forEach(b => b.addEventListener('click', () => {
+        const action = b.dataset.hxRail;
+        if (action === 'theme') {
+          state.glassTheme = state.glassTheme === 'day' ? 'night' : 'day';
+          try { localStorage.setItem('hx_glass_theme', state.glassTheme); } catch (_) {}
+          renderPhones();
+        } else if (action === 'switch') {
+          if (state.screen === 'admin-review') adminReturnToExplorer();
+          else if (state.cloudIsAdmin) setScreen('admin-review');
+          else { state.accountMode = 'explorador'; setScreen('home'); }
+        } else if (state.screen === 'admin-review') setScreen('account');
+        else if (currentAccount()) setScreen('account');
+        else { state.authIntent = 'explorer'; setScreen('auth'); }
+      }));
+    }
+
     function svcCardHtml(card, mode) {
       const cover = card.cover || (card.media && card.media[0]);
       const media = cover
@@ -821,7 +985,7 @@
         mapState.pendingRoute = { coords, isNight };
         return;
       }
-      const color = isNight ? '#38bdf8' : '#0284c7';
+      const color = isNight ? '#8e8e93' : '#8e8e93';
       const data = {
         type: 'Feature',
         properties: {},
@@ -874,7 +1038,7 @@
       etaEl.innerHTML = `
         <div class="flex justify-center">
           <button type="button" class="lg-float-island px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shadow-lg whitespace-nowrap">
-            ${ic('taxi', 'w-3.5 h-3.5 text-sky-500')}
+            ${ic('taxi', 'w-3.5 h-3.5 ')}
             <span>${activeRest.etaMin} min · MXN ${activeRest.taxiFare}</span>
           </button>
         </div>
@@ -938,14 +1102,14 @@
         const u = showUser ? proj(state.userCoords.lat, state.userCoords.lng) : null;
         canvasEl.innerHTML = `
           <svg viewBox="0 0 360 700" preserveAspectRatio="xMidYMid slice" class="w-full h-full">
-            <rect width="360" height="700" fill="${isNight ? '#0b192c' : '#e4efe9'}" />
-            <path d="M 210,0 Q 275,95 360,155 L 360,0 Z" fill="${isNight ? '#0f293a' : '#cde7d8'}" opacity="0.85" />
-            <path d="M 0,515 Q 115,465 225,505 T 360,475 L 360,700 L 0,700 Z" fill="${isNight ? '#07263d' : '#bae6fd'}" opacity="0.92" />
-            <path d="M 45,35 L 145,500 M 175,20 L 245,490 M 285,40 L 325,470 M 0,195 L 360,245 M 0,310 L 360,365" stroke="${isNight ? '#172a42' : '#f4f8f6'}" stroke-width="4.5" fill="none" />
-            <path d="M -15,470 Q 95,410 185,320 T 370,120" stroke="${isNight ? '#334155' : '#ffffff'}" stroke-width="10" fill="none" stroke-linecap="round" />
+            <rect width="360" height="700" fill="${isNight ? '#000000' : '#f2f2f7'}" />
+            <path d="M 210,0 Q 275,95 360,155 L 360,0 Z" fill="${isNight ? '#1c1c1e' : '#e5e5ea'}" opacity="0.85" />
+            <path d="M 0,515 Q 115,465 225,505 T 360,475 L 360,700 L 0,700 Z" fill="${isNight ? '#111111' : '#d1d1d6'}" opacity="0.92" />
+            <path d="M 45,35 L 145,500 M 175,20 L 245,490 M 285,40 L 325,470 M 0,195 L 360,245 M 0,310 L 360,365" stroke="${isNight ? '#2c2c2e' : '#ffffff'}" stroke-width="4.5" fill="none" />
+            <path d="M -15,470 Q 95,410 185,320 T 370,120" stroke="${isNight ? '#48484a' : '#ffffff'}" stroke-width="10" fill="none" stroke-linecap="round" />
           </svg>
           ${showUser ? `<div style="left:${u.x}%; top:${u.y}%;" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none">
-            <span class="relative w-3.5 h-3.5 rounded-full bg-sky-600 border-2 border-white shadow"></span>
+            <span class="relative w-3.5 h-3.5 rounded-full hx-user-dot border-2 border-white shadow"></span>
             <span class="mt-0.5 px-2 py-0.5 rounded-full lg-pill text-xs font-semibold whitespace-nowrap shadow">${USER_LOCATION_LABEL}</span>
           </div>` : ''}
           ${drivers.map(d => {
@@ -1035,8 +1199,8 @@
       userEl.innerHTML = `
         <div class="flex flex-col items-center pointer-events-none">
           <div class="relative w-7 h-7 flex items-center justify-center">
-            <span class="gps-pulse-ring absolute inset-0 rounded-full bg-sky-400/55"></span>
-            <span class="relative w-3.5 h-3.5 rounded-full bg-sky-600 border-2 border-white shadow"></span>
+            <span class="gps-pulse-ring absolute inset-0 rounded-full hx-user-pulse"></span>
+            <span class="relative w-3.5 h-3.5 rounded-full hx-user-dot border-2 border-white shadow"></span>
           </div>
           <span class="mt-0.5 px-2 py-0.5 rounded-full lg-pill text-xs font-semibold whitespace-nowrap shadow">
             ${USER_LOCATION_LABEL}
@@ -1180,22 +1344,22 @@
               <span class="font-semibold">Ubicación actual</span><span>Notificaciones</span>
             </div>
             <div class="flex justify-between text-neutral-500 pt-1">
-              <span class="text-red-600 line-through">Entrega</span>
+              <span class="hx-red-text line-through">Entrega</span>
               <span>Viajes</span>
-              <span class="text-red-600 line-through">Recolección</span>
+              <span class="hx-red-text line-through">Recolección</span>
               <span class="text-neutral-900 font-bold border-b-2 border-neutral-900 pb-1">Sal a comer</span>
             </div>
           </div>
           <div class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
             <div class="h-20 rounded-xl bg-neutral-100 border-2 border-red-400 flex flex-col items-center justify-center p-2 text-center">
               <span class="bg-white px-3 py-1 rounded-full shadow-sm font-medium">Consultar el mapa</span>
-              <span class="text-red-700 font-semibold mt-1">Imagen estática sin pins ni FABs flotantes</span>
+              <span class="hx-red-text font-semibold mt-1">Imagen estática sin pins ni FABs flotantes</span>
             </div>
-            <div class="bg-amber-50 border border-amber-300 p-2.5 rounded-lg text-amber-900">
+            <div class=" border border-amber-300 p-2.5 rounded-lg ">
               Diseño plano pegado a los bordes, con reparto mezclado y sin funciones del Home de HX bajo el mapa.
             </div>
             <div class="rounded-xl border border-neutral-200 p-2.5 space-y-1.5">
-              <div class="h-20 rounded-lg bg-amber-100 flex items-center justify-center text-neutral-600 font-medium">Tarjeta plana · Meztizza</div>
+              <div class="h-20 rounded-lg  flex items-center justify-center text-neutral-600 font-medium">Tarjeta plana · Meztizza</div>
               <div class="font-semibold">Meztizza Restaurante</div>
               <div class="flex gap-1.5">
                 <span class="border border-neutral-300 rounded px-2 py-1">7:00 PM</span>
@@ -1206,7 +1370,7 @@
           <div class="p-2.5 bg-white border-t border-neutral-200 flex items-center gap-2 text-xs">
             <div class="px-2.5 py-1.5 rounded-full border">Perfil</div>
             <div class="flex-1 rounded-full border px-3 py-1.5 text-neutral-400">Buscar</div>
-            <div class="px-2.5 py-1.5 rounded-full border-2 border-red-500 bg-red-50 text-red-700 font-semibold">Carrito (1)</div>
+            <div class="px-2.5 py-1.5 rounded-full border-2 border-red-500  hx-red-text font-semibold">Carrito (1)</div>
           </div>
         `;
       } else {
@@ -1348,8 +1512,7 @@
         box.innerHTML = `
           <div class="px-3 pt-3 pb-1 shrink-0 z-10">
             <div class="relative flex items-center min-h-[44px] gap-2.5">
-              <button id="acc-back-home" class="w-10 h-10 rounded-full lg-fab flex items-center justify-center shrink-0" aria-label="Volver al mapa">${ic('arrowLeft', 'w-4 h-4')}</button>
-              <h2 class="font-bold text-base">Cuenta</h2>
+              <span class="flex-1"></span>
               ${acc ? (state.cloudIsAdmin ? `
               <div class="ml-auto relative">
                 <button id="acc-mode-btn" class="lg-pill px-3 py-1.5 rounded-full font-bold text-[11px] inline-flex items-center gap-1" aria-haspopup="menu" aria-expanded="${state.modeMenuOpen}">Explorador ${ic('chevronDown', 'w-3 h-3')}</button>
@@ -1360,12 +1523,12 @@
                 </div>` : ''}
               </div>` : isCollab ? (() => {
                 const modeLabel = state.accountViewMode || 'Colaborador';
-                const modeColor = modeLabel === 'Colaborador' ? (hasActive ? '#22c55e' : '#ef4444') : 'inherit';
+                const modeColor = modeLabel === 'Colaborador' ? (hasActive ? '#12805c' : '#d70015') : 'inherit';
                 return `<button id="acc-view-mode-btn" class="ml-auto lg-pill px-3.5 py-1.5 rounded-full font-bold text-[11px]" style="color:${modeColor}" aria-label="Cambiar entre Explorador y Colaborador">${modeLabel}</button>`;
               })() : `<span class="ml-auto lg-pill px-3 py-1.5 rounded-full font-bold text-[11px]">EXPLORADOR</span>`) : ''}
             </div>
           </div>
-          <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-10 space-y-3.5 text-xs">
+          <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3 text-xs hx-content">
             ${state.accountNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.accountNotice)}</div>` : ''}
             <div class="lg-float-card rounded-3xl p-4 space-y-3.5">
               <div class="flex items-center gap-3.5">
@@ -1568,20 +1731,23 @@
         const H = window.HypeServices;
         const myAccount = state.partnerRegistry.find(a => a.id === state.session?.accountId);
         const catTitle = (id) => H.SERVICE_CATEGORIES.find(c => c.id === id)?.title || id;
-        const statusChip = (st) => `<span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0" style="color:${st === 'ACTIVE' || st === 'Activo' ? '#0E8345' : st === 'PENDING_REVIEW' || st === 'En revisión' ? '#D92D20' : 'inherit'}">${st}</span>`;
+        const statusChip = (st) => `<span class="hx-status ${st === 'ACTIVE' || st === 'Activo' ? 'is-active' : st === 'PENDING_REVIEW' || st === 'En revisión' ? 'is-review' : ''}">${hxStatusLabel(st)}</span>`;
         const adminHeader = () => `
           <div class="px-3 pt-3 pb-1 shrink-0 z-10">
-            <div class="lg-float-island rounded-full px-2.5 py-2 flex items-center gap-2.5">
-              <button class="back-home-btn w-8 h-8 rounded-full lg-fab flex items-center justify-center shrink-0" aria-label="Volver">${ic('arrowLeft', 'w-4 h-4')}</button>
-              <div class="hx-wordmark text-sm flex-1 text-center"><strong>HYPE</strong> <span>XPERIENCE</span></div>
-              <span class="lg-pill px-2.5 py-1 rounded-full font-bold text-[11px] shrink-0">Admin One By Pro</span>
+            <div class="hx-topbar">
+              <label class="hx-search">${ic('search', 'w-4 h-4')}<input id="admin-search" type="search" value="${escHtml(state.adminQuery)}" placeholder="Buscar colaborador, negocio, categoría o zona" autocomplete="off" aria-label="Buscar en administrador" />
+              ${state.adminQuery ? `<button type="button" id="admin-search-clear" class="hx-search-clear" aria-label="Limpiar búsqueda">${ic('close', 'w-3.5 h-3.5')}</button>` : ''}</label>
+              <button type="button" class="hx-top-btn" data-hx-rail="theme" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>
+              <button type="button" class="hx-top-btn hx-switch-btn" data-hx-rail="switch" aria-label="Cambiar a Explorador" title="Cambiar a Explorador">${ic('swap', 'w-5 h-5')}</button>
+              <span class="hx-avatar" aria-label="Administrador">A</span>
             </div>
           </div>`;
-        const header = (title, sub) => `
+        const header = (title, sub, showTitle) => `
           <div class="px-3 pt-3 pb-1 shrink-0 z-10">
-            <div class="lg-float-island rounded-2xl px-3.5 py-3 flex items-center gap-2.5">
-              <button class="back-home-btn w-8 h-8 rounded-full lg-fab flex items-center justify-center shrink-0">${ic('arrowLeft', 'w-4 h-4')}</button>
-              <div class="min-w-0"><div class="font-bold truncate">${title}</div><div class="lg-muted text-xs">${sub}</div></div>
+            <div class="hx-topbar hx-topbar-context">
+              <div class="min-w-0 flex-1">${showTitle ? `<div class="font-bold truncate">${title}</div>` : ''}<div class="lg-muted text-xs truncate">${sub}</div></div>
+              <button type="button" class="hx-top-btn" data-hx-rail="theme" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>
+              <button type="button" class="hx-top-btn hx-switch-btn" data-hx-rail="switch" aria-label="${state.cloudIsAdmin ? 'Cambiar a Administrador' : 'Cambiar a Explorador'}" title="${state.cloudIsAdmin ? 'Cambiar a Administrador' : 'Cambiar a Explorador'}">${ic('swap', 'w-5 h-5')}</button>
             </div>
           </div>`;
 
@@ -1590,18 +1756,13 @@
           if (!state.authIntent) state.authIntent = (state.screen === 'partner-interview' || state.screen === 'partner-dashboard') ? 'ally' : 'explorer';
           const allyMode = state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard';
           box.innerHTML = `
-            <div class="px-3 pt-3 pb-1 shrink-0 z-10">
-              <div class="relative flex items-center justify-center min-h-[44px]">
-                <button class="back-home-btn absolute left-0 w-10 h-10 rounded-full lg-fab flex items-center justify-center" aria-label="Volver al mapa">${ic('arrowLeft', 'w-4 h-4')}</button>
-                <h2 class="font-bold text-base text-center">${isRegister ? (allyMode ? 'Crear Cuenta de Colaborador' : 'Crear Cuenta') : 'Iniciar sesión'}</h2>
-              </div>
-            </div>
+            <div class="px-3 pt-3 pb-1 shrink-0 z-10"><div class="hx-topbar hx-topbar-context"><span class="flex-1"></span>
+              <button type="button" class="hx-top-btn" data-hx-rail="theme" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>
+              <button type="button" class="hx-top-btn hx-switch-btn" data-hx-rail="switch" aria-label="Cambiar a Explorador" title="Cambiar a Explorador">${ic('swap', 'w-5 h-5')}</button>
+            </div></div>
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
-              <div class="flex flex-col items-center gap-1.5 py-1">
-                <div class="hx-wordmark text-base"><strong>HYPE</strong> <span>XPERIENCE</span></div>
-              </div>
               ${state.intent ? `<div class="lg-float-card rounded-2xl p-3.5">
-                <div class="font-bold uppercase tracking-wider" style="color:#d8b45a">Tu plan se conserva</div>
+                <div class="font-bold uppercase tracking-wider" style="color:currentColor">Tu plan se conserva</div>
                 <div>“${escHtml(state.intent)}”. Al terminar vuelves al mapa y sigues donde ibas.</div>
               </div>` : ''}
               <div class="flex items-center justify-between px-1">
@@ -1921,7 +2082,7 @@
             return `<input data-int-answer="${st.cat}:${st.field}" value="${escHtml(line.answers[st.field] || '')}" class="int-answer w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" aria-label="${escHtml(st.prompt)}" />`;
           };
           const statusLine = (line) => {
-            const color = line.status === 'ACTIVE' ? '#22c55e' : '#ef4444';
+            const color = line.status === 'ACTIVE' ? '#12805c' : '#d70015';
             const label = line.status === 'ACTIVE' ? 'Validada' : line.status === 'PENDING_REVIEW' ? 'En revisión' : line.status === 'SUSPENDED' ? 'Pausada' : 'En borrador';
             return `<div class="flex items-center justify-between gap-2"><span class="font-bold">${catTitle(line.categoryId)}</span><span class="font-bold" style="color:${color}">${label}</span></div>
               ${line.declineReason ? `<div><strong>Declinado:</strong> ${escHtml(line.declineReason)}<div class="lg-muted">Corrige y reenvía; no pierdes lo capturado.</div></div>` : ''}`;
@@ -2090,140 +2251,399 @@
           });
 
         } else if (state.screen === 'admin-review') {
-          const rows = state.partnerRegistry.flatMap(acc => Object.values(acc.lines)
-            .filter(line => line.status !== 'DRAFT' || line.declineReason)
-            .map(line => ({ acc, line })));
-          box.innerHTML = `
-            ${adminHeader()}
-            </div></div>
-            <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
-              <div class="flex items-center justify-between px-1"><span class="font-bold">Cola de revisión</span><span class="lg-muted">${rows.filter(r => r.line.status === 'PENDING_REVIEW').length} pendientes</span></div>
-              <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
-                <div class="font-bold">Colaboradores (${state.partnerRegistry.filter(a => Object.keys(a.lines || {}).length || (a.services || []).length).length})</div>
-                ${state.partnerRegistry.filter(a => Object.keys(a.lines || {}).length || (a.services || []).length).map(acc => {
-                  H.ensureAccountShape(acc);
-                  const issued = H.issuedPasses(state.partnerRegistry, acc.id).length;
-                  return `<div class="flex items-center justify-between gap-2">
-                    <span class="min-w-0"><span class="font-bold block truncate">${escHtml(acc.name || 'Sin nombre')}</span>
-                    <span class="lg-muted block truncate">${escHtml(acc.email || '')}${acc.whatsapp ? ' · ' + escHtml(acc.whatsapp) : ''}</span></span>
-                    <span class="lg-muted text-right shrink-0">${Object.keys(acc.lines).length} líneas · ${acc.services.length} servicios<br>${issued} pases</span>
-                  </div>`;
-                }).join('') || '<div class="lg-muted">Sin colaboradores registrados todavía.</div>'}
-              </div>
-              ${rows.length ? rows.map(({ acc, line }) => {
-                const req = H.CATEGORY_REQUIREMENTS[line.categoryId];
-                const key = `${acc.id}:${line.categoryId}`;
-                const isOn = line.status === 'ACTIVE';
-                return `
-                <div class="lg-float-card rounded-2xl p-3.5 space-y-2.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="min-w-0"><div class="font-bold truncate">${escHtml(acc.name || 'Sin nombre')}</div>
-                    <div class="lg-muted">${catTitle(line.categoryId)} · ${escHtml(acc.whatsapp)}</div></div>
-                    ${statusChip(line.status)}
+          {
+            const filters = { query: state.adminQuery, period: state.adminPeriod, category: state.adminCategory, zone: state.adminZone };
+            const analytics = H.adminAnalytics(state.partnerRegistry, filters);
+            const alerts = H.adminAlerts(state.partnerRegistry, filters);
+            const entries = analytics.entries;
+            if (!entries.some(e => e.key === state.adminSelectedKey)) state.adminSelectedKey = entries[0] ? entries[0].key : '';
+            const selected = entries.find(e => e.key === state.adminSelectedKey) || null;
+            const money = (n) => '$' + Number(n || 0).toLocaleString('es-MX') + ' MXN';
+            const periodLabel = { hoy: 'Hoy', semana: 'Semana', mes: 'Mes', todo: 'Todo' }[state.adminPeriod] || 'Mes';
+            const filtersHtml = `
+              <div class="hx-admin-filters">
+                <div class="hx-segment" role="group" aria-label="Periodo">
+                  ${[['hoy','Hoy'],['semana','Semana'],['mes','Mes'],['todo','Todo']].map(([v,l]) => `<button type="button" data-admin-period="${v}" class="${state.adminPeriod === v ? 'is-active' : ''}">${l}</button>`).join('')}
+                </div>
+                <div class="hx-filter-menu">
+                  <button type="button" data-admin-filter-open="category" class="hx-select" aria-expanded="${state.adminFilterOpen === 'category'}">${escHtml(state.adminCategory === 'todas' ? 'Categoría' : (H.SERVICE_CATEGORIES.find(c => c.id === state.adminCategory) || {}).title || 'Categoría')}${ic('chevDown','w-3.5 h-3.5')}</button>
+                  ${state.adminFilterOpen === 'category' ? `<div class="hx-filter-options">
+                    <button type="button" data-admin-category="todas" class="${state.adminCategory === 'todas' ? 'is-active' : ''}">Todas</button>
+                    ${H.SERVICE_CATEGORIES.map(c => `<button type="button" data-admin-category="${c.id}" class="${state.adminCategory === c.id ? 'is-active' : ''}">${c.title}</button>`).join('')}
+                  </div>` : ''}
+                </div>
+                <div class="hx-filter-menu">
+                  <button type="button" data-admin-filter-open="zone" class="hx-select" aria-expanded="${state.adminFilterOpen === 'zone'}">${escHtml(state.adminZone === 'todas' ? 'Zona' : state.adminZone)}${ic('chevDown','w-3.5 h-3.5')}</button>
+                  ${state.adminFilterOpen === 'zone' ? `<div class="hx-filter-options">
+                    <button type="button" data-admin-zone="todas" class="${state.adminZone === 'todas' ? 'is-active' : ''}">Todas</button>
+                    ${H.ADMIN_ZONES.map(z => `<button type="button" data-admin-zone="${escHtml(z)}" class="${state.adminZone === z ? 'is-active' : ''}">${escHtml(z)}</button>`).join('')}
+                  </div>` : ''}
+                </div>
+              </div>`;
+            const kpisHtml = `
+              <div class="hx-kpis">
+                <div class="hx-kpi"><span>Ventas</span><strong>${money(analytics.totals.sales)}</strong><small>${periodLabel} · precio final</small></div>
+                <div class="hx-kpi"><span>Reservas</span><strong>${analytics.totals.reservations}</strong><small>${analytics.totals.used} pases usados</small></div>
+                <div class="hx-kpi"><span>Ingreso colaborador</span><strong class="hx-green-text">${money(analytics.totals.collaboratorIncome)}</strong><small>precio a reportar</small></div>
+                <div class="hx-kpi"><span>Comisión Hype</span><strong>${money(analytics.totals.commission)}</strong><small>${analytics.totals.ticketAverage ? 'ticket ' + money(analytics.totals.ticketAverage) : 'sin ticket todavía'}</small></div>
+              </div>`;
+            const tableHtml = (rows, compact) => `
+              <div class="hx-table-wrap"><table class="hx-table">
+                <thead><tr><th>Colaborador</th><th>Negocio</th><th>Categoría</th><th>Zona</th><th>Estado</th>${compact ? '' : '<th>Ventas</th><th>Reservas</th><th>Ingreso</th><th>Comisión</th>'}</tr></thead>
+                <tbody>${rows.length ? rows.map(row => {
+                  const entry = row.entries[0];
+                  return `<tr data-admin-open="${escHtml(entry.key)}" tabindex="0" class="hx-table-row ${entry.key === state.adminSelectedKey ? 'is-selected' : ''}">
+                    <td><strong>${escHtml(row.name)}</strong><small>${escHtml(row.email || row.phone || 'Sin contacto registrado')}</small></td>
+                    <td>${escHtml(row.businesses.join(', ') || '—')}</td>
+                    <td>${escHtml(row.categories.join(', ') || '—')}</td>
+                    <td>${escHtml(row.zones.join(', ') || 'Sin zona registrada')}</td>
+                    <td>${entry ? statusChip(entry.status) : ''}</td>
+                    ${compact ? '' : `<td>${money(row.sales)}</td><td>${row.reservations}</td><td class="${row.collaboratorIncome ? 'hx-green-text' : ''}">${money(row.collaboratorIncome)}</td><td>${money(row.commission)}</td>`}
+                  </tr>`;
+                }).join('') : `<tr><td colspan="${compact ? 5 : 9}" class="hx-empty-cell">Sin colaboradores para este filtro.</td></tr>`}</tbody>
+              </table></div>`;
+            const chartMax = Math.max(1, ...analytics.series.map(x => x.sales));
+            const chartHtml = `
+              <div class="hx-card">
+                <div class="hx-card-head"><strong>Ingresos</strong><span>${periodLabel} · ${money(analytics.totals.sales)}</span></div>
+                <div class="hx-chart" aria-label="Gráfica de ingresos">${analytics.series.map(x => `
+                  <div class="hx-chart-col" title="${escHtml(x.label)}: ${money(x.sales)}">
+                    <span>${x.sales ? money(x.sales).replace(' MXN','') : '$0'}</span>
+                    <i style="height:${Math.max(3, Math.round((x.sales / chartMax) * 100))}%"></i>
+                    <small>${escHtml(x.label)}</small>
+                  </div>`).join('')}</div>
+                ${analytics.totals.sales ? '' : '<p class="lg-muted">Sin ventas registradas en este periodo. La gráfica se llenará con pases reales.</p>'}
+              </div>`;
+            const rankingHtml = `
+              <div class="hx-card">
+                <div class="hx-card-head"><strong>Ranking</strong><span>por ventas del periodo</span></div>
+                ${analytics.ranking.length ? analytics.ranking.map((row, i) => `
+                  <button type="button" data-admin-open="${escHtml(row.entries[0].key)}" class="hx-rank-row">
+                    <span>${i + 1}</span><strong>${escHtml(row.name)}</strong>
+                    <small>${row.reservations} reservas</small><b>${money(row.sales)}</b>
+                  </button>`).join('') : '<p class="lg-muted">Sin colaboradores para este filtro.</p>'}
+              </div>`;
+            const entryDetailHtml = (entry) => {
+              if (!entry) return `<div class="hx-card"><strong>Sin expediente para este filtro</strong><p class="lg-muted">Ajusta la búsqueda o los filtros. Cuando un colaborador envíe una línea, aparecerá aquí para rectificarla.</p></div>`;
+              const acc = entry.account;
+              const item = entry.kind === 'line' ? entry.line : entry.service;
+              const answers = entry.kind === 'line' ? (entry.line.answers || {}) : {};
+              const phoneRaw = String(acc.whatsapp || (acc.profile && acc.profile.phone) || '').replace(/\D/g, '');
+              const phoneHref = phoneRaw ? 'tel:+' + (phoneRaw.length === 10 ? '52' + phoneRaw : phoneRaw) : '';
+              const waHref = phoneRaw ? 'https://wa.me/' + (phoneRaw.length === 10 ? '52' + phoneRaw : phoneRaw) : '';
+              const labels = { businessName: 'Negocio', serviceName: 'Servicio / embarcación', brand: 'Marca', tier: 'Gama', model: 'Unidad', plates: 'Placas', dock: 'Muelle de salida', venue: 'Recinto', zone: 'Zona', capacity: 'Capacidad', inventory: 'Inventario', schedule: 'Horario', scheduleDays: 'Días', scheduleFrom: 'Desde', scheduleTo: 'Hasta', rules: 'Reglas' };
+              const dataRows = entry.kind === 'service'
+                ? [['Servicio', entry.service.name], ['Tipo', entry.service.type], ['Precio a reportar', entry.service.reportPrice != null ? money(entry.service.reportPrice) : 'Sin precio'], ['Horario', H.scheduleText(entry.service)], ['Zona', entry.zone], ['Capacidad', entry.service.capacity || '—']]
+                : Object.entries(answers).filter(([k, v]) => !['pinLat','pinLng','photo'].includes(k) && String(v || '').trim())
+                    .map(([k, v]) => [labels[k] || k, v]);
+              const req = H.CATEGORY_REQUIREMENTS[entry.categoryId] || { evidence: [] };
+              const gallery = H.mediaList ? H.mediaList(acc, entry.categoryId) : ((acc.media || {})[entry.categoryId] || []);
+              const evidenceRows = entry.kind === 'line'
+                ? req.evidence.map(([field, label]) => {
+                    const fileName = String((entry.line.evidence || {})[field] || '');
+                    const media = gallery.find(m => m.name === fileName || m.fileName === fileName);
+                    return { label, fileName, src: media && media.dataUrl ? media.dataUrl : '' };
+                  })
+                : (entry.service.media || []).map((m, i) => ({ label: 'Foto del servicio ' + (i + 1), fileName: m.name || 'Archivo del servicio', src: m.dataUrl || '' }));
+              const audit = (acc.audit || []).filter(a => a.categoryId === entry.categoryId && (entry.kind === 'line' || !a.serviceId || a.serviceId === entry.service.id)).slice().reverse();
+              const commission = H.commissionPctFor(item);
+              const reasonOpen = state.adminReasonKey === entry.key;
+              return `
+              <div class="hx-admin-detail">
+                <div class="hx-card hx-detail-head">
+                  <div class="min-w-0 flex-1">
+                    <div class="hx-detail-title"><strong>${escHtml(acc.name)}</strong>${statusChip(entry.status)}</div>
+                    <div class="lg-muted">${escHtml(entry.name)} · ${escHtml(entry.categoryTitle)} · ${escHtml(entry.zone)}</div>
+                    <div class="lg-muted">${escHtml(acc.email || 'Sin correo registrado')}${phoneRaw ? ' · ' + escHtml(acc.whatsapp || acc.profile.phone) : ''}</div>
                   </div>
-                  <div class="space-y-1">
-                    ${req.questions.map(([f, label]) => `<div><span class="lg-muted">${label}</span> <strong>${escHtml(line.answers[f] || '—')}</strong></div>`).join('')}
-                    ${req.evidence.map(([f, label]) => `<div><span class="lg-muted">${label}:</span> <strong>${escHtml(line.evidence[f] || 'sin adjuntar')}</strong></div>`).join('')}
+                  <div class="hx-contact-row">
+                    ${phoneHref ? `<a class="hx-contact-btn" href="${phoneHref}" aria-label="Llamar">${ic('phone','w-4 h-4')}<span>Llamar</span></a>` : '<button type="button" class="hx-contact-btn" disabled aria-label="Llamar sin teléfono">'+ic('phone','w-4 h-4')+'<span>Llamar</span></button>'}
+                    ${waHref ? `<a class="hx-contact-btn is-whatsapp" href="${waHref}" target="_blank" rel="noopener" aria-label="WhatsApp">${ic('message','w-4 h-4')}<span>WhatsApp</span></a>` : '<button type="button" class="hx-contact-btn" disabled aria-label="WhatsApp sin teléfono">'+ic('message','w-4 h-4')+'<span>WhatsApp</span></button>'}
+                    ${acc.email ? `<a class="hx-contact-btn" href="mailto:${escHtml(acc.email)}" aria-label="Correo">${ic('mail','w-4 h-4')}<span>Correo</span></a>` : '<button type="button" class="hx-contact-btn" disabled aria-label="Correo sin dirección">'+ic('mail','w-4 h-4')+'<span>Correo</span></button>'}
+                    <button type="button" class="hx-contact-btn" data-admin-map="${escHtml(entry.key)}" aria-label="Ver en mapa">${ic('pin','w-4 h-4')}<span>Mapa</span></button>
                   </div>
-                  ${line.declineReason ? `<div class="lg-fab rounded-2xl p-2.5"><strong>Motivo de declinación:</strong> ${escHtml(line.declineReason)}</div>` : ''}
-                  <div class="lg-fab rounded-2xl p-3 space-y-2">
-                    <div class="flex items-center justify-between"><span class="font-bold">Comisión</span><span>${H.commissionPctFor(line)}%${line.commissionPct != null ? ' manual' : ' automática'}</span></div>
-                    <div class="flex gap-2">
-                      <input data-line-commission="${key}" type="number" min="0" max="100" step="0.5" value="${line.commissionPct != null ? line.commissionPct : ''}" placeholder="Auto: ${H.defaultCommissionPct(line.activatedAt)}%" class="flex-1 min-w-0 lg-pill rounded-full px-4 py-2.5 outline-none font-semibold" aria-label="Comisión en porcentaje" />
-                      <button data-save-line-commission="${key}" class="save-line-commission-btn px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">Guardar %</button>
+                </div>
+                ${state.adminFocus && state.adminFocus.key === entry.key ? `
+                  <div class="hx-card">
+                    <div class="hx-card-head"><strong>${escHtml(state.adminFocus.name)}</strong><button type="button" id="admin-focus-close" class="hx-icon-btn" aria-label="Cerrar mapa">${ic('close','w-4 h-4')}</button></div>
+                    <div id="admin-focus-map" class="hx-admin-map"><span>${ic('pin','w-6 h-6')}<small>${state.adminFocus.lat.toFixed(5)}, ${state.adminFocus.lng.toFixed(5)}</small></span></div>
+                  </div>` : ''}
+                <div class="hx-detail-grid">
+                  <div class="hx-card">
+                    <div class="hx-card-head"><strong>Datos</strong><span>${entry.kind === 'line' ? 'línea de servicio' : 'servicio'}</span></div>
+                    <dl class="hx-data-list">${dataRows.length ? dataRows.map(([k,v]) => `<div><dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd></div>`).join('') : '<p class="lg-muted">Sin datos capturados todavía.</p>'}
+                      <div><dt>Zona derivada</dt><dd>${escHtml(entry.zone)}</dd></div>
+                      <div><dt>Pin</dt><dd>${entry.lat != null ? entry.lat.toFixed(5) + ', ' + entry.lng.toFixed(5) : 'Sin pin registrado'}</dd></div>
+                    </dl>
+                  </div>
+                  <div class="hx-card">
+                    <div class="hx-card-head"><strong>Evidencia</strong><span>${gallery.length}/12 fotos</span></div>
+                    <div class="hx-evidence-list">${evidenceRows.length ? evidenceRows.map((ev, i) => `
+                      <div class="hx-evidence-row ${ev.fileName ? '' : 'is-missing'}">
+                        ${ic(ev.fileName ? 'image' : 'alert','w-4 h-4')}
+                        <span><strong>${escHtml(ev.label)}</strong><small>${escHtml(ev.fileName || 'Sin archivo cargado')}</small></span>
+                        <button type="button" data-admin-evidence="${i}" ${ev.fileName ? '' : 'disabled'} class="hx-view-btn">${ic('eye','w-4 h-4')}Ver</button>
+                      </div>`).join('') : '<p class="lg-muted">Sin evidencia registrada.</p>'}
                     </div>
+                    ${gallery.length ? `<div class="hx-gallery">${gallery.slice(0, 12).map((m, i) => `<button type="button" data-admin-gallery="${i}" aria-label="Ver foto ${i + 1}"><img src="${m.dataUrl}" alt="" /></button>`).join('')}</div>` : ''}
                   </div>
-                  <input data-admin-reason="${key}" placeholder="Motivo (al declinar o pausar)" class="admin-reason w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" />
-                  <div class="flex items-center gap-2">
-                    <button data-admin-toggle="${key}" role="switch" aria-checked="${isOn}" class="admin-toggle-btn flex items-center gap-2.5 flex-1 py-2.5 px-3 rounded-full font-bold ${isOn ? 'lg-pill-active' : 'lg-fab'}">
-                      <span class="relative w-11 h-6 rounded-full shrink-0" style="background:${isOn ? '#0E8345' : 'rgba(120,120,128,.45)'}">
-                        <span class="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow" style="left:${isOn ? '22px' : '2px'}; transition:left .2s"></span>
-                      </span>
-                      <span>${isOn ? 'Activo · tocar para pausar' : line.status === 'SUSPENDED' ? 'Pausado · tocar para reactivar' : 'Aceptar registro'}</span>
-                    </button>
-                    ${line.status === 'PENDING_REVIEW' ? `<button data-admin-decline="${key}" class="admin-decline-btn px-4 py-2.5 rounded-full lg-fab font-bold">Declinar</button>` : ''}
+                  <div class="hx-card">
+                    <div class="hx-card-head"><strong>Historial</strong><span>${audit.length} movimientos</span></div>
+                    ${audit.length ? audit.map(a => `<div class="hx-audit-row"><strong>${escHtml({accept:'Aceptado',decline:'Declinado',pause:'Pausado'}[a.decision] || a.decision)}</strong><span>${escHtml(hxStatusLabel(a.from))} → ${escHtml(hxStatusLabel(a.to))}${a.reason ? ' · ' + escHtml(a.reason) : ''}</span><small>${escHtml(String(a.at || '').slice(0, 16).replace('T',' '))}</small></div>`).join('') : '<p class="lg-muted">Sin decisiones registradas todavía.</p>'}
+                    ${entry.kind === 'line' && entry.line.declineReason ? `<p class="hx-red-text">Motivo registrado: ${escHtml(entry.line.declineReason)}</p>` : ''}
                   </div>
-                </div>`;
-              }).join('') : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">No hay registros en revisión.</div>'}
-              ${(() => {
-                const svcRows = state.partnerRegistry.flatMap(acc => H.ensureAccountShape(acc).services
-                  .filter(svc => svc.status !== 'DRAFT')
-                  .map(svc => ({ acc, svc })));
-                return `<div class="flex items-center justify-between px-1 pt-1"><span class="font-bold">Servicios</span><span class="lg-muted">${svcRows.filter(r => r.svc.status === 'PENDING_REVIEW').length} pendientes</span></div>
-                ${svcRows.length ? svcRows.map(({ acc, svc }) => { const bd = H.priceBreakdown(svc.price, svc); return `
-                <div class="lg-float-card rounded-2xl p-3.5 space-y-2.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="min-w-0"><div class="font-bold truncate">${escHtml(svc.name)}</div>
-                    <div class="lg-muted">${escHtml(acc.name)} · ${catTitle(svc.categoryId)} · ${escHtml(svc.type)}</div></div>
-                    ${statusChip(svc.status)}
-                  </div>
-                  <div class="lg-muted">${escHtml(H.scheduleText(svc))}${svc.detail ? ' · ' + escHtml(svc.detail) : ''}${svc.zone ? ' · ' + escHtml(svc.zone) : ''}</div>
-                  <div class="lg-fab rounded-2xl p-3 space-y-1.5">
-                    <div class="flex justify-between gap-2"><span class="lg-muted">Precio a reportar</span><strong>${moneyMXN(bd.reportPrice)} ${escHtml(svc.unit)}</strong></div>
-                    <div class="flex justify-between gap-2"><span class="lg-muted">Comisión Hype ${bd.commissionPct}%${svc.commissionPct != null ? ' (manual)' : ' (automática)'}</span><strong>${moneyMXN(bd.commissionAmount)}</strong></div>
-                    <div class="flex justify-between gap-2"><span class="lg-muted">Precio final al explorador</span><strong>${moneyMXN(bd.finalPrice)} ${escHtml(svc.unit)}</strong></div>
-                    <div class="flex gap-2 pt-1">
-                      <input data-svc-commission="${acc.id}:${svc.id}" type="number" min="0" max="100" step="0.5" value="${svc.commissionPct != null ? svc.commissionPct : ''}" placeholder="Auto: ${H.defaultCommissionPct(svc.activatedAt)}%" class="flex-1 min-w-0 lg-pill rounded-full px-4 py-2.5 outline-none font-semibold" aria-label="Comisión del servicio en porcentaje" />
-                      <button data-save-svc-commission="${acc.id}:${svc.id}" class="save-svc-commission-btn px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">Guardar %</button>
+                  <div class="hx-card hx-decision-card">
+                    <div class="hx-card-head"><strong>Comisión y decisión</strong><span>${item.commissionPct != null ? 'manual' : 'automática Maestro'}</span></div>
+                    <div class="hx-commission-row">
+                      <button type="button" data-admin-commission-step="-1" class="hx-step-btn" aria-label="Bajar comisión">${ic('minus','w-4 h-4')}</button>
+                      <label><span>Comisión Hype</span><span class="hx-commission-input"><input id="admin-commission" type="number" min="0" max="100" step="0.5" value="${commission}" aria-label="Comisión en porcentaje" /><b>%</b></span></label>
+                      <button type="button" data-admin-commission-step="1" class="hx-step-btn" aria-label="Subir comisión">${ic('plus','w-4 h-4')}</button>
+                      <button type="button" id="admin-commission-save" class="hx-save-btn">Guardar</button>
                     </div>
+                    ${reasonOpen ? `
+                      <label class="hx-reason"><span>${state.adminReasonAction === 'pause' ? 'Motivo de la pausa' : state.adminReasonAction === 'correction' ? 'Corrección que debe hacer el colaborador' : 'Motivo de la declinación'}</span>
+                      <textarea id="admin-reason" rows="3" placeholder="Escribe el motivo que verá el colaborador"></textarea></label>
+                      <div class="hx-decision-row">
+                        <button type="button" id="admin-reason-cancel" class="hx-decision-btn is-neutral">Cancelar</button>
+                        <button type="button" id="admin-reason-confirm" class="hx-decision-btn is-decline">${state.adminReasonAction === 'pause' ? 'Confirmar pausa' : state.adminReasonAction === 'correction' ? 'Enviar corrección' : 'Confirmar declinación'}</button>
+                      </div>` : `
+                      <div class="hx-decision-row">
+                        <button type="button" data-admin-decision="accept" class="hx-decision-btn is-accept" ${entry.status === 'ACTIVE' ? 'disabled' : ''}>Aceptar y publicar</button>
+                        <button type="button" data-admin-decision="decline" class="hx-decision-btn is-decline" ${entry.status !== 'PENDING_REVIEW' ? 'disabled' : ''}>Declinar</button>
+                      </div>
+                      <div class="hx-decision-row is-secondary">
+                        <button type="button" data-admin-decision="correction" class="hx-decision-btn is-neutral" ${entry.status !== 'PENDING_REVIEW' ? 'disabled' : ''}>Pedir corrección</button>
+                        <button type="button" data-admin-decision="pause" class="hx-decision-btn is-neutral" ${entry.status !== 'ACTIVE' ? 'disabled' : ''}>Pausar</button>
+                      </div>`}
+                    <p class="lg-muted">Pedir corrección devuelve el expediente a borrador con tu motivo; no crea un estado nuevo. Solo lo ACTIVO se ofrece públicamente.</p>
                   </div>
-                  <div class="flex gap-1.5 flex-wrap">
-                    ${svc.status === 'PENDING_REVIEW' || svc.status === 'SUSPENDED' ? `<button data-admin-svc-accept="${acc.id}:${svc.id}" class="admin-svc-accept-btn px-4 py-2.5 rounded-full lg-pill-active font-bold">Aceptar servicio</button>` : ''}
-                    ${svc.status === 'PENDING_REVIEW' ? `<button data-admin-svc-decline="${acc.id}:${svc.id}" class="admin-svc-decline-btn px-4 py-2.5 rounded-full lg-fab font-bold">Declinar</button>` : ''}
-                    ${svc.status === 'ACTIVE' ? `<button data-admin-svc-pause="${acc.id}:${svc.id}" class="admin-svc-pause-btn px-4 py-2.5 rounded-full lg-fab font-bold">Pausar</button>` : ''}
+                </div>
+              </div>`;
+            };
+            const resumenHtml = `
+              ${filtersHtml}${kpisHtml}
+              ${alerts.length ? `<button type="button" data-admin-go="pendientes" class="hx-alert-banner">${ic('bell','w-4 h-4')}<span><strong>${alerts.length} pendientes</strong><small>Decisiones, evidencia u horarios por rectificar</small></span>${ic('chevRight','w-4 h-4')}</button>` : ''}
+              <div class="hx-card"><div class="hx-card-head"><strong>Colaboradores</strong><span>${analytics.collaborators.length} con este filtro</span></div>${tableHtml(analytics.collaborators, true)}</div>
+              ${rankingHtml}`;
+            const expedienteHtml = `
+              ${filtersHtml}
+              <div class="hx-entry-picker" role="tablist" aria-label="Expedientes">${entries.length ? entries.map(e => `
+                <button type="button" data-admin-open="${escHtml(e.key)}" class="${e.key === state.adminSelectedKey ? 'is-active' : ''}">
+                  <span><strong>${escHtml(e.account.name)}</strong><small>${escHtml(e.name)} · ${escHtml(e.categoryTitle)}</small></span>${statusChip(e.status)}
+                </button>`).join('') : '<span class="lg-muted">Sin expedientes para este filtro.</span>'}</div>
+              ${entryDetailHtml(selected)}`;
+            const operacionHtml = `${filtersHtml}${kpisHtml}<div class="hx-two-col">${chartHtml}${rankingHtml}</div>
+              <div class="hx-card"><div class="hx-card-head"><strong>Operación por colaborador</strong><span>${periodLabel}</span></div>${tableHtml(analytics.collaborators, false)}</div>`;
+            const corteHtml = `
+              ${filtersHtml}${kpisHtml}
+              <div class="hx-two-col">
+                <div class="hx-card"><div class="hx-card-head"><strong>Corte</strong><span>${periodLabel} · ${escHtml(state.adminCategory === 'todas' ? 'Todas las categorías' : (H.SERVICE_CATEGORIES.find(c => c.id === state.adminCategory) || {}).title || '')} · ${escHtml(state.adminZone === 'todas' ? 'Todas las zonas' : state.adminZone)}</span></div>
+                  <dl class="hx-data-list">
+                    <div><dt>Ventas precio final</dt><dd>${money(analytics.totals.sales)}</dd></div>
+                    <div><dt>Ingreso colaborador</dt><dd class="hx-green-text">${money(analytics.totals.collaboratorIncome)}</dd></div>
+                    <div><dt>Comisión Hype</dt><dd>${money(analytics.totals.commission)}</dd></div>
+                    <div><dt>Efectivo</dt><dd>${money(analytics.totals.cash)}</dd></div>
+                    <div><dt>Tarjeta</dt><dd>${money(analytics.totals.card)}</dd></div>
+                    <div><dt>Reservas / usados</dt><dd>${analytics.totals.reservations} / ${analytics.totals.used}</dd></div>
+                    <div><dt>Cancelaciones</dt><dd>${analytics.totals.cancellations}</dd></div>
+                    <div><dt>Ticket promedio</dt><dd>${money(analytics.totals.ticketAverage)}</dd></div>
+                  </dl>
+                  <div class="hx-export-row">
+                    <button type="button" id="admin-export-csv" class="hx-export-btn is-csv">${ic('download','w-4 h-4')}CSV</button>
+                    <button type="button" id="admin-export-pdf" class="hx-export-btn is-pdf">${ic('doc','w-4 h-4')}PDF</button>
+                    <button type="button" id="admin-share" class="hx-export-btn">${ic('share','w-4 h-4')}Compartir</button>
                   </div>
-                </div>`; }).join('') : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">No hay servicios registrados.</div>'}`;
-              })()}
-              <div class="lg-float-card rounded-2xl p-3.5 space-y-1.5">
-                <div class="font-bold">Auditoría</div>
-                ${state.partnerRegistry.flatMap(acc => acc.audit.map(a => ({ acc, a }))).slice(-8).reverse().map(({ acc, a }) =>
-                  `<div class="lg-muted">${escHtml(a.at.slice(0, 16).replace('T', ' '))} · ${escHtml(acc.name)} · ${catTitle(a.categoryId)}: ${a.from} → ${a.to} por ${escHtml(a.admin)}${a.reason ? ' · ' + escHtml(a.reason) : ''}</div>`).join('') || '<div class="lg-muted">Sin movimientos todavía.</div>'}
+                </div>
+                ${chartHtml}
               </div>
-            </div>`;
-          const reasonFor = (key) => box.querySelector(`[data-admin-reason="${key}"]`)?.value || '';
-          box.querySelectorAll('.admin-toggle-btn').forEach(b => b.addEventListener('click', () => {
-            const [accId, cat] = b.dataset.adminToggle.split(':');
-            const acc = state.partnerRegistry.find(a => a.id === accId);
-            const line = acc.lines[cat];
-            const decision = line.status === 'ACTIVE' ? 'pause' : 'accept';
-            H.adminReviewLine(acc, cat, decision, { admin: 'One By Pro', reason: reasonFor(b.dataset.adminToggle) });
-            savePartnerRegistry(); renderAfterPhone();
-          }));
-          const adminSvc = (selector, decision) => box.querySelectorAll(selector).forEach(b => b.addEventListener('click', () => {
-            const [accId, svcId] = (b.dataset.adminSvcAccept || b.dataset.adminSvcDecline || b.dataset.adminSvcPause).split(':');
-            const acc = state.partnerRegistry.find(a => a.id === accId);
-            if (acc) H.adminReviewService(acc, svcId, decision, { admin: 'One By Pro' });
-            savePartnerRegistry(); renderAfterPhone();
-          }));
-          box.querySelectorAll('.save-svc-commission-btn').forEach(b => b.addEventListener('click', () => {
-            const [accId, svcId] = b.dataset.saveSvcCommission.split(':');
-            const acc = state.partnerRegistry.find(a => a.id === accId);
-            const value = box.querySelector(`[data-svc-commission="${accId}:${svcId}"]`)?.value ?? '';
-            if (acc) H.setServiceCommission(acc, svcId, value === '' ? null : Number(value));
-            savePartnerRegistry(); renderAfterPhone();
-          }));
-          box.querySelectorAll('.save-line-commission-btn').forEach(b => b.addEventListener('click', () => {
-            const [accId, cat] = b.dataset.saveLineCommission.split(':');
-            const acc = state.partnerRegistry.find(a => a.id === accId);
-            const value = box.querySelector(`[data-line-commission="${accId}:${cat}"]`)?.value ?? '';
-            if (acc) H.setLineCommission(acc, cat, value === '' ? null : Number(value));
-            savePartnerRegistry(); renderAfterPhone();
-          }));
-          box.querySelectorAll('.back-home-btn').forEach(b => {
-            b.classList.remove('back-home-btn');
-            b.setAttribute('aria-label', 'Volver al mapa como explorador');
-            b.addEventListener('click', adminReturnToExplorer);
-          });
-          adminSvc('.admin-svc-accept-btn', 'accept');
-          adminSvc('.admin-svc-decline-btn', 'decline');
-          adminSvc('.admin-svc-pause-btn', 'pause');
-          box.querySelectorAll('.admin-decline-btn').forEach(b => b.addEventListener('click', () => {
-            const [accId, cat] = b.dataset.adminDecline.split(':');
-            const acc = state.partnerRegistry.find(a => a.id === accId);
-            H.adminReviewLine(acc, cat, 'decline', { admin: 'One By Pro', reason: reasonFor(b.dataset.adminDecline) || 'Evidencia insuficiente' });
-            savePartnerRegistry(); renderAfterPhone();
-          }));
-
+              <div class="hx-card"><div class="hx-card-head"><strong>Detalle del corte</strong><span>${analytics.collaborators.length} colaboradores</span></div>${tableHtml(analytics.collaborators, false)}</div>`;
+            const visibleAlerts = alerts.filter(a => state.adminAlertFilter === 'todas'
+              || (state.adminAlertFilter === 'decisiones' && a.kind === 'decision')
+              || (state.adminAlertFilter === 'datos' && a.kind !== 'decision'));
+            const pendientesHtml = `
+              ${filtersHtml}
+              <div class="hx-segment hx-alert-filters" role="group" aria-label="Tipo de pendiente">
+                ${[['todas','Todas'],['decisiones','Decisiones'],['datos','Datos']].map(([v,l]) => `<button type="button" data-admin-alert-filter="${v}" class="${state.adminAlertFilter === v ? 'is-active' : ''}">${l}</button>`).join('')}
+              </div>
+              <div class="hx-alert-list">${visibleAlerts.length ? visibleAlerts.map(a => {
+                const read = state.adminReadAlerts.includes(a.id);
+                return `<article class="hx-alert ${read ? 'is-read' : ''}">
+                  <button type="button" data-admin-open="${escHtml(a.entryKey)}" class="hx-alert-main">
+                    <span class="hx-alert-icon">${ic(a.kind === 'decision' ? 'bell' : 'alert','w-4 h-4')}</span>
+                    <span><strong>${escHtml(a.title)}</strong><small>${escHtml(a.detail)}</small></span>
+                    ${read ? '' : '<i aria-label="No leída"></i>'}
+                  </button>
+                  <button type="button" data-admin-alert-read="${escHtml(a.id)}" class="hx-read-btn">${read ? 'Marcar no leída' : 'Marcar leída'}</button>
+                </article>`;
+              }).join('') : '<div class="hx-card"><strong>Sin pendientes</strong><p class="lg-muted">No hay decisiones, evidencia faltante ni horarios ambiguos para este filtro.</p></div>'}</div>`;
+            const sectionHtml = { resumen: resumenHtml, expediente: expedienteHtml, operacion: operacionHtml, corte: corteHtml, pendientes: pendientesHtml }[state.adminSection] || expedienteHtml;
+            box.innerHTML = `${adminHeader()}
+              <div class="flex-1 overflow-y-auto px-3.5 pt-2 pb-28 text-xs hx-content hx-admin-content">
+                ${state.adminNotice ? `<div class="hx-notice" role="status">${escHtml(state.adminNotice)}</div>` : ''}
+                ${sectionHtml}
+              </div>
+              ${state.adminEvidence ? `<div class="hx-evidence-overlay" role="dialog" aria-label="Evidencia">
+                <div class="hx-evidence-dialog">
+                  <div class="hx-card-head"><strong>${escHtml(state.adminEvidence.title)}</strong><button type="button" id="admin-evidence-close" class="hx-icon-btn" aria-label="Cerrar evidencia">${ic('close','w-4 h-4')}</button></div>
+                  ${state.adminEvidence.src ? `<img src="${state.adminEvidence.src}" alt="${escHtml(state.adminEvidence.title)}" />` : `<p class="lg-muted">El archivo <strong>${escHtml(state.adminEvidence.fileName)}</strong> está registrado, pero su vista previa no está en la nube todavía. Pide al colaborador que lo vuelva a subir desde la entrevista para verlo aquí.</p>`}
+                </div></div>` : ''}`;
+            const rerender = () => renderAfterPhone();
+            const search = document.getElementById('admin-search');
+            search?.addEventListener('input', () => {
+              state.adminQuery = search.value;
+              const pos = search.selectionStart;
+              rerender();
+              const next = document.getElementById('admin-search');
+              if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
+            });
+            document.getElementById('admin-search-clear')?.addEventListener('click', () => { state.adminQuery = ''; rerender(); });
+            box.querySelectorAll('[data-admin-period]').forEach(b => b.addEventListener('click', () => { state.adminPeriod = b.dataset.adminPeriod; rerender(); }));
+            box.querySelectorAll('[data-admin-filter-open]').forEach(b => b.addEventListener('click', () => {
+              state.adminFilterOpen = state.adminFilterOpen === b.dataset.adminFilterOpen ? '' : b.dataset.adminFilterOpen; rerender();
+            }));
+            box.querySelectorAll('[data-admin-category]').forEach(b => b.addEventListener('click', () => { state.adminCategory = b.dataset.adminCategory; state.adminFilterOpen = ''; rerender(); }));
+            box.querySelectorAll('[data-admin-zone]').forEach(b => b.addEventListener('click', () => { state.adminZone = b.dataset.adminZone; state.adminFilterOpen = ''; rerender(); }));
+            box.querySelectorAll('[data-admin-go]').forEach(b => b.addEventListener('click', () => { state.adminSection = b.dataset.adminGo; rerender(); }));
+            box.querySelectorAll('[data-admin-open]').forEach(el => {
+              const open = () => { state.adminSelectedKey = el.dataset.adminOpen; state.adminSection = 'expediente'; state.adminReasonKey = ''; rerender(); };
+              el.addEventListener('click', open);
+              el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+            });
+            box.querySelectorAll('[data-admin-alert-filter]').forEach(b => b.addEventListener('click', () => { state.adminAlertFilter = b.dataset.adminAlertFilter; rerender(); }));
+            box.querySelectorAll('[data-admin-alert-read]').forEach(b => b.addEventListener('click', () => {
+              const id = b.dataset.adminAlertRead;
+              state.adminReadAlerts = state.adminReadAlerts.includes(id)
+                ? state.adminReadAlerts.filter(x => x !== id) : [...state.adminReadAlerts, id];
+              rerender();
+            }));
+            document.getElementById('admin-evidence-close')?.addEventListener('click', () => { state.adminEvidence = null; rerender(); });
+            document.getElementById('admin-focus-close')?.addEventListener('click', () => { state.adminFocus = null; rerender(); });
+            if (selected) {
+              const acc = selected.account;
+              const item = selected.kind === 'line' ? selected.line : selected.service;
+              const gallery = H.mediaList ? H.mediaList(acc, selected.categoryId) : ((acc.media || {})[selected.categoryId] || []);
+              box.querySelector('[data-admin-map]')?.addEventListener('click', () => {
+                if (selected.lat == null || selected.lng == null) {
+                  state.adminFocus = null;
+                  state.adminNotice = 'Sin pin registrado para ' + selected.name + '. Pide al colaborador que marque su ubicación en la entrevista.';
+                } else {
+                  state.adminNotice = '';
+                  state.adminFocus = { key: selected.key, name: selected.name, lat: selected.lat, lng: selected.lng };
+                }
+                rerender();
+              });
+              if (state.adminFocus && state.adminFocus.key === selected.key) {
+                const mapEl = document.getElementById('admin-focus-map');
+                const adminMapToken = String(window.HX_MAPBOX_TOKEN || '').trim();
+                if (mapEl && window.mapboxgl && adminMapToken) {
+                  try {
+                    window.mapboxgl.accessToken = adminMapToken;
+                    const focusMap = new window.mapboxgl.Map({
+                      container: mapEl, style: state.glassTheme === 'day' ? 'mapbox://styles/mapbox/light-v11' : 'mapbox://styles/mapbox/dark-v11',
+                      center: [state.adminFocus.lng, state.adminFocus.lat], zoom: 14, interactive: false, attributionControl: false
+                    });
+                    new window.mapboxgl.Marker({ color: '#000000' }).setLngLat([state.adminFocus.lng, state.adminFocus.lat]).addTo(focusMap);
+                  } catch (_) { /* queda el respaldo con coordenadas */ }
+                }
+              }
+              box.querySelectorAll('[data-admin-evidence]').forEach(b => b.addEventListener('click', () => {
+                const req = H.CATEGORY_REQUIREMENTS[selected.categoryId] || { evidence: [] };
+                if (selected.kind === 'line') {
+                  const [field, label] = req.evidence[Number(b.dataset.adminEvidence)] || ['', 'Evidencia'];
+                  const fileName = String((selected.line.evidence || {})[field] || '');
+                  const media = gallery.find(m => m.name === fileName || m.fileName === fileName);
+                  state.adminEvidence = { title: label, fileName, src: media && media.dataUrl ? media.dataUrl : '' };
+                } else {
+                  const media = (selected.service.media || [])[Number(b.dataset.adminEvidence)] || {};
+                  state.adminEvidence = { title: 'Foto del servicio', fileName: media.name || 'Archivo del servicio', src: media.dataUrl || '' };
+                }
+                rerender();
+              }));
+              box.querySelectorAll('[data-admin-gallery]').forEach(b => b.addEventListener('click', () => {
+                const media = gallery[Number(b.dataset.adminGallery)] || {};
+                state.adminEvidence = { title: media.name || 'Foto del colaborador', fileName: media.name || '', src: media.dataUrl || '' };
+                rerender();
+              }));
+              const saveCommission = (value) => {
+                const pct = Math.max(0, Math.min(100, Number(value)));
+                if (!Number.isFinite(pct)) { state.adminNotice = 'Escribe una comisión válida entre 0 y 100.'; rerender(); return; }
+                const res = selected.kind === 'line'
+                  ? H.setLineCommission(acc, selected.categoryId, pct)
+                  : H.setServiceCommission(acc, selected.service.id, pct);
+                state.adminNotice = res.ok ? 'Comisión guardada: ' + pct + '% para ' + selected.name + '.' : (res.error || 'No se pudo guardar la comisión.');
+                if (res.ok) savePartnerRegistry();
+                rerender();
+              };
+              document.getElementById('admin-commission-save')?.addEventListener('click', () => saveCommission(document.getElementById('admin-commission')?.value));
+              box.querySelectorAll('[data-admin-commission-step]').forEach(b => b.addEventListener('click', () => {
+                saveCommission(H.commissionPctFor(item) + Number(b.dataset.adminCommissionStep));
+              }));
+              const applyDecision = (decision, reason) => {
+                const res = selected.kind === 'line'
+                  ? H.adminReviewLine(acc, selected.categoryId, decision, { admin: 'One By Pro', reason })
+                  : H.adminReviewService(acc, selected.service.id, decision, { admin: 'One By Pro', reason });
+                if (res.ok) {
+                  savePartnerRegistry();
+                  state.adminReasonKey = ''; state.adminReasonAction = '';
+                  state.adminNotice = decision === 'accept' ? selected.name + ' quedó ACTIVO y publicado.'
+                    : decision === 'pause' ? selected.name + ' quedó PAUSADO.'
+                    : selected.name + ' volvió a borrador con el motivo registrado.';
+                } else state.adminNotice = res.error || 'No se pudo aplicar la decisión.';
+                rerender();
+              };
+              box.querySelectorAll('[data-admin-decision]').forEach(b => b.addEventListener('click', () => {
+                const decision = b.dataset.adminDecision;
+                if (decision === 'accept') applyDecision('accept', '');
+                else { state.adminReasonKey = selected.key; state.adminReasonAction = decision; rerender(); }
+              }));
+              document.getElementById('admin-reason-cancel')?.addEventListener('click', () => { state.adminReasonKey = ''; state.adminReasonAction = ''; rerender(); });
+              document.getElementById('admin-reason-confirm')?.addEventListener('click', () => {
+                const reason = String(document.getElementById('admin-reason')?.value || '').trim();
+                if (!reason) { state.adminNotice = 'Escribe el motivo antes de confirmar.'; rerender(); return; }
+                applyDecision(state.adminReasonAction === 'pause' ? 'pause' : 'decline', reason);
+              });
+            }
+            const corteText = () => [
+              'Corte Hype · ' + periodLabel,
+              'Ventas: ' + money(analytics.totals.sales),
+              'Reservas: ' + analytics.totals.reservations,
+              'Ingreso colaborador: ' + money(analytics.totals.collaboratorIncome),
+              'Comisión Hype: ' + money(analytics.totals.commission),
+              'Efectivo: ' + money(analytics.totals.cash) + ' · Tarjeta: ' + money(analytics.totals.card)
+            ].join('\n');
+            document.getElementById('admin-export-csv')?.addEventListener('click', () => {
+              const blob = new Blob([H.adminCsv(analytics, filters)], { type: 'text/csv;charset=utf-8' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url; a.download = 'corte-hype-' + state.adminPeriod + '.csv';
+              document.body.appendChild(a); a.click(); a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              state.adminNotice = 'CSV del corte descargado.';
+            });
+            document.getElementById('admin-export-pdf')?.addEventListener('click', () => {
+              const rows = analytics.collaborators.map(r => '<tr><td>' + escHtml(r.name) + '</td><td>' + escHtml(r.categories.join(', ')) + '</td><td>' + escHtml(r.zones.join(', ')) + '</td><td>' + money(r.sales) + '</td><td>' + r.reservations + '</td><td>' + money(r.collaboratorIncome) + '</td><td>' + money(r.commission) + '</td></tr>').join('');
+              const html = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Corte Hype</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#111;margin:32px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border-bottom:1px solid #ddd;padding:7px;text-align:left}h1{font-size:20px}pre{font:inherit;white-space:pre-wrap}</style></head><body><h1>Corte Hype · ' + periodLabel + '</h1><pre>' + escHtml(corteText()) + '</pre><table><thead><tr><th>Colaborador</th><th>Categoría</th><th>Zona</th><th>Ventas</th><th>Reservas</th><th>Ingreso</th><th>Comisión</th></tr></thead><tbody>' + rows + '</tbody></table><script>window.addEventListener("load",function(){setTimeout(function(){window.print()},150)})<\/script></body></html>';
+              const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+              const url = URL.createObjectURL(blob);
+              const win = window.open(url, '_blank');
+              if (!win) {
+                const a = document.createElement('a');
+                a.href = url; a.download = 'corte-hype-' + state.adminPeriod + '.html';
+                document.body.appendChild(a); a.click(); a.remove();
+                state.adminNotice = 'El navegador bloqueó la ventana de impresión; descargué el corte para guardarlo como PDF.';
+                rerender();
+              }
+              setTimeout(() => URL.revokeObjectURL(url), 60000);
+            });
+            document.getElementById('admin-share')?.addEventListener('click', async () => {
+              const text = corteText();
+              try {
+                if (navigator.share) await navigator.share({ title: 'Corte Hype', text });
+                else if (navigator.clipboard) { await navigator.clipboard.writeText(text); state.adminNotice = 'Resumen del corte copiado.'; rerender(); }
+                else { state.adminNotice = 'Compartir no está disponible en este navegador; usa CSV o PDF.'; rerender(); }
+              } catch (_) { /* cancelado por el usuario */ }
+            });
+          }
         } else if (state.screen === 'ally-profile') {
           const acc = state.partnerRegistry.find(a => a.id === state.selectedOffer?.accountId);
           const line = acc?.lines[state.selectedOffer?.categoryId];
@@ -2231,7 +2651,7 @@
           const cover = acc && line ? H.coverMedia(acc, line.categoryId) : null;
           const a = line?.answers || {};
           box.innerHTML = `
-            ${header(acc ? escHtml(acc.name) : 'Colaborador', line ? catTitle(line.categoryId) + ' · ficha pública' : '')}
+            ${header(acc ? escHtml(acc.name) : 'Colaborador', line ? catTitle(line.categoryId) + ' · ficha pública' : '', true)}
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               ${cover ? `<img src="${cover.dataUrl}" alt="" class="w-full h-52 object-cover rounded-3xl" />`
                 : `<div class="lg-float-card rounded-3xl h-40 flex items-center justify-center font-semibold">Sin foto de portada todavía</div>`}
@@ -2290,10 +2710,7 @@
               <span class="lg-muted block">${desc}</span>
             </button>`;
           const moduleHead = (title, desc) => `
-            <div class="flex items-center gap-2.5">
-              <button class="dash-back-btn w-9 h-9 rounded-full lg-fab flex items-center justify-center shrink-0" aria-label="Volver al panel">${ic('arrowLeft', 'w-4 h-4')}</button>
-              <div><div class="font-bold text-sm">${title}</div><div class="lg-muted">${desc}</div></div>
-            </div>`;
+            <div class="hx-module-context"><span class="lg-muted">${desc}</span></div>`;
           const photosHtml = lines.map(line => {
             const media = H.mediaList(myAccount, line.categoryId);
             const label = line.categoryId === 'mar-tours' ? 'Fotos de tus embarcaciones'
@@ -2471,7 +2888,7 @@
                   <span style="color:#000000;background:#FFFFFF;" class="w-8 h-8 rounded-full inline-flex items-center justify-center border border-black/20">${ic('taxi', 'w-5 h-5')}</span>
                   Modo conductor · ${escHtml(driverServiceTypeOf(myAccount))}
                 </div>
-                <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0" style="color:${state.driverOnline ? '#0E8345' : 'inherit'}">${state.driverOnline ? 'En línea' : 'Fuera de línea'}</span>
+                <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0" style="color:${state.driverOnline ? '#12805c' : 'inherit'}">${state.driverOnline ? 'En línea' : 'Fuera de línea'}</span>
               </div>
               <div class="lg-muted">${state.driverOnline
                 ? (driverLine.status === 'ACTIVE'
@@ -2549,7 +2966,7 @@
                         <span class="font-semibold">$</span>
                         <input data-ocr-price="${i}" type="number" min="1" inputmode="decimal" value="${it.price || ''}" placeholder="Precio" class="ocr-price w-24 lg-float-card rounded-xl px-3 py-2 outline-none font-semibold" aria-label="Precio MXN" />
                         <button data-ocr-cat="${i}" class="ocr-cat px-3 py-2 rounded-full lg-float-card font-bold">${escHtml(it.category)}</button>
-                        ${it.needsConfirm || !(it.price > 0) ? '<span class="font-bold" style="color:#C2410C">Por confirmar</span>' : ''}
+                        ${it.needsConfirm || !(it.price > 0) ? '<span class="font-bold" style="color:#d70015">Por confirmar</span>' : ''}
                       </div>
                     </div>`).join('')}
                   <button id="menu-ocr-add" class="w-full py-2.5 rounded-full lg-fab font-bold">Agregar renglón manual</button>
@@ -2577,6 +2994,9 @@
                   </div>`).join('')}
               </div>`).join('')
               : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no registras platillos. Agrega el primero con su precio con IVA.</div>'}` : '';
+          const conductorView = `
+            ${moduleHead('Conductor', 'Tu ubicación solo se publica con línea ACTIVE y En línea')}
+            ${driverCardHtml || '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Agrega la categoría HYPE TAXI en la entrevista para activar el modo conductor.</div>'}`;
           const homeView = `
             <div class="grid grid-cols-4 gap-2 text-center">
               <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${analytics.todayCount}</div><div class="lg-muted">Reservas hoy</div></div>
@@ -2611,6 +3031,7 @@
                 : state.dashModule === 'ingresos' ? ingresosView
                 : state.dashModule === 'staff' ? staffView
                 : state.dashModule === 'menu' ? menuView
+                : state.dashModule === 'conductor' ? conductorView
                 : homeView}
             </div>`;
           box.querySelectorAll('.dash-module-btn').forEach(b => b.addEventListener('click', () => {
@@ -3777,11 +4198,11 @@
       const acc = currentAccount();
       const isCollab = acc && (Object.keys(acc.lines).length > 0 || acc.services.length > 0);
       return `
-        <div class="absolute inset-0 bg-slate-950/40 z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
+        <div class="absolute inset-0 bg-black/35 z-[600] flex flex-col justify-end p-2.5 pb-[86px] pointer-events-auto hx-sheet-wrap">
           <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[92%] overflow-y-auto">
             <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
             <div class="relative flex items-center justify-center min-h-[36px]">
-              <div class="hx-wordmark text-base text-center"><strong>HYPE</strong> <span>XPERIENCE</span></div>
+              <span class="flex-1"></span>
               <button id="close-services" class="absolute right-0 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar servicios">${ic('close', 'w-4 h-4')}</button>
             </div>
             <div class="grid grid-cols-5 gap-1.5">
@@ -3819,7 +4240,7 @@
         : 'El precio final se calcula con la ruta real antes de confirmar.';
       if (state.taxiConfirmed) {
         return `
-        <div class="absolute inset-0 bg-slate-950/40 z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
+        <div class="absolute inset-0 bg-black/35 z-[600] flex flex-col justify-end p-2.5 pb-[86px] pointer-events-auto hx-sheet-wrap">
           <div class="lg-float-island rounded-3xl p-5 space-y-3 text-xs text-center">
             <div class="w-14 h-14 mx-auto rounded-full lg-pill-active flex items-center justify-center">${ic('check', 'w-7 h-7')}</div>
             <div class="font-bold text-base">Viaje listo para iniciar</div>
@@ -3839,11 +4260,11 @@
         </div>`;
       }
       return `
-        <div class="absolute inset-0 bg-slate-950/40 z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
+        <div class="absolute inset-0 bg-black/35 z-[600] flex flex-col justify-end p-2.5 pb-[86px] pointer-events-auto hx-sheet-wrap">
           <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[92%] overflow-y-auto">
             <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
             <div class="relative flex items-center justify-center min-h-[36px]">
-              <div class="hx-wordmark text-base text-center"><strong>HYPE</strong> <span>TAXI</span></div>
+              <span class="flex-1"></span>
               <button id="close-taxi" class="absolute right-0 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar taxi">${ic('close', 'w-4 h-4')}</button>
             </div>
             <div class="lg-float-card rounded-2xl p-3 space-y-2.5 relative">
@@ -3911,11 +4332,11 @@
       const acc = currentAccount();
       const passes = acc ? acc.passes.slice().reverse() : [];
       return `
-        <div class="absolute inset-0 bg-slate-950/40 z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
+        <div class="absolute inset-0 bg-black/35 z-[600] flex flex-col justify-end p-2.5 pb-[86px] pointer-events-auto hx-sheet-wrap">
           <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[92%] overflow-y-auto">
             <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
             <div class="relative flex items-center justify-center min-h-[36px]">
-              <div class="hx-wordmark text-base text-center"><strong>HYPE</strong> <span>WALLET</span></div>
+              <span class="flex-1"></span>
               <button id="close-wallet" class="absolute right-0 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar HYPE WALLET">${ic('close', 'w-4 h-4')}</button>
             </div>
             <p class="lg-muted">Tus pases con QR viven aquí. Al llegar, muestra el pase y el colaborador lo escanea para verificar tu acceso.</p>
@@ -3984,22 +4405,20 @@
       const routeOverlay = (state.quickTaxiSheet && state.taxiOriginPin && state.taxiDestPin) ? `
         <svg class="absolute inset-0 w-full h-full pointer-events-none z-[400]" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path d="M${state.taxiOriginPin[0]} ${state.taxiOriginPin[1]} C${(state.taxiOriginPin[0] + state.taxiDestPin[0]) / 2} ${state.taxiOriginPin[1] - 14}, ${(state.taxiOriginPin[0] + state.taxiDestPin[0]) / 2} ${state.taxiDestPin[1] + 14}, ${state.taxiDestPin[0]} ${state.taxiDestPin[1]}"
-            fill="none" stroke="#35c7b8" stroke-width="0.7" stroke-dasharray="2 1.6" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+            fill="none" stroke="currentColor" stroke-width="0.7" stroke-dasharray="2 1.6" stroke-linecap="round" vector-effect="non-scaling-stroke" />
         </svg>
         <div class="absolute z-[401] pointer-events-none w-7 h-7 rounded-full lg-pill-active flex items-center justify-center font-bold text-xs" style="left:${state.taxiOriginPin[0]}%;top:${state.taxiOriginPin[1]}%;transform:translate(-50%,-100%)">A</div>
         <div class="absolute z-[401] pointer-events-none w-7 h-7 rounded-full lg-fab flex items-center justify-center font-bold text-xs" style="left:${state.taxiDestPin[0]}%;top:${state.taxiDestPin[1]}%;transform:translate(-50%,-100%)">B</div>` : '';
 
       uiLayer.innerHTML = `
+        ${hxRailHtml()}
         <div class="px-3 pt-3 pointer-events-none space-y-2">
-          <div class="flex justify-center pointer-events-none">
-            <div class="hx-wordmark text-base lg-float-island rounded-full px-4 py-1.5 pointer-events-auto"><strong>HYPE</strong> <span>XPERIENCE</span></div>
-          </div>
           <div class="flex items-center gap-1.5 pointer-events-none">
             <button id="live-gps-fab" class="${state.usingLiveGps ? 'lg-pill-active w-9' : 'lg-float-island w-9'} h-9 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 pointer-events-auto active:scale-95 transition" title="${state.usingLiveGps ? 'Ubicación activa · tocar para apagar' : 'Usar mi ubicación'}" aria-label="${state.usingLiveGps ? 'Apagar ubicación' : 'Usar mi ubicación'}" aria-pressed="${state.usingLiveGps}">
               <span class="relative inline-flex">${ic('pin', 'w-4 h-4')}${state.usingLiveGps ? '' : '<span class="absolute left-1/2 top-1/2 w-5 h-[2px] rounded-full" style="background:currentColor;transform:translate(-50%,-50%) rotate(-45deg)"></span>'}</span>
             </button>
             <div class="flex-1"></div>
-            <button id="go-account-btn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shadow-sm border border-white/75 shrink-0 pointer-events-auto active:scale-95 transition" style="background:#0E8345; color:#FFFFFF;" title="Cuenta" aria-label="Cuenta">
+            <button id="go-account-btn" class="hx-home-avatar pointer-events-auto" title="Cuenta" aria-label="Cuenta">
               ${hasSession && acc.profile && acc.profile.photo
                 ? `<img src="${acc.profile.photo}" alt="" class="w-full h-full rounded-full object-cover" />`
                 : hasSession
@@ -4021,12 +4440,7 @@
               placeholder="¿Qué plan buscas en Acapulco?" value="${escHtml(state.auraDraft)}" />
             <button id="aura-search-submit" class="lg-pill-active w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition" title="Enviar" aria-label="Enviar a Aura">${ic('search', 'w-4 h-4')}</button>
           </div>
-          ${hasSession ? `
-            <nav class="grid grid-cols-3 gap-2.5 pointer-events-auto" aria-label="Accesos liberados con cuenta">
-              <button data-home-nav="Servicios" aria-label="Servicios" aria-selected="${state.homeNav === 'Servicios'}" class="home-nav-btn py-3 rounded-full flex items-center justify-center active:scale-95 transition shadow-lg ${state.homeNav === 'Servicios' ? 'lg-pill-active' : 'lg-float-island lg-muted'}">${ic('grid', 'w-6 h-6')}</button>
-              <button data-home-nav="HYPE WALLET" aria-label="HYPE WALLET" aria-selected="${state.homeNav === 'HYPE WALLET'}" class="home-nav-btn py-3 rounded-full flex items-center justify-center active:scale-95 transition shadow-lg ${state.homeNav === 'HYPE WALLET' ? 'lg-pill-active' : 'lg-float-island lg-muted'}">${ic('wallet', 'w-6 h-6')}</button>
-              <button data-home-nav="Taxi" aria-label="Taxi" aria-selected="${state.homeNav === 'Taxi'}" style="background:#FFFFFF;color:#000000;" class="home-nav-btn py-3 rounded-full flex items-center justify-center active:scale-95 transition shadow-lg border border-black/20 ${state.homeNav === 'Taxi' ? 'ring-2 ring-black/70' : ''}">${ic('taxi', 'w-6 h-6')}</button>
-            </nav>` : ''}
+          ${hxBottomNavHtml(hxNavItems().items.map(item => ({ ...item, _active: hxNavItems().active === item.activeId })), '__none__')}
         </div>
         ${hasSession && state.hxDrawerOpen ? servicesSheetHtml() : ''}
         ${hasSession && state.quickTaxiSheet ? taxiSheetHtml() : ''}
@@ -4041,6 +4455,7 @@
       const q = (sel) => uiLayer.querySelector(sel);
       const qa = (sel) => uiLayer.querySelectorAll(sel);
 
+      bindHxChrome(uiLayer);
       q('#go-account-btn')?.addEventListener('click', () => setScreen('account'));
       q('#recenter-map-fab')?.addEventListener('click', () => {
         const pins = window.HypeServices.mapPins(state.partnerRegistry);
@@ -4250,8 +4665,13 @@
         ? `w-full h-full flex flex-col relative overflow-hidden transition-all duration-300 ${isNight ? 'lg-backdrop-night lg-night' : 'lg-backdrop-day lg-day'}`
         : `w-full h-[700px] rounded-[36px] border-[6px] border-slate-900 shadow-2xl overflow-hidden flex flex-col relative transition-all duration-300 ${isNight ? 'lg-backdrop-night lg-night' : 'lg-backdrop-day lg-day'}`;
 
+      box.classList.add('hx-has-rail');
       if (state.screen === 'home') renderHome(box);
-      else renderAfterScreens(box);
+      else {
+        renderAfterScreens(box);
+        box.insertAdjacentHTML('beforeend', hxChromeHtml());
+        bindHxChrome(box);
+      }
       renderPickerOverlay(box);
       const nextScrollEl = box.querySelector('[data-scroll-keep]');
       if (nextScrollEl) {
