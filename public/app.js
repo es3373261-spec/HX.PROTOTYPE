@@ -20,6 +20,7 @@
       heart: '<path d="M12 19.5s-7-4.4-7-9.7A4.1 4.1 0 0 1 9.2 5.7c1.4 0 2.3.7 2.8 1.6.5-.9 1.4-1.6 2.8-1.6A4.1 4.1 0 0 1 19 9.8c0 5.3-7 9.7-7 9.7Z"/>',
       share: '<path d="M14 5h5v5M19 5l-8.5 8.5"/><path d="M17 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5"/>',
       arrowLeft: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+      chevronDown: '<path d="m6 9 6 6 6-6"/>',
       arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
       chevDown: '<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>',
       chevUp: '<path d="m6.5 14.5 5.5-5.5 5.5 5.5"/>',
@@ -275,6 +276,7 @@
       cloudIsAdmin: false,
       cloudStatus: window.HX_CLOUD_ENABLED ? 'conectando' : 'local',
       cloudNotice: '',
+      modeMenuOpen: false,
       authPrefill: null,
 
       userCoords: { ...DEFAULT_USER_COORDS },
@@ -1032,10 +1034,18 @@
         const viajes = acc ? acc.passes.filter(ps => ps.categoryId === 'movilidad') : [];
         box.innerHTML = `
           <div class="px-3 pt-3 pb-1 shrink-0 z-10">
-            <div class="relative flex items-center justify-center min-h-[44px]">
-              <button id="acc-back-home" class="absolute left-0 w-10 h-10 rounded-full lg-fab flex items-center justify-center" aria-label="Volver al mapa">${ic('arrowLeft', 'w-4 h-4')}</button>
-              <h2 class="font-bold text-base text-center">Cuenta</h2>
-              ${acc ? `<span class="absolute right-0 lg-pill px-2.5 py-1 rounded-full font-bold">${state.cloudIsAdmin ? 'ADMINISTRADOR' : hasActive ? 'COLABORADOR' : isCollab ? 'EN REVISIÓN' : 'EXPLORADOR'}</span>` : ''}
+            <div class="relative flex items-center min-h-[44px] gap-2.5">
+              <button id="acc-back-home" class="w-10 h-10 rounded-full lg-fab flex items-center justify-center shrink-0" aria-label="Volver al mapa">${ic('arrowLeft', 'w-4 h-4')}</button>
+              <h2 class="font-bold text-base">Cuenta</h2>
+              ${acc ? (state.cloudIsAdmin ? `
+              <div class="ml-auto relative">
+                <button id="acc-mode-btn" class="lg-pill px-3 py-1.5 rounded-full font-bold text-[11px] inline-flex items-center gap-1" aria-haspopup="menu" aria-expanded="${state.modeMenuOpen}">Explorador ${ic('chevronDown', 'w-3 h-3')}</button>
+                ${state.modeMenuOpen ? `
+                <div class="absolute right-0 top-full mt-1.5 lg-float-island rounded-2xl p-1.5 w-40 z-20" role="menu">
+                  <button id="acc-mode-explorer" class="w-full text-left px-3 py-2 rounded-xl font-bold lg-pill-active" role="menuitem">Explorador</button>
+                  <button id="acc-mode-admin" class="w-full text-left px-3 py-2 rounded-xl font-bold" role="menuitem">Administrador</button>
+                </div>` : ''}
+              </div>` : `<span class="ml-auto lg-pill px-3 py-1.5 rounded-full font-bold text-[11px]">${hasActive ? 'COLABORADOR' : isCollab ? 'EN REVISIÓN' : 'EXPLORADOR'}</span>`) : ''}
             </div>
           </div>
           <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-10 space-y-3.5 text-xs">
@@ -1049,8 +1059,12 @@
                 <input id="profile-photo-input" type="file" accept="image/*" class="hidden" />
                 <div class="min-w-0 flex-1">
                   <div class="font-bold text-base truncate">${acc ? escHtml(acc.name) : 'Invitado'}</div>
-                  <div class="lg-muted">${acc ? (state.cloudIsAdmin ? 'Explorador · Administrador One By Pro' : isCollab ? 'Colaborador' : 'Explorador') : 'Explora sin cuenta. Regístrate cuando quieras.'}</div>
+                  <div class="lg-muted">${acc ? (state.cloudIsAdmin ? 'Explorador' : isCollab ? 'Colaborador' : 'Explorador') : 'Explora sin cuenta. Regístrate cuando quieras.'}</div>
                 </div>
+              </div>
+              <div class="flex items-center gap-3">
+                <div class="font-bold flex-1">Apariencia</div>
+                <button id="theme-toggle-btn" class="px-4 py-2 rounded-full lg-pill-active font-bold" aria-label="Cambiar apariencia">${state.glassTheme === 'day' ? 'Claro' : 'Oscuro'}</button>
               </div>
               ${photo ? `<button id="profile-photo-remove" class="px-3.5 py-2 rounded-full lg-fab font-bold">Quitar foto</button>` : ''}
               ${acc ? `
@@ -1096,16 +1110,6 @@
             <div class="space-y-1.5">
               <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Preferencias</div>
               <div class="lg-float-card rounded-3xl p-4 space-y-3">
-                <div class="flex items-center gap-3">
-                  <div class="flex-1 min-w-0">
-                    <div class="font-bold">Apariencia</div>
-                    <div class="lg-muted">Modo claro u oscuro, con liquid glass en ambos.</div>
-                  </div>
-                  <div class="flex rounded-full lg-fab p-1 shrink-0" role="group" aria-label="Apariencia">
-                    <button data-theme-choice="day" class="theme-choice-btn px-3.5 py-2 rounded-full font-bold ${state.glassTheme === 'day' ? 'lg-pill-active' : ''}" aria-pressed="${state.glassTheme === 'day'}">Claro</button>
-                    <button data-theme-choice="night" class="theme-choice-btn px-3.5 py-2 rounded-full font-bold ${state.glassTheme === 'night' ? 'lg-pill-active' : ''}" aria-pressed="${state.glassTheme === 'night'}">Oscuro</button>
-                  </div>
-                </div>
                 <div>
                   <div class="font-bold">Alergias alimentarias</div>
                   <div class="lg-muted">${allergies.length ? 'Seleccionaste ' + allergies.length + (allergies.length === 1 ? ' alergia: ' : ' alergias: ') + escHtml(allergies.join(', ')) + '.' : 'Sin alergias guardadas. Nada viene preseleccionado: tú eliges qué guardar en tu perfil.'}</div>
@@ -1126,14 +1130,7 @@
               </div>
             </div>
 
-            ${state.cloudIsAdmin ? `
-            <div class="lg-float-card rounded-3xl p-4 flex items-center gap-3">
-              <div class="flex-1 min-w-0">
-                <div class="font-bold">Modo administrador</div>
-                <div class="lg-muted">Panel One By Pro: cola de revisión, colaboradores y comisiones. Solo tu cuenta puede entrar.</div>
-              </div>
-              <button id="acc-admin-mode" class="px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">Cambiar a admin</button>
-            </div>` : `
+            ${state.cloudIsAdmin ? '' : `
             <div class="lg-float-card rounded-3xl p-4 flex items-center gap-3">
               <div class="flex-1 min-w-0">
                 <div class="font-bold">${isCollab ? 'Perfil de colaborador' : '¿Ofreces un servicio?'}</div>
@@ -1147,12 +1144,14 @@
         `;
 
         document.getElementById('acc-back-home')?.addEventListener('click', () => setScreen('home'));
-        document.getElementById('acc-admin-mode')?.addEventListener('click', () => { if (state.cloudIsAdmin) setScreen('admin-review'); });
-        document.querySelectorAll('.theme-choice-btn').forEach(b => b.addEventListener('click', () => {
-          state.glassTheme = b.dataset.themeChoice === 'day' ? 'day' : 'night';
+        document.getElementById('acc-mode-btn')?.addEventListener('click', () => { state.modeMenuOpen = !state.modeMenuOpen; renderAfterPhone(); });
+        document.getElementById('acc-mode-explorer')?.addEventListener('click', () => { state.modeMenuOpen = false; renderAfterPhone(); });
+        document.getElementById('acc-mode-admin')?.addEventListener('click', () => { state.modeMenuOpen = false; if (state.cloudIsAdmin) setScreen('admin-review'); });
+        document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
+          state.glassTheme = state.glassTheme === 'day' ? 'night' : 'day';
           try { localStorage.setItem('hx_glass_theme', state.glassTheme); } catch (_) {}
           renderPhones();
-        }));
+        });
         document.getElementById('acc-explore')?.addEventListener('click', () => setScreen('home'));
         document.getElementById('acc-open-auth')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
         document.getElementById('acc-open-login')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'login'; setScreen('auth'); });
