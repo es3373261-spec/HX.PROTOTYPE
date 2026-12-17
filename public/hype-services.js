@@ -576,6 +576,8 @@
       detail: String(data.detail || '').trim(),
       cap: String(data.cap || '').trim(),
       zone: String(data.zone || '').trim(),
+      lat: Number.isFinite(Number(data.lat)) && data.lat != null && data.lat !== '' ? Number(data.lat) : ((existing && existing.lat) ?? null),
+      lng: Number.isFinite(Number(data.lng)) && data.lng != null && data.lng !== '' ? Number(data.lng) : ((existing && existing.lng) ?? null),
       media: (Array.isArray(data.media) ? data.media : []).slice(0, 6)
         .filter(m => m && (m.kind === 'image' || m.kind === 'video') && m.src)
         .map(m => ({ kind: m.kind, src: m.src, name: m.name || '' })),

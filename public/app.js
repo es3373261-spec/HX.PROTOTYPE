@@ -85,8 +85,9 @@
     const ALL_PROFILE_ALLERGIES = ['Mariscos', 'Nueces', 'Gluten', 'Lactosa'];
     const GUEST_ALLERGY_OPTIONS = ['Sin lactosa', 'Sin gluten', 'Cacahuate', 'Vegano'];
 
-    // Coordenadas GPS reales en Acapulco Diamante / Cabo Marqués / Puerto Marqués
-    const DEFAULT_USER_COORDS = { lat: 16.7916, lng: -99.8258, label: 'Tú · Hotel Princess' };
+    // Sin permiso de ubicación no hay punto "Tú": userCoords nace null y solo
+    // se llena con GPS real. Nunca un lugar inventado (Pedro 2026-12-16).
+    const USER_LOCATION_LABEL = 'Tú';
 
     const RESTAURANTS = {
       cello: {
@@ -363,7 +364,7 @@
       picker: null,
       authPrefill: null,
 
-      userCoords: { ...DEFAULT_USER_COORDS },
+      userCoords: null,
       usingLiveGps: false,
       selectedPinId: 'cello',
       hxDrawerOpen: false,
@@ -414,7 +415,7 @@
       walletOpen: false,
       selectedServiceOption: 'Restaurantes',
       homeNav: 'Servicios',
-      taxiOrigin: 'Mi ubicación',
+      taxiOrigin: '',
       taxiDest: '',
       taxiType: 'HYPE GO',
       byproMode: 'punto',
@@ -426,7 +427,9 @@
       taxiPeopleOpen: false,
       taxiConfirmed: false,
       taxiMarking: '',
-      taxiOriginPin: [58, 58],
+      taxiOriginPin: null,
+      taxiOriginCoords: null,
+      taxiDestCoords: null,
       taxiDestPin: null,
       profileOpen: false,
       allergyOtherOpen: false,
@@ -434,7 +437,7 @@
       accountNotice: '',
       draftCategory: 'mar-tours',
       draftType: 'Yates',
-      draftFields: { name: '', desc: '', price: '', unit: 'por persona', from: '09:00', to: '18:00', detail: '', cap: '', zone: '' },
+      draftFields: { name: '', desc: '', price: '', unit: 'por persona', from: '09:00', to: '18:00', detail: '', cap: '', zone: '', lat: '', lng: '' },
       draftDays: ['L', 'M', 'X', 'J', 'V', 'S', 'D'],
       draftMedia: [],
       editingServiceId: '',
@@ -718,6 +721,7 @@
       canvasEl: null,
       restMarkers: {},
       driverMarkers: {},
+      taxiMarkers: {},
       userMarker: null,
       etaMarker: null,
       styleReady: false,
@@ -758,6 +762,7 @@
       mapState.canvasEl = null;
       mapState.restMarkers = {};
       mapState.driverMarkers = {};
+      mapState.taxiMarkers = {};
       mapState.userMarker = null;
       mapState.etaMarker = null;
       mapState.styleReady = false;
@@ -884,6 +889,24 @@
         .addTo(mapState.map);
     }
 
+    // Marcar origen A / destino B tocando el mapa real (Mapbox/MapLibre).
+    function handleTaxiMapPick(lat, lng, pct) {
+      if (!state.quickTaxiSheet || !state.taxiMarking) return false;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+      if (state.taxiMarking === 'origen') {
+        state.taxiOrigin = 'Punto marcado en el mapa';
+        state.taxiOriginCoords = { lat, lng };
+        if (pct) state.taxiOriginPin = pct;
+      } else {
+        state.taxiDest = 'Punto marcado en el mapa';
+        state.taxiDestCoords = { lat, lng };
+        if (pct) state.taxiDestPin = pct;
+      }
+      state.taxiMarking = '';
+      renderAfterPhone();
+      return true;
+    }
+
     async function syncMap(canvasEl) {
       if (!canvasEl) return;
       const isNight = state.glassTheme === 'night';
@@ -911,7 +934,8 @@
           x: Math.max(4, Math.min(96, (lng + 99.98) / 0.26 * 100)),
           y: Math.max(6, Math.min(94, (16.92 - lat) / 0.20 * 100))
         });
-        const u = proj(state.userCoords.lat, state.userCoords.lng);
+        const showUser = state.usingLiveGps && state.userCoords;
+        const u = showUser ? proj(state.userCoords.lat, state.userCoords.lng) : null;
         canvasEl.innerHTML = `
           <svg viewBox="0 0 360 700" preserveAspectRatio="xMidYMid slice" class="w-full h-full">
             <rect width="360" height="700" fill="${isNight ? '#0b192c' : '#e4efe9'}" />
@@ -920,10 +944,10 @@
             <path d="M 45,35 L 145,500 M 175,20 L 245,490 M 285,40 L 325,470 M 0,195 L 360,245 M 0,310 L 360,365" stroke="${isNight ? '#172a42' : '#f4f8f6'}" stroke-width="4.5" fill="none" />
             <path d="M -15,470 Q 95,410 185,320 T 370,120" stroke="${isNight ? '#334155' : '#ffffff'}" stroke-width="10" fill="none" stroke-linecap="round" />
           </svg>
-          <div style="left:${u.x}%; top:${u.y}%;" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none">
+          ${showUser ? `<div style="left:${u.x}%; top:${u.y}%;" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none">
             <span class="relative w-3.5 h-3.5 rounded-full bg-sky-600 border-2 border-white shadow"></span>
-            <span class="mt-0.5 px-2 py-0.5 rounded-full lg-pill text-xs font-semibold whitespace-nowrap shadow">${escHtml(state.userCoords.label)}</span>
-          </div>
+            <span class="mt-0.5 px-2 py-0.5 rounded-full lg-pill text-xs font-semibold whitespace-nowrap shadow">${USER_LOCATION_LABEL}</span>
+          </div>` : ''}
           ${drivers.map(d => {
             const pos = proj(d.lat, d.lng);
             return `<button data-driver-pin="${escHtml(d.id)}" style="left:${pos.x}%; top:${pos.y}%;background:#FFFFFF;color:#000000;" class="fb-driver-btn pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg border border-black/20">${ic('taxi', 'w-4 h-4')}<span>${escHtml(d.serviceType)}</span></button>`;
@@ -934,6 +958,14 @@
             return `<button data-map-pin="${escHtml(pin.id)}" style="left:${pos.x}%; top:${pos.y}%;" class="fb-pin-btn pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110' : 'lg-float-island'}">${ic(pinIcon(pin), 'w-3.5 h-3.5')}<span>${escHtml(pin.name)}</span></button>`;
           }).join('')}
         `;
+        canvasEl.onclick = (e) => {
+          if (!state.quickTaxiSheet || !state.taxiMarking) return;
+          const rect = canvasEl.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const x = Math.max(4, Math.min(96, Math.round((e.clientX - rect.left) / rect.width * 100)));
+          const y = Math.max(6, Math.min(94, Math.round((e.clientY - rect.top) / rect.height * 100)));
+          handleTaxiMapPick(16.92 - (y / 100) * 0.20, -99.98 + (x / 100) * 0.26, [x, y]);
+        };
         canvasEl.querySelectorAll('.fb-driver-btn').forEach(b => {
           b.addEventListener('click', () => {
             const d = drivers.find(x => x.id === b.dataset.driverPin);
@@ -977,6 +1009,9 @@
             drawRouteLine(pending.coords, pending.isNight);
           }
         };
+        mapState.map.on('click', (e) => {
+          if (e && e.lngLat) handleTaxiMapPick(e.lngLat.lat, e.lngLat.lng);
+        });
         mapState.map.on('load', onStyleReady);
         mapState.map.on('style.load', onStyleReady);
       }
@@ -988,11 +1023,12 @@
         mapState.map.setStyle(mapStyleUrl(provider, isNight));
       }
 
-      // User GPS Beacon Marker
+      // Punto "Tú": solo con GPS real permitido; sin permiso no se dibuja.
       if (mapState.userMarker) {
         mapState.userMarker.remove();
         mapState.userMarker = null;
       }
+      if (state.usingLiveGps && state.userCoords) {
       const userEl = document.createElement('div');
       userEl.className = 'lg-map-marker';
       userEl.style.zIndex = '200';
@@ -1003,13 +1039,32 @@
             <span class="relative w-3.5 h-3.5 rounded-full bg-sky-600 border-2 border-white shadow"></span>
           </div>
           <span class="mt-0.5 px-2 py-0.5 rounded-full lg-pill text-xs font-semibold whitespace-nowrap shadow">
-            ${state.userCoords.label}
+            ${USER_LOCATION_LABEL}
           </span>
         </div>
       `;
       mapState.userMarker = new mapState.gl.Marker({ element: userEl, anchor: 'center' })
         .setLngLat([state.userCoords.lng, state.userCoords.lat])
         .addTo(mapState.map);
+      }
+
+      // Pins A/B de taxi + ruta punteada sobre el mapa real.
+      Object.values(mapState.taxiMarkers || {}).forEach(mk => mk.remove());
+      mapState.taxiMarkers = {};
+      [['A', state.taxiOriginCoords], ['B', state.taxiDestCoords]].forEach(([letter, coords]) => {
+        if (!coords) return;
+        const el = document.createElement('div');
+        el.className = 'lg-map-marker';
+        el.style.zIndex = '450';
+        el.innerHTML = `<div class="w-8 h-8 rounded-full ${letter === 'A' ? 'lg-pill-active' : 'lg-fab'} flex items-center justify-center font-bold text-xs shadow-xl border border-black/20">${letter}</div>`;
+        mapState.taxiMarkers[letter] = new mapState.gl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([coords.lng, coords.lat]).addTo(mapState.map);
+      });
+      if (state.taxiOriginCoords && state.taxiDestCoords) {
+        drawRouteLine(buildCurvedFallbackCoords(
+          state.taxiOriginCoords.lat, state.taxiOriginCoords.lng,
+          state.taxiDestCoords.lat, state.taxiDestCoords.lng), isNight);
+      }
 
       // Pines de lugares registrados ACTIVE (pin de abordaje de la entrevista)
       Object.values(mapState.restMarkers).forEach(mk => mk.remove());
@@ -2308,6 +2363,12 @@
                 <label class="block space-y-1"><span class="font-semibold">Zona</span>
                   <input id="draft-zone" value="${escHtml(state.draftFields.zone)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
               </div>
+              <div class="space-y-1">
+                <span class="font-semibold">Ubicación en el mapa</span>
+                <div data-draft-pinmap class="w-full h-44 rounded-2xl overflow-hidden lg-fab" role="application"
+                  aria-label="Mapa real de Acapulco. Toca para marcar la ubicación del servicio"></div>
+                <div class="lg-muted">${state.draftFields.lat && state.draftFields.lng ? 'Ubicación marcada en el mapa.' : 'Toca el mapa para marcar dónde está tu servicio.'}</div>
+              </div>
               ${state.draftMedia.length ? `<div class="grid grid-cols-3 gap-2">
                 ${state.draftMedia.map((m, i) => `<div class="relative">
                   ${m.kind === 'video' ? `<video src="${m.src}" muted playsinline class="w-full h-20 object-cover rounded-2xl"></video>` : `<img src="${m.src}" alt="" class="w-full h-20 object-cover rounded-2xl" />`}
@@ -2712,9 +2773,22 @@
             state.draftFields = {
               name: get('draft-name'), desc: get('draft-desc'), price: get('draft-price'),
               unit: get('draft-unit'), from: get('draft-from'), to: get('draft-to'),
-              detail: get('draft-detail'), cap: get('draft-cap'), zone: get('draft-zone')
+              detail: get('draft-detail'), cap: get('draft-cap'), zone: get('draft-zone'),
+              lat: state.draftFields.lat || '', lng: state.draftFields.lng || ''
             };
           };
+          box.querySelectorAll('[data-draft-pinmap]').forEach(el => {
+            const ok = initMiniMap(el, {
+              lat: Number(state.draftFields.lat), lng: Number(state.draftFields.lng),
+              icon: 'pin', editable: true,
+              onPick: (lat, lng) => {
+                syncDraftFields();
+                state.draftFields.lat = lat.toFixed(6);
+                state.draftFields.lng = lng.toFixed(6);
+              }
+            });
+            if (!ok) el.innerHTML = '<div class="h-full flex items-center justify-center p-4 text-center font-semibold lg-fab">Mapa no disponible. Revisa tu conexión y vuelve a entrar.</div>';
+          });
           ['draft-name','draft-desc','draft-price','draft-unit','draft-from','draft-to','draft-detail','draft-cap','draft-zone']
             .forEach(id => document.getElementById(id)?.addEventListener('input', syncDraftFields));
           box.querySelectorAll('.draft-cat-btn').forEach(b => b.addEventListener('click', () => {
@@ -2755,7 +2829,7 @@
             renderAfterPhone();
           }));
           const resetDraft = () => {
-            state.draftFields = { name: '', desc: '', price: '', unit: H.COLLAB_SERVICE_CATEGORIES[state.draftCategory].unit, from: '09:00', to: '18:00', detail: '', cap: '', zone: '' };
+            state.draftFields = { name: '', desc: '', price: '', unit: H.COLLAB_SERVICE_CATEGORIES[state.draftCategory].unit, from: '09:00', to: '18:00', detail: '', cap: '', zone: '', lat: '', lng: '' };
             state.draftDays = H.WEEK_DAYS.slice();
             state.draftMedia = [];
             state.editingServiceId = '';
@@ -2769,6 +2843,8 @@
               price: Number(state.draftFields.price), unit: state.draftFields.unit,
               from: state.draftFields.from, to: state.draftFields.to, days: state.draftDays.slice(),
               detail: state.draftFields.detail, cap: state.draftFields.cap, zone: state.draftFields.zone,
+              lat: state.draftFields.lat ? Number(state.draftFields.lat) : null,
+              lng: state.draftFields.lng ? Number(state.draftFields.lng) : null,
               media: state.draftMedia.slice()
             };
             const wasEditing = !!state.editingServiceId;
@@ -2795,7 +2871,8 @@
             state.draftFields = {
               name: svc.name, desc: svc.desc || '', price: String(svc.price), unit: svc.unit,
               from: svc.from || '09:00', to: svc.to || '18:00',
-              detail: svc.detail || '', cap: svc.cap || '', zone: svc.zone || ''
+              detail: svc.detail || '', cap: svc.cap || '', zone: svc.zone || '',
+              lat: svc.lat != null ? String(svc.lat) : '', lng: svc.lng != null ? String(svc.lng) : ''
             };
             state.draftDays = (svc.days || []).slice();
             state.draftMedia = (svc.media || []).slice();
@@ -3751,6 +3828,16 @@
           </div>
         </div>`;
       }
+      if (state.taxiMarking) {
+        // Al marcar, la hoja se colapsa: el mapa queda libre y tocable.
+        return `
+        <div class="absolute left-2.5 right-2.5 bottom-2.5 z-[600] pointer-events-auto">
+          <div class="lg-float-island rounded-full p-2 pl-4 flex items-center gap-2 text-xs shadow-xl">
+            <span class="flex-1 font-bold">Toca el mapa para marcar el ${state.taxiMarking === 'origen' ? 'origen A' : 'destino B'}</span>
+            <button id="taxi-mark-cancel" class="px-4 py-2.5 rounded-full lg-fab font-bold shrink-0">Cancelar</button>
+          </div>
+        </div>`;
+      }
       return `
         <div class="absolute inset-0 bg-slate-950/40 z-[600] flex flex-col justify-end p-2.5 pointer-events-auto">
           <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[92%] overflow-y-auto">
@@ -3762,7 +3849,7 @@
             <div class="lg-float-card rounded-2xl p-3 space-y-2.5 relative">
               <div class="flex items-center gap-2">
                 <span class="w-6 h-6 rounded-full lg-pill-active flex items-center justify-center font-bold shrink-0">A</span>
-                <input id="taxi-origin" class="flex-1 min-w-0 bg-transparent outline-none font-semibold" value="${escHtml(state.taxiOrigin)}" autocomplete="off" aria-label="Origen" />
+                <input id="taxi-origin" class="flex-1 min-w-0 bg-transparent outline-none font-semibold" placeholder="Escribe el origen o márcalo en el mapa" value="${escHtml(state.taxiOrigin)}" autocomplete="off" aria-label="Origen" />
                 <button data-taxi-mark="origen" aria-pressed="${state.taxiMarking === 'origen'}" class="taxi-mark-btn px-3 py-2 rounded-full font-bold shrink-0 ${state.taxiMarking === 'origen' ? 'lg-pill-active' : 'lg-fab'}">En el mapa</button>
               </div>
               <div class="flex items-center gap-2">
@@ -3894,7 +3981,7 @@
                 : `<button id="pin-go-register" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Crear Cuenta para reservar</button>`}
             </div>`) : '';
 
-      const routeOverlay = (state.quickTaxiSheet && state.taxiDestPin) ? `
+      const routeOverlay = (state.quickTaxiSheet && state.taxiOriginPin && state.taxiDestPin) ? `
         <svg class="absolute inset-0 w-full h-full pointer-events-none z-[400]" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path d="M${state.taxiOriginPin[0]} ${state.taxiOriginPin[1]} C${(state.taxiOriginPin[0] + state.taxiDestPin[0]) / 2} ${state.taxiOriginPin[1] - 14}, ${(state.taxiOriginPin[0] + state.taxiDestPin[0]) / 2} ${state.taxiDestPin[1] + 14}, ${state.taxiDestPin[0]} ${state.taxiDestPin[1]}"
             fill="none" stroke="#35c7b8" stroke-width="0.7" stroke-dasharray="2 1.6" stroke-linecap="round" vector-effect="non-scaling-stroke" />
@@ -3908,8 +3995,8 @@
             <div class="hx-wordmark text-base lg-float-island rounded-full px-4 py-1.5 pointer-events-auto"><strong>HYPE</strong> <span>XPERIENCE</span></div>
           </div>
           <div class="flex items-center gap-1.5 pointer-events-none">
-            <button id="live-gps-fab" class="${state.usingLiveGps ? 'lg-pill-active px-3' : 'lg-float-island w-9'} h-9 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 pointer-events-auto active:scale-95 transition" title="${state.usingLiveGps ? 'Ubicación activa · tocar para apagar' : 'Usar mi ubicación'}" aria-label="${state.usingLiveGps ? 'Apagar ubicación' : 'Usar mi ubicación'}" aria-pressed="${state.usingLiveGps}">
-              <span class="relative inline-flex">${ic('pin', 'w-4 h-4')}${state.usingLiveGps ? '' : '<span class="absolute left-1/2 top-1/2 w-5 h-[2px] rounded-full" style="background:currentColor;transform:translate(-50%,-50%) rotate(-45deg)"></span>'}</span>${state.usingLiveGps ? '<span>Acapulco</span>' : ''}
+            <button id="live-gps-fab" class="${state.usingLiveGps ? 'lg-pill-active w-9' : 'lg-float-island w-9'} h-9 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 pointer-events-auto active:scale-95 transition" title="${state.usingLiveGps ? 'Ubicación activa · tocar para apagar' : 'Usar mi ubicación'}" aria-label="${state.usingLiveGps ? 'Apagar ubicación' : 'Usar mi ubicación'}" aria-pressed="${state.usingLiveGps}">
+              <span class="relative inline-flex">${ic('pin', 'w-4 h-4')}${state.usingLiveGps ? '' : '<span class="absolute left-1/2 top-1/2 w-5 h-[2px] rounded-full" style="background:currentColor;transform:translate(-50%,-50%) rotate(-45deg)"></span>'}</span>
             </button>
             <div class="flex-1"></div>
             <button id="go-account-btn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shadow-sm border border-white/75 shrink-0 pointer-events-auto active:scale-95 transition" style="background:#0E8345; color:#FFFFFF;" title="Cuenta" aria-label="Cuenta">
@@ -3972,20 +4059,21 @@
       q('#live-gps-fab')?.addEventListener('click', () => {
         if (state.usingLiveGps) {
           state.usingLiveGps = false;
-          state.userCoords = { ...DEFAULT_USER_COORDS };
+          state.userCoords = null;
           mapState.lastFocusedKey = null;
           renderAfterPhone();
           return;
         }
-        if (!navigator.geolocation) return;
+        if (!navigator.geolocation) { state.usingLiveGps = false; state.userCoords = null; renderAfterPhone(); return; }
         navigator.geolocation.getCurrentPosition(
           (pos) => {
             state.usingLiveGps = true;
-            state.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: 'Tú · GPS actual' };
+            state.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
             mapState.lastFocusedKey = null;
+            if (mapState.map) mapState.map.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 14, duration: 650 });
             renderAfterPhone();
           },
-          () => { mapState.lastFocusedKey = null; renderAfterPhone(); },
+          () => { state.usingLiveGps = false; state.userCoords = null; mapState.lastFocusedKey = null; renderAfterPhone(); },
           { enableHighAccuracy: true, timeout: 6000 }
         );
       });
@@ -4076,6 +4164,7 @@
       q('#pay-confirm')?.addEventListener('click', confirmReserveWithPayment);
 
       // Hoja HYPE TAXI
+      q('#taxi-mark-cancel')?.addEventListener('click', () => { state.taxiMarking = ''; renderAfterPhone(); });
       q('#close-taxi')?.addEventListener('click', () => { state.quickTaxiSheet = false; state.taxiMarking = ''; renderAfterPhone(); });
       const originInput = q('#taxi-origin');
       const destInput = q('#taxi-dest');
@@ -4118,19 +4207,6 @@
       });
       q('#taxi-done')?.addEventListener('click', () => { state.quickTaxiSheet = false; state.taxiConfirmed = false; renderAfterPhone(); });
 
-      // Marcar origen/destino tocando el mapa (fuera de hojas y controles).
-      uiLayer.addEventListener('click', (e) => {
-        if (!state.quickTaxiSheet || !state.taxiMarking) return;
-        if (e.target.closest('button, input, .lg-float-island, .lg-float-card')) return;
-        const rect = box.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        const x = Math.max(4, Math.min(96, Math.round((e.clientX - rect.left) / rect.width * 100)));
-        const y = Math.max(8, Math.min(72, Math.round((e.clientY - rect.top) / rect.height * 100)));
-        if (state.taxiMarking === 'origen') { state.taxiOrigin = 'Punto marcado en el mapa'; state.taxiOriginPin = [x, y]; }
-        else { state.taxiDest = 'Punto marcado en el mapa'; state.taxiDestPin = [x, y]; }
-        state.taxiMarking = '';
-        renderAfterPhone();
-      });
     }
 
     function renderAfterPhone() {
