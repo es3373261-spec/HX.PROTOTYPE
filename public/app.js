@@ -961,8 +961,8 @@
 
     // Pantallas del flujo actual (Cuenta, registro, entrevista, admin,
     // panel de colaborador, ficha y checkout) en el box Después/nativo.
-    // Paneles propios liquid glass para fecha/hora: los selectores nativos
-    // de Android no se pueden pintar con el diseño de la página.
+    // Paneles propios liquid glass para fecha/hora/unidad: los selectores
+    // nativos de Android no se pueden pintar con el diseño de la página.
     const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
     function pickerButton(kind, target, value, placeholder) {
       const label = value
@@ -990,11 +990,11 @@
       const pk = state.picker;
       if (!pk) return;
       if (accept) {
-        const value = pk.kind === 'date' ? pk.sel : String(pk.hh).padStart(2, '0') + ':' + String(pk.mm).padStart(2, '0');
+        const value = pk.kind === 'time' ? String(pk.hh).padStart(2, '0') + ':' + String(pk.mm).padStart(2, '0') : pk.sel;
         state.picker = null;
         renderPhones();
         const input = document.getElementById(pk.target);
-        if (input) { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }
+        if (input) { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); }
         const btn = document.querySelector(`.glass-picker-btn[data-target="${pk.target}"]`);
         if (btn) btn.textContent = pk.kind === 'date' ? formatPickerDate(value) : value;
         return;
@@ -1029,6 +1029,11 @@
           </div>
           <div class="grid grid-cols-7 gap-1 text-center lg-muted font-bold"><span>D</span><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span></div>
           <div class="grid grid-cols-7 gap-1 text-center">${cells}</div>`;
+      } else if (pk.kind === 'unit') {
+        body = `
+          <div class="space-y-1.5">
+            ${H.SERVICE_UNITS.map(u => `<button type="button" data-pick-unit="${escHtml(u)}" aria-pressed="${pk.sel === u}" class="w-full text-left px-3.5 py-2.5 rounded-2xl font-bold ${pk.sel === u ? 'lg-pill-active' : 'lg-fab'}">${escHtml(u)}</button>`).join('')}
+          </div>`;
       } else {
         const step = (id, label) => `<button type="button" id="${id}" class="w-10 h-10 rounded-full lg-fab font-bold text-base">${label}</button>`;
         body = `
@@ -1042,8 +1047,8 @@
       overlay.className = 'absolute inset-0 z-50 flex items-end sm:items-center justify-center p-3';
       overlay.style.background = 'rgba(0,0,0,.45)';
       overlay.innerHTML = `
-        <div class="lg-float-island rounded-[28px] p-4 w-full max-w-sm space-y-3 text-xs" role="dialog" aria-label="${pk.kind === 'date' ? 'Selecciona una fecha' : 'Selecciona una hora'}">
-          <div class="font-bold text-sm">${pk.kind === 'date' ? 'Selecciona una fecha' : 'Selecciona una hora'}</div>
+        <div class="lg-float-island rounded-[28px] p-4 w-full max-w-sm space-y-3 text-xs" role="dialog" aria-label="${pk.kind === 'date' ? 'Selecciona una fecha' : pk.kind === 'unit' ? 'Selecciona la unidad de cobro' : 'Selecciona una hora'}">
+          <div class="font-bold text-sm">${pk.kind === 'date' ? 'Selecciona una fecha' : pk.kind === 'unit' ? 'Selecciona la unidad de cobro' : 'Selecciona una hora'}</div>
           ${body}
           <div class="grid grid-cols-2 gap-2 pt-1">
             <button type="button" id="pick-cancel" class="py-2.5 rounded-full lg-fab font-bold">Cancelar</button>
@@ -1059,6 +1064,7 @@
       overlay.querySelector('#pick-year-down')?.addEventListener('click', () => { pk.y--; renderPhones(); });
       overlay.querySelector('#pick-year-up')?.addEventListener('click', () => { pk.y++; renderPhones(); });
       overlay.querySelectorAll('[data-pick-day]').forEach(b => b.addEventListener('click', () => { pk.sel = b.dataset.pickDay; renderPhones(); }));
+      overlay.querySelectorAll('[data-pick-unit]').forEach(b => b.addEventListener('click', () => { pk.sel = b.dataset.pickUnit; renderPhones(); }));
       const adj = (id, fn) => overlay.querySelector('#' + id)?.addEventListener('click', () => { fn(); renderPhones(); });
       adj('pick-h-up', () => { pk.hh = (pk.hh + 1) % 24; });
       adj('pick-h-down', () => { pk.hh = (pk.hh + 23) % 24; });
@@ -2001,9 +2007,7 @@
                 <label class="block space-y-1"><span class="font-semibold">Precio a reportar (MXN)</span>
                   <input id="draft-price" type="number" min="1" inputmode="decimal" value="${escHtml(state.draftFields.price)}" placeholder="3000" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>
                 <label class="block space-y-1"><span class="font-semibold">Unidad</span>
-                  <select id="draft-unit" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold">
-                    ${H.SERVICE_UNITS.map(u => `<option value="${u}" ${state.draftFields.unit === u ? 'selected' : ''}>${u}</option>`).join('')}
-                  </select></label>
+                  ${pickerButton('unit', 'draft-unit', state.draftFields.unit, 'Selecciona la unidad')}</label>
               </div>
               <div class="lg-muted">Este es tu precio. One By Pro agrega su comisión y el explorador ve el precio final.</div>
               <div class="grid grid-cols-2 gap-2">
