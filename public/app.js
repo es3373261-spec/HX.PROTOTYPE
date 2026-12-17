@@ -3591,7 +3591,15 @@
       state.pendingAuth = null;
       state.authMessage = '';
       if (urlParams.get('admin') === '1') { setScreen('admin-review'); return; }
-      if (!pending) { renderPhones(); return; }
+      if (!pending) {
+        // Sesión restaurada al recargar: si sigue en la pantalla de acceso,
+        // entra al mapa liberado en vez de quedarse en "Conectando…".
+        if (state.screen === 'auth' || state.screen === 'register') {
+          state.accountMode = 'explorador';
+          setScreen('home');
+        } else renderPhones();
+        return;
+      }
       if (pending.allyMode || state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard') {
         state.accountMode = 'aliado';
         setScreen('partner-dashboard');
@@ -3637,9 +3645,7 @@
         if (!account.email) account.email = (user.email || '').toLowerCase();
         // Migración: cuenta local de este dispositivo con el mismo correo
         // (o la de la sesión local) se fusiona sin duplicar ni perder fotos.
-        const localSessionId = (loadSession() || {}).accountId;
-        const local = state.partnerRegistry.find(a => !a._cloudPartial && a.id !== user.uid
-          && ((a.email && a.email === account.email) || a.id === localSessionId));
+        const local = window.HXCloud.findLocalToMigrate(state.partnerRegistry, user.uid, account.email);
         let downgraded = [];
         if (local && local.migratedToUid !== user.uid) {
           const merged = window.HXCloud.mergeLocalIntoCloud(account, local);
@@ -3677,6 +3683,7 @@
         savePartnerRegistry();
         state.cloudStatus = 'guardado';
       } catch (_) {
+        state.authMessage = '';
         state.cloudStatus = 'sin-conexion';
         state.cloudNotice = 'No se pudo cargar tu cuenta de la nube. Revisa tu conexión; tus datos locales siguen en este dispositivo.';
       }

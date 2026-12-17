@@ -34,9 +34,10 @@ service cloud.firestore {
     match /allies/{uid} {
       allow read: if resource.data.get('tieneLineaActiva', false) == true
                   || isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid)
-                    && request.resource.data.ownerUid == uid
-                    && request.resource.data.get('tieneLineaActiva', false) == false;
+      allow create: if isAdmin()
+                    || (isOwner(uid)
+                        && request.resource.data.ownerUid == uid
+                        && request.resource.data.get('tieneLineaActiva', false) == false);
       allow update: if isAdmin()
                     || (isOwner(uid)
                         && request.resource.data.ownerUid == uid

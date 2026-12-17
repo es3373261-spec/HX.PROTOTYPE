@@ -119,3 +119,16 @@ test('permisos simulados: alergias, autoactivación, comisión y staff', () => {
   assert.equal(C.canMarkPassUsed(other, pass, ['staff@ejemplo.mx']), false);
   assert.equal(C.canMarkPassUsed(null, pass, []), false);
 });
+
+test('migración local solo con el mismo correo, nunca por sesión ajena', () => {
+  const registry = [
+    { id: 'local-rebeca', email: 'rebeca@ejemplo.mx', lines: {} },
+    { id: 'uid-admin', email: 'admin@onebypro.mx', lines: {} },
+    { id: 'catalogo', email: 'rebeca@ejemplo.mx', _cloudPartial: true, lines: {} }
+  ];
+  // El admin entra en el teléfono donde vive Rebeca: no se fusiona nada.
+  assert.equal(C.findLocalToMigrate(registry, 'uid-admin', 'admin@onebypro.mx'), null);
+  // Rebeca crea su cuenta en la nube con su correo: sí migra su cuenta local.
+  assert.equal(C.findLocalToMigrate(registry, 'uid-rebeca', 'Rebeca@Ejemplo.mx').id, 'local-rebeca');
+  assert.equal(C.findLocalToMigrate(registry, 'uid-x', ''), null);
+});

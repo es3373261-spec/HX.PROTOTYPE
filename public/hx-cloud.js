@@ -291,6 +291,17 @@
     return { account: acc, downgraded };
   }
 
+  // Migración local→nube: SOLO la cuenta local con el mismo correo.
+  // Nunca por sesión local: en el teléfono del admin la sesión local puede
+  // ser de otra persona (p. ej. una colaboradora) y fusionarla en la cuenta
+  // del admin mezcla datos ajenos y tumba el guardado por reglas.
+  function findLocalToMigrate(registry, uid, email) {
+    const target = String(email || '').toLowerCase();
+    if (!target) return null;
+    return (registry || []).find(a => a && !a._cloudPartial && a.id !== uid
+      && String(a.email || '').toLowerCase() === target) || null;
+  }
+
   // Simulación pura de las reglas (espejo de firestore.rules) para tests.
   // actor: { uid, email, isAdmin } | null. Devuelve true/false.
   function canReadUserDoc(actor, uid) {
@@ -546,7 +557,7 @@
   return {
     ACTIVE, MAX_DOC_BYTES,
     accountToCloudDocs, cloudDocsToAccount, catalogAccountsFromDocs,
-    mergeLocalIntoCloud, mergePasses, passToCloudDoc, prepareForFirstCloudSave,
+    mergeLocalIntoCloud, mergePasses, findLocalToMigrate, passToCloudDoc, prepareForFirstCloudSave,
     canReadUserDoc, canReadOffer, canOwnerSetStatus, canSetCommission, canMarkPassUsed,
     cloud
   };
