@@ -90,6 +90,7 @@
       user: {
         name: acc.name || '', email: acc.email || '', whatsapp: acc.whatsapp || '',
         profile, staff: acc.staff || [], audit: acc.audit || [], interview,
+        menuItems: (acc.menuItems || []).map(m => (m.photo && byteLen(m.photo) > MAX_DOC_BYTES) ? { ...m, photo: '' } : m),
         termsVersion: acc.termsVersion || '', termsAcceptedAt: acc.termsAcceptedAt || '',
         marketingOptIn: !!acc.marketingOptIn,
         migratedFromLocalId: o.migratedFromLocalId || acc.migratedFromLocalId || '',
@@ -98,6 +99,7 @@
       ally: {
         ownerUid: uid, name: acc.name || '', whatsapp: acc.whatsapp || '',
         tieneLineaActiva,
+        menuItems: (lines['mesas-clubes'] && lines['mesas-clubes'].status === ACTIVE) ? (acc.menuItems || []) : [],
         staffEmails: (acc.staff || []).map(s => s.email).filter(Boolean),
         updatedAt: o.now || new Date().toISOString()
       },
@@ -155,6 +157,7 @@
       lines, media, services,
       passes: (d.passes || []).map(p => ({ ...p, explorerId: p.explorerUid || p.explorerId, _cloudSynced: true })),
       staff: user.staff || [],
+      menuItems: user.menuItems || ally.menuItems || [],
       profile: user.profile || { photo: '', birthday: '', phone: '', allergies: [] },
       termsVersion: user.termsVersion || '',
       termsAcceptedAt: user.termsAcceptedAt || '',
@@ -182,7 +185,7 @@
       const services = Object.values(entry.services || {}).filter(s => s.status === ACTIVE);
       if (!Object.keys(lines).length && !services.length) continue;
       const acc = cloudDocsToAccount(entry.uid, {
-        user: { name: (entry.ally || {}).name || '', whatsapp: (entry.ally || {}).whatsapp || '' },
+        user: { name: (entry.ally || {}).name || '', whatsapp: (entry.ally || {}).whatsapp || '', menuItems: (entry.ally || {}).menuItems || [] },
         ally: entry.ally, lines,
         services: Object.fromEntries(services.map(s => [s.id, s])),
         media: entry.media || [], passes: []
@@ -212,6 +215,7 @@
     if (!cloud.profile.birthday && lp.birthday) cloud.profile.birthday = lp.birthday;
     if (!cloud.profile.phone && lp.phone) cloud.profile.phone = lp.phone;
     if (!(cloud.profile.allergies || []).length && (lp.allergies || []).length) cloud.profile.allergies = lp.allergies.slice();
+    if (!(cloud.menuItems || []).length && (local.menuItems || []).length) cloud.menuItems = local.menuItems;
     cloud.lines = cloud.lines || {};
     for (const [cat, line] of Object.entries(local.lines || {})) {
       if (!cloud.lines[cat]) cloud.lines[cat] = { ...line };

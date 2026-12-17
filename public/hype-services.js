@@ -251,7 +251,7 @@
     },
     'mesas-clubes': {
       questions: [['businessName','¿Nombre del negocio?'],['schedule','¿Horario de servicio?'],['capacity','¿Capacidad de mesas y personas?'],['zone','¿Zona y referencia de ubicación?']],
-      evidence: [['venuePhotos','Fotos reales del local'],['licensePhoto','Licencia / permiso de operación'],['menuPhoto','Foto del menú con precios con IVA']],
+      evidence: [['venuePhotos','Fotos reales del local'],['licensePhoto','Licencia / permiso de operación']],
       modules: ['Cocina','Mesas','Menú digital','Reservas de mesa']
     },
     'mar-tours': {
@@ -291,6 +291,7 @@
       services: [],
       passes: [],
       staff: [],
+      menuItems: [],
       profile: { photo: '', birthday: '', phone: '', allergies: [] },
       termsVersion: input.termsVersion || '',
       termsAcceptedAt: input.termsVersion ? new Date().toISOString() : '',
@@ -528,6 +529,7 @@
     if (!account.media) account.media = {};
     if (!Array.isArray(account.audit)) account.audit = [];
     if (!Array.isArray(account.staff)) account.staff = [];
+    if (!Array.isArray(account.menuItems)) account.menuItems = [];
     return account;
   }
 
@@ -648,6 +650,7 @@
 
   function scheduleText(svc) {
     const days = svc.days && svc.days.length ? svc.days.join(' ') + ' · ' : '';
+    if (svc.from && svc.from === svc.to) return days + '24 horas';
     return days + (svc.from || '') + '–' + (svc.to || '');
   }
 
@@ -758,6 +761,7 @@
           categoryTitle: cat ? cat.title : svc.categoryId,
           schedule: scheduleText(svc),
           cover: (svc.media && svc.media[0]) || null,
+          menuItems: svc.categoryId === 'mesas-clubes' ? publicMenuItems(account) : [],
           legacy: false
         });
       }
@@ -792,6 +796,7 @@
           media: cover ? [{ kind: 'image', src: cover.dataUrl, name: cover.name }] : [],
           cover: cover ? { kind: 'image', src: cover.dataUrl, name: cover.name } : null,
           status: VERIFICATION_STATUS.ACTIVE,
+          menuItems: line.categoryId === 'mesas-clubes' ? publicMenuItems(account) : [],
           legacy: true
         });
       }
@@ -989,6 +994,58 @@
   }
 
 
+  // ===== Menú del restaurante: platillos separados del registro del local =====
+  const MENU_CATEGORIES = ['Entradas','Platos fuertes','Mariscos','Postres','Bebidas','Otros'];
+  function normalizeMenuItem(input, existing) {
+    const d = input || {};
+    return {
+      id: (existing && existing.id) || d.id || ('dish-' + Math.random().toString(36).slice(2, 10)),
+      name: String(d.name || '').trim(),
+      desc: String(d.desc || '').trim(),
+      price: Number(d.price) || 0,
+      category: MENU_CATEGORIES.includes(d.category) ? d.category : 'Otros',
+      photo: typeof d.photo === 'string' ? d.photo : ((existing && existing.photo) || ''),
+      available: d.available !== false
+    };
+  }
+  function validateMenuItem(input) {
+    const errors = [];
+    if (String((input||{}).name || '').trim().length < 2) errors.push('Escribe el nombre del platillo');
+    if (!(Number((input||{}).price) > 0)) errors.push('Escribe un precio válido en MXN');
+    return errors;
+  }
+  function addMenuItem(account, input) {
+    ensureAccountShape(account);
+    const errors = validateMenuItem(input);
+    if (errors.length) return { ok: false, errors };
+    const item = normalizeMenuItem(input, null);
+    account.menuItems.push(item);
+    return { ok: true, item };
+  }
+  function updateMenuItem(account, itemId, input) {
+    ensureAccountShape(account);
+    const idx = account.menuItems.findIndex(x => x.id === itemId);
+    if (idx < 0) return { ok: false, errors: ['Platillo no encontrado'] };
+    const errors = validateMenuItem(input);
+    if (errors.length) return { ok: false, errors };
+    account.menuItems[idx] = normalizeMenuItem(input, account.menuItems[idx]);
+    return { ok: true, item: account.menuItems[idx] };
+  }
+  function removeMenuItem(account, itemId) {
+    ensureAccountShape(account);
+    const before = account.menuItems.length;
+    account.menuItems = account.menuItems.filter(x => x.id !== itemId);
+    return { ok: account.menuItems.length < before };
+  }
+  // Platillos visibles al explorador solo con línea Mesas y Clubes ACTIVE.
+  function publicMenuItems(account) {
+    if (!account) return [];
+    const line = account.lines && account.lines['mesas-clubes'];
+    if (!line || line.status !== VERIFICATION_STATUS.ACTIVE) return [];
+    return (account.menuItems || []).filter(x => x.available !== false);
+  }
+
+
   return {
     SERVICE_CATEGORIES,
     VERIFICATION_STATUS,
@@ -1034,6 +1091,7 @@
     WEEK_DAYS,
     BASE_ALLERGIES,
     ensureAccountShape,
+    MENU_CATEGORIES, addMenuItem, updateMenuItem, removeMenuItem, publicMenuItems,
     validateServiceInput,
     serviceStatusFor,
     addService,

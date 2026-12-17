@@ -338,6 +338,8 @@
       termsChecked: false,
       marketingChecked: false, // 'terminos' | 'privacidad' | 'contrato-aliado' // 'ally' | 'dashboard' | 'interview' | 'explorer'
       interviewMessage: '',
+      interviewStep: null, interviewFurthest: 0, interviewEditReturn: null, chatScrollBottom: false, interviewAdding: false,
+      menuDraft: { name: '', desc: '', price: '', category: 'Platos fuertes', photo: '' }, editingMenuId: '', menuError: '',
       selectedOffer: null,
       mode: 'after',
       glassTheme: (() => { try { return localStorage.getItem('hx_glass_theme') === 'day' ? 'day' : 'night'; } catch (_) { return 'night'; } })(),
@@ -470,8 +472,7 @@
       const stateBadge = mode === 'owner'
         ? `<span class="svc-state ${card.status === 'ACTIVE' ? '' : card.status === 'PENDING_REVIEW' ? 'review' : 'paused'}">${card.status === 'ACTIVE' ? 'Activo' : card.status === 'PENDING_REVIEW' ? 'En revisión' : card.status === 'SUSPENDED' ? 'Pausado' : 'Borrador'}</span>`
         : '';
-      const meta = [card.schedule, card.cap ? 'Hasta ' + card.cap : '', card.zone, card.detail]
-        .filter(Boolean).map(m => `<span class="lg-pill px-2.5 py-1 rounded-full font-semibold">${escHtml(m)}</span>`).join('');
+      const meta = [...new Set([card.schedule, card.cap ? 'Hasta ' + card.cap : '', card.zone, card.detail].filter(Boolean))].map(m => `<span class="lg-pill px-2.5 py-1 rounded-full font-semibold">${escHtml(m)}</span>`).join('');
       const actions = mode === 'owner'
         ? (card.legacy
           ? `<div class="flex gap-1.5 flex-wrap pt-1">
@@ -499,6 +500,12 @@
           ${card.ownerName ? `<div class="lg-muted">Por ${escHtml(card.ownerName)} · verificado por One By Pro</div>` : ''}
           <div class="flex flex-wrap gap-1.5">${meta}</div>
           ${priceHtml}
+          ${mode === 'explorer' && card.menuItems && card.menuItems.length ? `<div class="space-y-1 pt-1">
+            <div class="font-bold inline-flex items-center gap-1.5">${ic('utensils', 'w-4 h-4')}Menú</div>
+            ${card.menuItems.map(m => `<div class="flex items-start justify-between gap-2">
+              <span><span class="font-semibold">${escHtml(m.name)}</span>${m.desc ? `<span class="lg-muted block">${escHtml(m.desc)}</span>` : ''}<span class="lg-muted">${escHtml(m.category)}</span></span>
+              <strong class="shrink-0">${moneyMXN(m.price)}</strong></div>`).join('')}
+          </div>` : ''}
           ${actions}
         </div>
       </article>`;
@@ -704,6 +711,37 @@
       mapState.styleReady = false;
       mapState.pendingRoute = null;
       mapState.lastFocusedKey = null;
+    }
+
+
+    // Mini-mapas de entrevista: mapa real Mapbox/MapLibre, un pin por categoría.
+    const miniMaps = [];
+    function destroyMiniMaps() {
+      while (miniMaps.length) { try { miniMaps.pop().remove(); } catch (_) {} }
+    }
+    function initMiniMap(el, opts) {
+      const provider = mapProvider();
+      if (!provider || !el) return false;
+      if (provider.name === 'mapbox') provider.gl.accessToken = provider.token;
+      const isNight = state.glassTheme === 'night';
+      const hasPin = Number.isFinite(opts.lat) && Number.isFinite(opts.lng) && opts.lat && opts.lng;
+      const map = new provider.gl.Map({
+        container: el, style: mapStyleUrl(provider, isNight),
+        center: hasPin ? [opts.lng, opts.lat] : [-99.839, 16.804],
+        zoom: hasPin ? 14 : 12, attributionControl: { compact: true }
+      });
+      miniMaps.push(map);
+      let marker = null;
+      const place = (lng, lat) => {
+        if (marker) marker.remove();
+        const pinEl = document.createElement('div');
+        pinEl.innerHTML = `<span class="w-10 h-10 rounded-full lg-pill-active flex items-center justify-center shadow-xl">${ic(opts.icon || 'pin', 'w-5 h-5')}</span>`;
+        marker = new provider.gl.Marker({ element: pinEl, anchor: 'center' }).setLngLat([lng, lat]).addTo(map);
+      };
+      if (hasPin) place(opts.lng, opts.lat);
+      if (opts.editable) map.on('click', (e) => { place(e.lngLat.lng, e.lngLat.lat); opts.onPick(e.lngLat.lat, e.lngLat.lng); });
+      setTimeout(() => { try { map.resize(); } catch (_) {} }, 80);
+      return true;
     }
 
     function buildCurvedFallbackCoords(uLat, uLng, rLat, rLng) {
@@ -1652,36 +1690,38 @@
           });
 
         } else if (state.screen === 'partner-interview') {
-          // Entrevista como conversación con Aura: cada pregunta es un
-          // mensaje de Aura y la respuesta se captura integrada, para
-          // preconfigurar el perfil de forma homogénea.
+          // Entrevista como chat progresivo con Aura: un mensaje a la vez,
+          // respuestas anteriores como burbujas editables. Al enviar a
+          // revisión la entrevista desaparece y queda el panel.
           const lines = Object.values(myAccount.lines);
-          const auraMsg = (html) => `
-            <div class="flex gap-2 items-start">
+          const draftLines = lines.filter(l => l.status === 'DRAFT');
+          const auraMsg = (html, anim) => `
+            <div class="flex gap-2 items-start ${anim ? 'chat-msg-in' : ''}">
               <span class="w-8 h-8 rounded-full lg-icon-orb flex items-center justify-center shrink-0">${ic('sparkles', 'w-4 h-4')}</span>
               <div class="lg-float-card rounded-3xl rounded-tl-md px-3.5 py-2.5 max-w-[88%]">${html}</div>
             </div>`;
-          const replyBox = (html) => `
-            <div class="flex justify-end">
+          const replyBox = (html, anim) => `
+            <div class="flex justify-end ${anim ? 'chat-msg-in' : ''}">
               <div class="lg-float-island rounded-3xl rounded-tr-md px-3.5 py-3 w-[88%] space-y-2">${html}</div>
             </div>`;
+          const doneBubble = (idx, text) => `
+            <div class="flex justify-end">
+              <div class="lg-pill-active rounded-3xl rounded-tr-md px-3.5 py-2.5 max-w-[88%] flex items-center gap-2">
+                <span class="font-semibold break-words">${escHtml(text || '—')}</span>
+                <button data-int-edit="${idx}" class="int-edit-btn shrink-0 px-2.5 py-1 rounded-full lg-fab font-bold text-[11px]">Editar</button>
+              </div>
+            </div>`;
           const WEEK = [['L','Lunes'],['M','Martes'],['X','Miércoles'],['J','Jueves'],['V','Viernes'],['S','Sábado'],['D','Domingo']];
-          const PIN_CATEGORIES = ['mar-tours', 'mesas-clubes', 'playa-day-pass', 'eventos', 'estancias-villa'];
-          const pinBounds = { latMax: 16.92, latMin: 16.72, lngMin: -99.98, lngMax: -99.72 };
-          const pinPos = (a) => {
-            const lat = Number(a.pinLat), lng = Number(a.pinLng);
-            if (!lat || !lng) return null;
-            return {
-              x: Math.max(2, Math.min(98, (lng - pinBounds.lngMin) / (pinBounds.lngMax - pinBounds.lngMin) * 100)),
-              y: Math.max(4, Math.min(96, (pinBounds.latMax - lat) / (pinBounds.latMax - pinBounds.latMin) * 100))
-            };
-          };
-          const scheduleHtml = (line, editable) => {
+          const PIN_CATEGORIES = ['movilidad', 'mar-tours', 'mesas-clubes', 'playa-day-pass', 'eventos', 'estancias-villa'];
+          const pinIconFor = (cat) => cat === 'mar-tours' ? 'anchor' : cat === 'movilidad' ? 'taxi'
+            : cat === 'mesas-clubes' ? 'utensils' : cat === 'estancias-villa' ? 'bed'
+            : cat === 'eventos' ? 'ticket' : cat === 'playa-day-pass' ? 'sun' : 'pin';
+          const scheduleHtml = (line) => {
             const a = line.answers;
             const days = String(a.scheduleDays || '').split(' ').filter(Boolean);
             return `
               <div class="flex flex-wrap gap-1.5" role="group" aria-label="Días de servicio">
-                ${WEEK.map(([d, label]) => `<button type="button" data-int-day="${line.categoryId}:${d}" aria-pressed="${days.includes(d)}" aria-label="${label}" ${editable ? '' : 'disabled'}
+                ${WEEK.map(([d, label]) => `<button type="button" data-int-day="${line.categoryId}:${d}" aria-pressed="${days.includes(d)}" aria-label="${label}"
                   class="int-day-btn w-9 h-9 rounded-full font-bold ${days.includes(d) ? 'lg-pill-active' : 'lg-pill'}">${d}</button>`).join('')}
               </div>
               <div class="grid grid-cols-2 gap-2">
@@ -1692,97 +1732,159 @@
               </div>
               ${a.schedule ? `<div class="lg-muted font-semibold">${escHtml(a.schedule)}</div>` : ''}`;
           };
-          const pinHtml = (line, editable) => {
-            const pos = pinPos(line.answers);
-            const isMar = line.categoryId === 'mar-tours';
+          const pinHtml = (line) => {
+            const hasPin = Number(line.answers.pinLat) && Number(line.answers.pinLng);
             return `
-              <div data-int-pinmap="${line.categoryId}" class="relative rounded-3xl overflow-hidden h-44 ${editable ? 'cursor-pointer' : ''}" role="button" aria-label="Toca el mapa para marcar ${isMar ? 'el punto de abordaje' : 'la ubicación'}"
-                style="background:linear-gradient(160deg, ${state.glassTheme === 'night' ? '#0b2436 0%, #0a2e3f 55%, #07263d 100%' : '#dff3ee 0%, #cdeef5 55%, #bae6fd 100%'})">
-                <svg viewBox="0 0 360 180" preserveAspectRatio="none" class="absolute inset-0 w-full h-full" aria-hidden="true">
-                  <path d="M0,128 Q90,96 170,112 T360,84 L360,180 L0,180 Z" fill="${state.glassTheme === 'night' ? '#0e3a52' : '#7dd3fc'}" opacity="0.65"/>
-                  <path d="M18,30 Q120,58 205,44 T345,66" stroke="${state.glassTheme === 'night' ? '#1e4a63' : '#ffffff'}" stroke-width="7" fill="none" stroke-linecap="round" opacity="0.8"/>
-                  <path d="M60,150 Q150,120 240,132 T350,118" stroke="${state.glassTheme === 'night' ? '#155e75' : '#38bdf8'}" stroke-width="3" fill="none" stroke-dasharray="6 5" opacity="0.7"/>
-                </svg>
-                <span class="absolute left-3 top-2.5 lg-pill px-2.5 py-1 rounded-full font-bold text-[11px]">Acapulco</span>
-                ${pos ? `<span class="absolute w-10 h-10 -ml-5 -mt-5 rounded-full lg-pill-active flex items-center justify-center shadow-xl" style="left:${pos.x}%;top:${pos.y}%">${ic(isMar ? 'anchor' : 'pin', 'w-5 h-5')}</span>`
-                  : `<span class="absolute inset-x-3 bottom-2.5 lg-float-island rounded-full px-3 py-2 text-center font-semibold">Toca el mapa para poner tu pin</span>`}
+              <div class="relative rounded-3xl overflow-hidden h-52">
+                <div data-int-pinmap="${line.categoryId}" class="absolute inset-0" role="application"
+                  aria-label="Mapa real de Acapulco. Toca para marcar ${line.categoryId === 'mar-tours' ? 'el punto de abordaje' : 'tu ubicación'}"></div>
+                <span class="absolute left-3 top-2.5 lg-pill px-2.5 py-1 rounded-full font-bold text-[11px] pointer-events-none z-10">Acapulco</span>
               </div>
-              ${pos ? `<div class="lg-muted font-semibold">Pin guardado · ${escHtml(line.answers.pinLat)}, ${escHtml(line.answers.pinLng)}. Toca de nuevo para moverlo.</div>` : ''}`;
+              <div class="lg-muted font-semibold">${hasPin ? 'Pin guardado. Toca el mapa para moverlo.' : 'Toca el mapa para poner tu pin donde te verán los exploradores.'}</div>`;
           };
-          box.innerHTML = `
-            ${header('Entrevista de Colaborador', 'Aura te entrevista y preconfigura tu perfil')}
-            <div class="flex-1 overflow-y-auto px-3.5 pt-3 pb-28 space-y-3.5 text-xs">
-              ${auraMsg(`<strong>Hola, soy Aura.</strong> Te hago unas preguntas y dejo tu perfil preconfigurado, igual para todas tus categorías. One By Pro revisa cada línea por separado y solo lo validado aparece en el mapa.`)}
-              ${state.interviewMessage ? auraMsg(`<strong>${escHtml(state.interviewMessage)}</strong>`) : ''}
-              ${auraMsg('Primero, ¿cómo te llamas o cómo se llama tu negocio, y a qué WhatsApp te escribimos?')}
-              ${replyBox(`
+          // Pasos del chat en orden.
+          const steps = [];
+          steps.push({ kind: 'identity', prompt: 'Primero, ¿cómo te llamas o cómo se llama tu negocio, y a qué WhatsApp te escribimos?',
+            summary: () => [myAccount.name, myAccount.whatsapp].filter(Boolean).join(' · ') });
+          steps.push({ kind: 'categories', prompt: '¿Qué categorías operas? Toca para agregar o quitar.',
+            summary: () => lines.map(l => catTitle(l.categoryId)).join(', ') || 'Sin categorías' });
+          for (const line of draftLines) {
+            const req = H.CATEGORY_REQUIREMENTS[line.categoryId];
+            for (const [field, prompt] of req.questions) {
+              if (field === 'schedule') steps.push({ kind: 'schedule', cat: line.categoryId, prompt: `¿Qué días das servicio en ${catTitle(line.categoryId)} y en qué horario?`,
+                summary: () => line.answers.schedule || '' });
+              else steps.push({ kind: 'answer', cat: line.categoryId, field, prompt,
+                summary: () => line.answers[field] || '' });
+            }
+            if (PIN_CATEGORIES.includes(line.categoryId)) {
+              steps.push({ kind: 'pin', cat: line.categoryId,
+                prompt: line.categoryId === 'mar-tours'
+                  ? '¿Dónde es el abordaje? Marca el pin en el mapa real; así te verán los exploradores al abrir la app.'
+                  : `Marca la ubicación de ${catTitle(line.categoryId)} en el mapa real; así te verán los exploradores al abrir la app.`,
+                summary: () => (Number(line.answers.pinLat) && Number(line.answers.pinLng)) ? 'Ubicación marcada en el mapa' : '' });
+            }
+            for (const [field, prompt] of req.evidence) {
+              steps.push({ kind: 'evidence', cat: line.categoryId, field, prompt: `Adjunta tu evidencia: ${prompt}.`,
+                summary: () => line.evidence[field] || '' });
+            }
+            steps.push({ kind: 'submit', cat: line.categoryId,
+              prompt: `Tu expediente de ${catTitle(line.categoryId)} está listo. ¿Lo envío a revisión de One By Pro?`,
+              summary: () => '' });
+          }
+          const stepDone = (st) => st.kind === 'identity'
+            ? !!(myAccount.name.trim() && myAccount.whatsapp.replace(/\D/g, '').length >= 10)
+            : st.kind === 'categories' ? lines.length > 0
+            : st.kind === 'submit' ? false
+            : !!String(st.summary() || '').trim();
+          if (state.interviewStep == null) {
+            const firstPending = steps.findIndex(st => !stepDone(st));
+            state.interviewStep = firstPending < 0 ? steps.length - 1 : firstPending;
+            state.interviewFurthest = state.interviewStep;
+          }
+          state.interviewStep = Math.max(0, Math.min(state.interviewStep, steps.length - 1));
+          const cur = state.interviewStep;
+          const finished = !draftLines.length && lines.length > 0 && !state.interviewAdding;
+          const stepInput = (st) => {
+            if (st.kind === 'identity') return `
                 <input id="int-name" value="${escHtml(myAccount.name)}" placeholder="Tu nombre o negocio" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" aria-label="Tu nombre o negocio" />
-                <input id="int-whatsapp" value="${escHtml(myAccount.whatsapp)}" type="tel" placeholder="WhatsApp de contacto" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" aria-label="WhatsApp de contacto" />`)}
-              ${auraMsg('¿Qué categorías operas? Toca para agregar o quitar.')}
-              ${replyBox(`
+                <input id="int-whatsapp" value="${escHtml(myAccount.whatsapp)}" type="tel" placeholder="WhatsApp de contacto" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" aria-label="WhatsApp de contacto" />`;
+            if (st.kind === 'categories') return `
                 <div class="grid grid-cols-2 gap-2">
                   ${H.SERVICE_CATEGORIES.map(c => `
                     <button data-int-category="${c.id}" aria-pressed="${!!myAccount.lines[c.id]}" class="int-category-btn ${myAccount.lines[c.id] ? 'lg-pill-active' : 'lg-float-card'} rounded-2xl p-3 text-left font-bold min-h-[52px]">
-                      ${c.title}${myAccount.lines[c.id] ? `<div class="text-[11px] opacity-80">${myAccount.lines[c.id].status}</div>` : ''}
+                      ${c.title}${myAccount.lines[c.id] ? `<div class="text-[11px] opacity-80">${myAccount.lines[c.id].status === 'ACTIVE' ? 'Validada' : myAccount.lines[c.id].status === 'PENDING_REVIEW' ? 'En revisión' : myAccount.lines[c.id].status === 'SUSPENDED' ? 'Pausada' : 'En borrador'}</div>` : ''}
                     </button>`).join('')}
-                </div>`)}
-              ${lines.map(line => {
-                const req = H.CATEGORY_REQUIREMENTS[line.categoryId];
-                const check = H.lineChecklist(myAccount, line.categoryId);
-                const editable = line.status === 'DRAFT';
-                const statusColor = line.status === 'ACTIVE' ? '#22c55e' : '#ef4444';
-                return `
-                ${auraMsg(`Vamos con <strong>${catTitle(line.categoryId)}</strong>. <span class="font-bold" style="color:${statusColor}">${line.status === 'ACTIVE' ? 'Validada' : line.status === 'PENDING_REVIEW' ? 'En revisión' : line.status === 'SUSPENDED' ? 'Pausada' : 'En borrador'}</span>${line.declineReason ? `<div class="mt-1"><strong>Declinado:</strong> ${escHtml(line.declineReason)}<div class="lg-muted">Corrige y reenvía; no pierdes lo capturado.</div></div>` : ''}`)}
-                ${req.questions.map(([field, prompt]) => field === 'schedule' ? `
-                  ${auraMsg('¿Qué días das servicio y en qué horario?')}
-                  ${replyBox(scheduleHtml(line, editable))}` : `
-                  ${auraMsg(escHtml(prompt))}
-                  ${replyBox(`<input data-int-answer="${line.categoryId}:${field}" value="${escHtml(line.answers[field] || '')}" ${editable ? '' : 'disabled'} class="int-answer w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" aria-label="${escHtml(prompt)}" />`)}`).join('')}
-                ${PIN_CATEGORIES.includes(line.categoryId) ? `
-                  ${auraMsg(line.categoryId === 'mar-tours'
-                    ? '¿Dónde es el abordaje? Marca el pin en el mapa; así te verán los exploradores al abrir la app.'
-                    : 'Marca tu ubicación en el mapa; así te verán los exploradores al abrir la app.')}
-                  ${replyBox(pinHtml(line, editable))}` : ''}
-                ${req.evidence.map(([field, prompt]) => `
-                  ${auraMsg(`Adjunta tu evidencia: <strong>${escHtml(prompt)}</strong>.`)}
-                  ${replyBox(`
-                    <label class="flex items-center gap-2.5 ${editable ? 'cursor-pointer' : 'opacity-60'}">
+                </div>`;
+            const line = myAccount.lines[st.cat];
+            if (!line) return '';
+            if (st.kind === 'schedule') return scheduleHtml(line);
+            if (st.kind === 'pin') return pinHtml(line);
+            if (st.kind === 'evidence') return `
+                    <label class="flex items-center gap-2.5 cursor-pointer">
                       <span class="px-4 py-2.5 rounded-full lg-pill-active font-bold inline-flex items-center gap-1.5 shrink-0">${ic('plus', 'w-4 h-4')}Adjuntar</span>
-                      <span class="lg-muted font-semibold truncate">${line.evidence[field] ? escHtml(line.evidence[field]) : 'Sin adjuntar'}</span>
-                      <input data-int-evidence="${line.categoryId}:${field}" type="file" accept="image/*,.pdf" ${editable ? '' : 'disabled'} class="int-evidence hidden" />
-                    </label>`)}`).join('')}
-                ${editable
-                  ? auraMsg(check.complete
-                      ? `Tu expediente de <strong>${catTitle(line.categoryId)}</strong> está completo. ¿Lo envío a revisión de One By Pro?`
-                      : `Todavía faltan ${check.missingQuestions.length} datos y ${check.missingEvidence.length} evidencias de <strong>${catTitle(line.categoryId)}</strong>. En cuanto estén, lo enviamos a revisión.`)
-                    + replyBox(`<button data-int-submit="${line.categoryId}" class="int-submit-btn w-full py-2.5 rounded-full lg-pill-active font-bold">Enviar ${catTitle(line.categoryId)} a revisión</button>`)
-                  : auraMsg(line.status === 'PENDING_REVIEW'
-                      ? 'Ya está en revisión de One By Pro. En cuanto lo validen, tu estatus cambia a verde y apareces en el mapa.'
-                      : line.status === 'ACTIVE'
-                        ? 'Validada: ya apareces en el mapa y en tu panel.'
-                        : 'Pausada por el administrador.')}`;
-              }).join('')}
-              ${auraMsg('Cuando quieras, revisa tu panel: ahí publicas servicios, precios y horarios.')}
-              ${replyBox(`
-                <button id="int-go-dashboard" class="w-full py-3 rounded-full lg-pill-active font-bold">Ver mi panel de colaborador</button>
-                <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>`)}
+                      <span class="lg-muted font-semibold truncate">${line.evidence[st.field] ? escHtml(line.evidence[st.field]) : 'Sin adjuntar'}</span>
+                      <input data-int-evidence="${st.cat}:${st.field}" type="file" accept="image/*,.pdf" class="int-evidence hidden" />
+                    </label>`;
+            if (st.kind === 'submit') {
+              const check = H.lineChecklist(myAccount, st.cat);
+              return check.complete
+                ? `<button data-int-submit="${st.cat}" class="int-submit-btn w-full py-2.5 rounded-full lg-pill-active font-bold">Enviar ${catTitle(st.cat)} a revisión</button>`
+                : `<div class="font-semibold">Todavía faltan ${check.missingQuestions.length} datos y ${check.missingEvidence.length} evidencias. Toca Editar en la respuesta que falta.</div>`;
+            }
+            return `<input data-int-answer="${st.cat}:${st.field}" value="${escHtml(line.answers[st.field] || '')}" class="int-answer w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" aria-label="${escHtml(st.prompt)}" />`;
+          };
+          const statusLine = (line) => {
+            const color = line.status === 'ACTIVE' ? '#22c55e' : '#ef4444';
+            const label = line.status === 'ACTIVE' ? 'Validada' : line.status === 'PENDING_REVIEW' ? 'En revisión' : line.status === 'SUSPENDED' ? 'Pausada' : 'En borrador';
+            return `<div class="flex items-center justify-between gap-2"><span class="font-bold">${catTitle(line.categoryId)}</span><span class="font-bold" style="color:${color}">${label}</span></div>
+              ${line.declineReason ? `<div><strong>Declinado:</strong> ${escHtml(line.declineReason)}<div class="lg-muted">Corrige y reenvía; no pierdes lo capturado.</div></div>` : ''}`;
+          };
+          box.innerHTML = `
+            ${header('Entrevista de Colaborador', 'Aura te entrevista y preconfigura tu perfil')}
+            <div data-scroll-keep="interview" class="flex-1 overflow-y-auto px-3.5 pt-3 pb-28 space-y-3.5 text-xs">
+              ${auraMsg(`<strong>Hola, soy Aura.</strong> Te pregunto de una en una y dejo tu perfil preconfigurado. One By Pro revisa cada línea por separado y solo lo validado aparece en el mapa.`)}
+              ${state.interviewMessage ? auraMsg(`<strong>${escHtml(state.interviewMessage)}</strong>`, true) : ''}
+              ${finished ? `
+                ${auraMsg('Tu entrevista ya terminó. Este es el estado de tus líneas:')}
+                ${replyBox(lines.map(statusLine).join('') + `
+                  <button id="int-go-dashboard" class="w-full py-3 rounded-full lg-pill-active font-bold">Ver mi panel de colaborador</button>
+                  <button id="int-add-category" class="w-full py-3 rounded-full lg-fab font-bold">Agregar otra categoría</button>
+                  <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>`, true)}
+              ` : `
+                ${steps.slice(0, cur).map((st, i) => auraMsg(escHtml(st.prompt)) + doneBubble(i, st.summary())).join('')}
+                ${auraMsg(escHtml(steps[cur].prompt), true)}
+                ${replyBox(stepInput(steps[cur]) + (steps[cur].kind !== 'submit'
+                  ? `<button id="int-continue" class="w-full py-2.5 rounded-full lg-pill-active font-bold">${state.interviewEditReturn != null ? 'Guardar y volver' : 'Continuar'}</button>` : ''), true)}
+                ${replyBox(`<button id="int-go-dashboard" class="w-full py-3 rounded-full lg-fab font-bold">Ver mi panel de colaborador</button>`)}
+              `}
             </div>`;
           const syncIdentity = () => {
-            myAccount.name = document.getElementById('int-name')?.value || '';
-            myAccount.whatsapp = document.getElementById('int-whatsapp')?.value || '';
+            const n = document.getElementById('int-name'), w = document.getElementById('int-whatsapp');
+            if (n) myAccount.name = n.value;
+            if (w) myAccount.whatsapp = w.value;
           };
           const composeSchedule = (cat) => {
             const line = myAccount.lines[cat];
             if (!line) return;
             const days = String(line.answers.scheduleDays || '').split(' ').filter(Boolean);
             const from = line.answers.scheduleFrom || '', to = line.answers.scheduleTo || '';
-            line.answers.schedule = days.length && from && to ? `${days.join(' ')} · ${from}–${to}` : '';
+            line.answers.schedule = days.length && from && to
+              ? (from === to ? `${days.join(' ')} · 24 horas` : `${days.join(' ')} · ${from}–${to}`) : '';
           };
+          const advance = () => {
+            syncIdentity();
+            const st = steps[cur];
+            if (st.kind === 'identity' && !stepDone(st)) {
+              state.interviewMessage = 'Escribe tu nombre y un WhatsApp válido para continuar.';
+              savePartnerRegistry(); renderAfterPhone(); return;
+            }
+            if (st.kind === 'categories' && !lines.length) {
+              state.interviewMessage = 'Elige al menos una categoría para continuar.';
+              savePartnerRegistry(); renderAfterPhone(); return;
+            }
+            state.interviewMessage = '';
+            if (state.interviewEditReturn != null) {
+              state.interviewStep = state.interviewEditReturn;
+              state.interviewEditReturn = null;
+            } else {
+              state.interviewStep = Math.min(cur + 1, steps.length - 1);
+              state.interviewFurthest = Math.max(state.interviewFurthest, state.interviewStep);
+            }
+            state.chatScrollBottom = true;
+            savePartnerRegistry(); renderAfterPhone();
+          };
+          document.getElementById('int-continue')?.addEventListener('click', advance);
+          box.querySelectorAll('.int-edit-btn').forEach(b => b.addEventListener('click', () => {
+            syncIdentity();
+            state.interviewEditReturn = cur;
+            state.interviewStep = Number(b.dataset.intEdit);
+            savePartnerRegistry(); renderAfterPhone();
+          }));
           box.querySelectorAll('.int-category-btn').forEach(b => b.addEventListener('click', () => {
             syncIdentity();
             const cat = b.dataset.intCategory;
             if (myAccount.lines[cat]) H.removeServiceLine(myAccount, cat);
-            else H.addServiceLine(myAccount, cat);
+            else { H.addServiceLine(myAccount, cat); state.interviewAdding = false; state.interviewStep = null; }
             savePartnerRegistry(); renderAfterPhone();
           }));
           box.querySelectorAll('.int-answer').forEach(input => input.addEventListener('input', () => {
@@ -1801,7 +1903,7 @@
             composeSchedule(cat);
             savePartnerRegistry(); renderAfterPhone();
           }));
-          for (const line of lines) {
+          for (const line of draftLines) {
             for (const [suffix, field] of [['from', 'scheduleFrom'], ['to', 'scheduleTo']]) {
               document.getElementById(`int-sched-${suffix}-${line.categoryId}`)?.addEventListener('input', (e) => {
                 H.setLineAnswer(myAccount, line.categoryId, field, e.target.value);
@@ -1810,21 +1912,22 @@
               });
             }
           }
-          box.querySelectorAll('[data-int-pinmap]').forEach(el => el.addEventListener('click', (e) => {
+          box.querySelectorAll('[data-int-pinmap]').forEach(el => {
             const cat = el.dataset.intPinmap;
             const line = myAccount.lines[cat];
-            if (!line || line.status !== 'DRAFT') return;
-            syncIdentity();
-            const rect = el.getBoundingClientRect();
-            if (!rect.width || !rect.height) return;
-            const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-            const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-            const lng = pinBounds.lngMin + x * (pinBounds.lngMax - pinBounds.lngMin);
-            const lat = pinBounds.latMax - y * (pinBounds.latMax - pinBounds.latMin);
-            H.setLineAnswer(myAccount, cat, 'pinLat', lat.toFixed(6));
-            H.setLineAnswer(myAccount, cat, 'pinLng', lng.toFixed(6));
-            savePartnerRegistry(); renderAfterPhone();
-          }));
+            if (!line) return;
+            const ok = initMiniMap(el, {
+              lat: Number(line.answers.pinLat), lng: Number(line.answers.pinLng),
+              icon: pinIconFor(cat), editable: line.status === 'DRAFT',
+              onPick: (lat, lng) => {
+                syncIdentity();
+                H.setLineAnswer(myAccount, cat, 'pinLat', lat.toFixed(6));
+                H.setLineAnswer(myAccount, cat, 'pinLng', lng.toFixed(6));
+                savePartnerRegistry();
+              }
+            });
+            if (!ok) el.innerHTML = '<div class="h-full flex items-center justify-center p-4 text-center font-semibold lg-fab">Mapa no disponible. Revisa tu conexión y vuelve a entrar.</div>';
+          });
           box.querySelectorAll('.int-evidence').forEach(input => input.addEventListener('change', () => {
             syncIdentity();
             const [cat, field] = input.dataset.intEvidence.split(':');
@@ -1835,14 +1938,23 @@
             syncIdentity();
             if (!myAccount.name.trim() || myAccount.whatsapp.replace(/\D/g, '').length < 10) {
               state.interviewMessage = 'Antes de enviar: escribe tu nombre y un WhatsApp válido.';
-              renderAfterPhone(); return;
+              state.interviewStep = 0; renderAfterPhone(); return;
             }
             const res = H.submitServiceLine(myAccount, b.dataset.intSubmit);
-            state.interviewMessage = res.ok
-              ? `${catTitle(b.dataset.intSubmit)} enviado a revisión. One By Pro lo valida y tu estatus cambia a verde.`
-              : `Expediente incompleto: faltan ${res.missingQuestions.length} datos y ${res.missingEvidence.length} evidencias.`;
-            savePartnerRegistry(); renderAfterPhone();
+            savePartnerRegistry();
+            if (res.ok) {
+              state.interviewMessage = '';
+              state.interviewStep = null; state.interviewFurthest = 0; state.interviewEditReturn = null;
+              state.dashNotice = `${catTitle(b.dataset.intSubmit)} enviado a revisión. One By Pro lo valida y tu estatus cambia a verde.`;
+              setScreen('partner-dashboard');
+            } else {
+              state.interviewMessage = `Expediente incompleto: faltan ${res.missingQuestions.length} datos y ${res.missingEvidence.length} evidencias.`;
+              renderAfterPhone();
+            }
           }));
+          document.getElementById('int-add-category')?.addEventListener('click', () => {
+            state.interviewAdding = true; state.interviewStep = 1; state.interviewEditReturn = null; renderAfterPhone();
+          });
           document.getElementById('int-go-dashboard')?.addEventListener('click', () => { syncIdentity(); savePartnerRegistry(); setScreen('partner-dashboard'); });
         } else if (state.screen === 'admin-review' && state.cloudEnabled && !state.cloudIsAdmin) {
           box.innerHTML = `
@@ -2253,10 +2365,70 @@
                     ? 'Compartiendo tu ubicación en tiempo real: los exploradores te ven en el mapa.'
                     : 'Ubicación activa en tu dispositivo. Se mostrará en el mapa público cuando tu línea HYPE TAXI esté ACTIVE.')
                 : 'Ponte en línea para compartir tu ubicación en tiempo real con los usuarios.'}</div>
-              ${state.driverCoords && state.driverOnline ? `<div class="lg-muted">Posición actual: ${state.driverCoords.lat.toFixed(5)}, ${state.driverCoords.lng.toFixed(5)}</div>` : ''}
+              ${state.driverCoords && state.driverOnline ? `<div class="lg-muted">Ubicación compartida en vivo.</div>` : ''}
               ${state.driverError ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.driverError)}</div>` : ''}
               <button id="driver-toggle" aria-pressed="${state.driverOnline}" class="w-full py-3 rounded-full font-bold active:scale-[0.98] transition ${state.driverOnline ? 'lg-fab' : 'lg-pill-active'}">${state.driverOnline ? 'Salir de línea' : 'Ponerme en línea'}</button>
             </div>` : '';
+          const mesasLine = myAccount.lines['mesas-clubes'];
+          const menuView = mesasLine ? `
+            ${moduleHead('Menú y platillos', 'Flujo separado del registro de tu restaurante')}
+            <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
+              <div class="font-bold">1 · Tu restaurante</div>
+              <div class="lg-muted">${escHtml(mesasLine.answers.businessName || myAccount.name)} · ${mesasLine.status === 'ACTIVE' ? 'Validado, visible en el mapa' : mesasLine.status === 'PENDING_REVIEW' ? 'En revisión de One By Pro' : mesasLine.status === 'SUSPENDED' ? 'Pausado' : 'Registro en borrador'}</div>
+              <div class="lg-muted">2 · Tus platillos se registran aquí, uno por uno. Se muestran en tu ficha cuando el restaurante esté validado.</div>
+            </div>
+            ${state.menuError ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.menuError)}</div>` : ''}
+            <div class="lg-float-card rounded-3xl p-4 space-y-3">
+              <div class="font-bold text-sm">${state.editingMenuId ? 'Editar platillo' : 'Agregar platillo'}</div>
+              <label class="block space-y-1"><span class="font-semibold">Nombre</span>
+                <input id="menu-name" value="${escHtml(state.menuDraft.name)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="Ej. Ceviche de pescado" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Descripción</span>
+                <input id="menu-desc" value="${escHtml(state.menuDraft.desc)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="Ingredientes o presentación" /></label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="block space-y-1"><span class="font-semibold">Precio (MXN, con IVA)</span>
+                  <input id="menu-price" type="number" min="1" inputmode="decimal" value="${escHtml(state.menuDraft.price)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" placeholder="180" /></label>
+                <div class="space-y-1"><span class="font-semibold">Categoría del menú</span>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${H.MENU_CATEGORIES.map(c => `<button data-menu-cat="${c}" aria-pressed="${state.menuDraft.category === c}" class="menu-cat-btn px-2.5 py-1.5 rounded-full font-bold ${state.menuDraft.category === c ? 'lg-pill-active' : 'lg-pill'}">${c}</button>`).join('')}
+                  </div></div>
+              </div>
+              ${state.menuDraft.photo ? `<img src="${state.menuDraft.photo}" alt="" class="w-full h-28 object-cover rounded-2xl" />` : ''}
+              <label class="block w-full py-3 rounded-full lg-fab font-bold text-center cursor-pointer">
+                ${state.menuDraft.photo ? 'Cambiar foto del platillo' : 'Foto del platillo'}
+                <input id="menu-photo-input" type="file" accept="image/*" class="hidden" />
+              </label>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="menu-cancel" class="py-3 rounded-full lg-fab font-bold">Cancelar</button>
+                <button id="menu-save" class="py-3 rounded-full lg-pill-active font-bold">${state.editingMenuId ? 'Guardar cambios' : 'Agregar platillo'}</button>
+              </div>
+            </div>
+            <div class="lg-float-card rounded-3xl p-4 space-y-3">
+              <div class="font-bold text-sm">¿Prefieres subir la foto de tu menú impreso?</div>
+              <div class="lg-muted">Queda guardada como referencia de tu menú, sin duplicarlo. Los platillos de arriba son los que ve el explorador.</div>
+              ${mesasLine.evidence.menuPhoto ? `<div class="font-semibold">Foto guardada: ${escHtml(mesasLine.evidence.menuPhoto)}</div>` : ''}
+              <label class="block w-full py-3 rounded-full lg-fab font-bold text-center cursor-pointer">
+                Cargar foto del menú
+                <input id="menu-photo-menu-input" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+            ${myAccount.menuItems.length ? H.MENU_CATEGORIES.filter(c => myAccount.menuItems.some(m => m.category === c)).map(c => `
+              <div class="space-y-2">
+                <div class="font-bold px-1">${c}</div>
+                ${myAccount.menuItems.filter(m => m.category === c).map(m => `
+                  <div class="lg-float-card rounded-2xl p-3.5 flex gap-3">
+                    ${m.photo ? `<img src="${m.photo}" alt="" class="w-16 h-16 object-cover rounded-2xl shrink-0" />` : `<span class="w-16 h-16 rounded-2xl lg-icon-orb flex items-center justify-center shrink-0">${ic('utensils', 'w-6 h-6')}</span>`}
+                    <div class="flex-1 min-w-0 space-y-1">
+                      <div class="flex items-start justify-between gap-2"><span class="font-bold">${escHtml(m.name)}</span><strong class="shrink-0">${moneyMXN(m.price)}</strong></div>
+                      ${m.desc ? `<div class="lg-muted">${escHtml(m.desc)}</div>` : ''}
+                      <div class="flex gap-1.5 flex-wrap pt-0.5">
+                        <button data-edit-menu="${m.id}" class="edit-menu-btn px-3 py-1.5 rounded-full lg-fab font-bold">Editar</button>
+                        <button data-toggle-menu="${m.id}" class="toggle-menu-btn px-3 py-1.5 rounded-full lg-fab font-bold">${m.available === false ? 'Mostrar' : 'Ocultar'}</button>
+                        <button data-delete-menu="${m.id}" class="delete-menu-btn px-3 py-1.5 rounded-full lg-fab font-bold">Eliminar</button>
+                      </div>
+                    </div>
+                  </div>`).join('')}
+              </div>`).join('')
+              : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no registras platillos. Agrega el primero con su precio con IVA.</div>'}` : '';
           const homeView = `
             <div class="grid grid-cols-4 gap-2 text-center">
               <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${analytics.todayCount}</div><div class="lg-muted">Reservas hoy</div></div>
@@ -2278,17 +2450,19 @@
                 ${moduleBtn('reservas', 'calendar', 'Reservas y calendario', analytics.todayCount + ' hoy · ' + analytics.passes.length + ' pases')}
                 ${moduleBtn('ingresos', 'card', 'Ingresos y analítica', moneyMXN(analytics.totalReport) + ' reservado')}
                 ${moduleBtn('staff', 'scan', 'Staff y escaneo', myAccount.staff.length + ' staff · escanear QR')}
+                ${mesasLine ? moduleBtn('menu', 'utensils', 'Menú y platillos', myAccount.menuItems.length + (myAccount.menuItems.length === 1 ? ' platillo' : ' platillos') + ' · flujo separado') : ''}
               </div>
             </div>
             <button id="dash-go-interview" class="w-full py-3 rounded-full lg-pill-active font-bold">Entrevista / agregar categorías</button>
             <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>`;
           box.innerHTML = `
             ${header('Panel de colaborador', escHtml(myAccount.name || 'Tu cuenta') + ' · una sola cuenta, todos tus servicios')}
-            <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+            <div data-scroll-keep="dashboard-${state.dashModule || 'home'}" class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               ${state.dashModule === 'servicios' ? serviciosView
                 : state.dashModule === 'reservas' ? reservasView
                 : state.dashModule === 'ingresos' ? ingresosView
                 : state.dashModule === 'staff' ? staffView
+                : state.dashModule === 'menu' ? menuView
                 : homeView}
             </div>`;
           box.querySelectorAll('.dash-module-btn').forEach(b => b.addEventListener('click', () => {
@@ -2341,6 +2515,60 @@
             savePartnerRegistry(); renderAfterPhone();
           }));
           document.getElementById('dash-go-interview')?.addEventListener('click', () => setScreen('partner-interview'));
+          const syncMenuDraft = () => {
+            const g = (id) => document.getElementById(id)?.value;
+            if (g('menu-name') != null) state.menuDraft.name = g('menu-name');
+            if (g('menu-desc') != null) state.menuDraft.desc = g('menu-desc');
+            if (g('menu-price') != null) state.menuDraft.price = g('menu-price');
+          };
+          box.querySelectorAll('.menu-cat-btn').forEach(b => b.addEventListener('click', () => {
+            syncMenuDraft(); state.menuDraft.category = b.dataset.menuCat; renderAfterPhone();
+          }));
+          document.getElementById('menu-photo-input')?.addEventListener('change', async (e) => {
+            syncMenuDraft();
+            const file = e.target.files?.[0];
+            if (file) state.menuDraft.photo = await shrinkImageFile(file, 640);
+            renderAfterPhone();
+          });
+          document.getElementById('menu-photo-menu-input')?.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (file) H.addLineEvidence(myAccount, 'mesas-clubes', 'menuPhoto', file.name);
+            savePartnerRegistry(); renderAfterPhone();
+          });
+          document.getElementById('menu-cancel')?.addEventListener('click', () => {
+            state.menuDraft = { name: '', desc: '', price: '', category: 'Platos fuertes', photo: '' };
+            state.editingMenuId = ''; state.menuError = ''; renderAfterPhone();
+          });
+          document.getElementById('menu-save')?.addEventListener('click', () => {
+            syncMenuDraft();
+            const input = { ...state.menuDraft, price: Number(state.menuDraft.price) };
+            const res = state.editingMenuId
+              ? H.updateMenuItem(myAccount, state.editingMenuId, input)
+              : H.addMenuItem(myAccount, input);
+            if (!res.ok) { state.menuError = res.errors.join('. '); renderAfterPhone(); return; }
+            state.menuError = '';
+            state.menuDraft = { name: '', desc: '', price: '', category: state.menuDraft.category, photo: '' };
+            state.editingMenuId = '';
+            savePartnerRegistry(); renderAfterPhone();
+          });
+          box.querySelectorAll('.edit-menu-btn').forEach(b => b.addEventListener('click', () => {
+            const m = myAccount.menuItems.find(x => x.id === b.dataset.editMenu);
+            if (!m) return;
+            state.editingMenuId = m.id;
+            state.menuDraft = { name: m.name, desc: m.desc, price: String(m.price), category: m.category, photo: m.photo || '' };
+            state.menuError = ''; renderAfterPhone();
+          }));
+          box.querySelectorAll('.toggle-menu-btn').forEach(b => b.addEventListener('click', () => {
+            const m = myAccount.menuItems.find(x => x.id === b.dataset.toggleMenu);
+            if (m) m.available = m.available === false ? true : false;
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('.delete-menu-btn').forEach(b => b.addEventListener('click', () => {
+            H.removeMenuItem(myAccount, b.dataset.deleteMenu);
+            if (state.editingMenuId === b.dataset.deleteMenu) state.editingMenuId = '';
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+
           document.getElementById('driver-toggle')?.addEventListener('click', async () => {
             if (state.driverOnline) { await stopDriverMode(); renderAfterPhone(); }
             else startDriverMode(myAccount);
@@ -3796,6 +4024,11 @@
 
       const box = state.nativeMode ? natBox : labBox;
       if (!box) return;
+      // Preserva scroll al re-renderizar la misma pantalla (chips, días, campos).
+      const prevScrollEl = box.querySelector('[data-scroll-keep]');
+      const prevScroll = prevScrollEl ? prevScrollEl.scrollTop : null;
+      const prevScrollKey = prevScrollEl ? prevScrollEl.dataset.scrollKeep : '';
+      destroyMiniMaps();
 
       if (state.screen === 'onboarding') {
         state.screen = 'auth';
@@ -3811,6 +4044,15 @@
       if (state.screen === 'home') renderHome(box);
       else renderAfterScreens(box);
       renderPickerOverlay(box);
+      const nextScrollEl = box.querySelector('[data-scroll-keep]');
+      if (nextScrollEl) {
+        if (state.chatScrollBottom) {
+          state.chatScrollBottom = false;
+          requestAnimationFrame(() => { nextScrollEl.scrollTop = nextScrollEl.scrollHeight; });
+        } else if (prevScroll != null && prevScrollKey === nextScrollEl.dataset.scrollKeep) {
+          nextScrollEl.scrollTop = prevScroll;
+        }
+      }
     }
 
     function renderSidebar() {
