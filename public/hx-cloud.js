@@ -270,7 +270,13 @@
     const cloudLines = (cloudExisting && cloudExisting.lines) || {};
     for (const line of Object.values(acc.lines || {})) {
       const inCloud = cloudLines[line.categoryId];
-      if (line.status === ACTIVE && !(inCloud && inCloud.status === ACTIVE)) {
+      if (inCloud) {
+        // La nube manda: un local viejo en revisión nunca degrada lo ya
+        // validado por admin, ni resetea su comisión manual.
+        line.status = inCloud.status || line.status;
+        line.activatedAt = inCloud.activatedAt || line.activatedAt || '';
+        line.declineReason = inCloud.declineReason || '';
+      } else if (line.status === ACTIVE) {
         line.status = 'PENDING_REVIEW'; downgraded.push('linea:' + line.categoryId);
       }
       if (inCloud) line.commissionPct = inCloud.commissionPct != null ? inCloud.commissionPct : null;
@@ -283,7 +289,10 @@
     for (const svc of acc.services || []) {
       const inCloud = cloudSvc.get(svc.id);
       const lineActive = acc.lines[svc.categoryId] && acc.lines[svc.categoryId].status === ACTIVE;
-      if (svc.status === ACTIVE && !(inCloud && inCloud.status === ACTIVE) && !lineActive) {
+      if (inCloud) {
+        svc.status = inCloud.status || svc.status;
+        svc.activatedAt = inCloud.activatedAt || svc.activatedAt || '';
+      } else if (svc.status === ACTIVE && !lineActive) {
         svc.status = 'PENDING_REVIEW'; downgraded.push('servicio:' + svc.id);
       }
       if (inCloud) svc.commissionPct = inCloud.commissionPct != null ? inCloud.commissionPct : null;
@@ -319,7 +328,21 @@
     if (actor.isAdmin) return true;
     if (actor.uid !== ownerUid) return false;
     if (to === ACTIVE) return from === ACTIVE || !!lineActive; // no autoactivarse
-    return true; // DRAFT/PENDING_REVIEW/SUSPENDED (pausar lo propio)
+    // Lo validado por admin no vuelve a revisión por un guardado del dueño
+    // (ni viejo ni nuevo): solo puede pausarlo (SUSPENDED).
+    if (from === ACTIVE) return to === 'SUSPENDED';
+    return true; // DRAFT/PENDING_REVIEW/SUSPENDED
+  }
+
+  // Qué cuentas puede subir esta sesión. Admin NO sube cuentas locales
+  // viejas (ids locales sin documento en nube): Firestore las rechaza y
+  // antes eso cortaba la cola, así que la aceptación nunca se guardaba y
+  // al volver a entrar todo reaparecía PENDING_REVIEW.
+  function accountsToSave(registry, uid, isAdmin) {
+    const list = (registry || []).filter(a => a && !a._cloudPartial
+      && !String(a.id).startsWith('cloud-issued-'));
+    if (!isAdmin) return list.filter(a => a.id === uid);
+    return list.filter(a => a.id === uid || a._existsInCloud);
   }
   function canSetCommission(actor, ownerUid) {
     return !!actor && actor.isAdmin; // ni el dueño se fija su comisión
@@ -540,8 +563,10 @@
           } catch (_) { /* ya estaba usado */ }
         }
       }
-      // Borra en la nube lo que el dueño eliminó en su panel.
-      try {
+      // Borra en la nube lo que el dueño eliminó en su panel. Solo el
+      // dueño: un guardado del admin (aceptar/comisión) nunca poda líneas
+      // ni servicios ajenos por venir de una copia incompleta.
+      if (account.id === this.user.uid) try {
         const prune = async (sub, keepIds) => {
           const snap = await allyRef.collection(sub).get();
           const deletions = [];
@@ -564,12 +589,14 @@
       this.saveTimer = setTimeout(async () => {
         const accounts = this.pendingSave ? this.pendingSave() : [];
         this.pendingSave = null;
-        try {
-          for (const acc of accounts) await this.saveAccount(acc);
-          this.setStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'sin-conexion' : 'guardado');
-        } catch (_) {
-          this.setStatus('sin-conexion'); // Firestore offline reintenta solo
+        // Una cuenta que falle no corta a las demás: la aceptación del
+        // admin se guarda aunque otra cuenta del registro dé error.
+        let failed = false;
+        for (const acc of accounts) {
+          try { await this.saveAccount(acc); } catch (_) { failed = true; }
         }
+        this.setStatus(failed || (typeof navigator !== 'undefined' && navigator.onLine === false)
+          ? 'sin-conexion' : 'guardado');
       }, 800);
     },
 
@@ -596,7 +623,7 @@
   return {
     ACTIVE, MAX_DOC_BYTES,
     accountToCloudDocs, cloudDocsToAccount, catalogAccountsFromDocs,
-    mergeLocalIntoCloud, mergePasses, findLocalToMigrate, passToCloudDoc, prepareForFirstCloudSave,
+    mergeLocalIntoCloud, mergePasses, findLocalToMigrate, passToCloudDoc, prepareForFirstCloudSave, accountsToSave,
     canReadUserDoc, canReadOffer, canOwnerSetStatus, canSetCommission, canMarkPassUsed,
     cloud
   };

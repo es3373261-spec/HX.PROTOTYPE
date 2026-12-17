@@ -191,12 +191,13 @@
     function savePartnerRegistry() {
       try { localStorage.setItem('hx_partner_registry_v3', JSON.stringify(state.partnerRegistry)); } catch (_) {}
       // Con Firebase conectado, cada cambio se sube a la nube (debounce).
-      if (state.cloudEnabled && state.cloudUser && window.HXCloud) {
-        window.HXCloud.cloud.queueSave(() => {
-          const mine = state.partnerRegistry.filter(a => a.id === state.cloudUser.uid && !a._cloudPartial);
-          if (!state.cloudIsAdmin) return mine;
-          return state.partnerRegistry.filter(a => !a._cloudPartial && !String(a.id).startsWith('cloud-issued-'));
-        });
+      // Solo se sube tras cargar la nube en esta sesión: un registro local
+      // viejo nunca sobrescribe lo validado. Admin sube solo cuentas que
+      // ya existen en nube (no copias locales viejas que Firestore rechaza
+      // y cortaban el guardado de la aceptación).
+      if (state.cloudEnabled && state.cloudUser && state.cloudReady && window.HXCloud) {
+        window.HXCloud.cloud.queueSave(() =>
+          window.HXCloud.accountsToSave(state.partnerRegistry, state.cloudUser.uid, state.cloudIsAdmin));
       }
     }
     function cloudStatusText() {
@@ -349,6 +350,7 @@
       cloudUser: null,
       cloudIsAdmin: false,
       cloudStatus: window.HX_CLOUD_ENABLED ? 'conectando' : 'local',
+      cloudReady: false, // true solo tras cargar la nube: sin eso no se sube nada
       cloudNotice: '',
       modeMenuOpen: false,
       accountViewMode: null,
@@ -4340,6 +4342,7 @@
       state.cloudUser = user;
       state.cloudIsAdmin = !!isAdmin;
       if (!user) {
+        state.cloudReady = false;
         // Sin sesión en nube no se confía la sesión local: invitado explora,
         // y lo local queda guardado para migrar al iniciar sesión.
         state.session = null;
@@ -4397,11 +4400,14 @@
         saveSession();
         state.profileAllergies = (account.profile.allergies || []).slice();
         state.checkedBookingProfileAllergies = state.profileAllergies.slice();
+        state.cloudReady = true;
         // Primera escritura (crea documentos / sube migración).
         await cloud.saveAccount(account, { allyIsNew: !account._existsInCloud, migratedFromLocalId: account.migratedFromLocalId });
+        account._existsInCloud = true;
         savePartnerRegistry();
         state.cloudStatus = 'guardado';
       } catch (_) {
+        state.cloudReady = false;
         state.authMessage = '';
         state.cloudStatus = 'sin-conexion';
         state.cloudNotice = 'No se pudo cargar tu cuenta de la nube. Revisa tu conexión; tus datos locales siguen en este dispositivo.';

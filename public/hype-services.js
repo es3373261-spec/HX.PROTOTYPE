@@ -362,7 +362,11 @@
     if (!line) return { ok: false, error: 'Línea no encontrada' };
     const check = lineChecklist(account, categoryId);
     if (!check.complete) return { ok: false, ...check };
-    line.status = VERIFICATION_STATUS.PENDING_REVIEW;
+    // Reenviar/editar una línea ya validada no la regresa a revisión:
+    // solo admin declina/pausa. SUSPENDED sí puede pedir reactivación.
+    if (line.status !== VERIFICATION_STATUS.ACTIVE) {
+      line.status = VERIFICATION_STATUS.PENDING_REVIEW;
+    }
     line.declineReason = '';
     line.submittedAt = now || new Date().toISOString();
     return { ok: true, status: line.status };

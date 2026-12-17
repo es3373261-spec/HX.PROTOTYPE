@@ -57,9 +57,10 @@ service cloud.firestore {
                       || (isOwner(uid)
                           && request.resource.data.get('commissionPct', null)
                              == resource.data.get('commissionPct', null)
-                          && (request.resource.data.status in ['DRAFT', 'PENDING_REVIEW', 'SUSPENDED']
-                              || (request.resource.data.status == 'ACTIVE'
-                                  && resource.data.status == 'ACTIVE')));
+                          && ((resource.data.status == 'ACTIVE'
+                               && request.resource.data.status in ['ACTIVE', 'SUSPENDED'])
+                              || (resource.data.status != 'ACTIVE'
+                                  && request.resource.data.status in ['DRAFT', 'PENDING_REVIEW', 'SUSPENDED'])));
         allow delete: if isOwner(uid) || isAdmin();
       }
 
@@ -79,10 +80,14 @@ service cloud.firestore {
                           && request.resource.data.ownerId == uid
                           && request.resource.data.get('commissionPct', null)
                              == resource.data.get('commissionPct', null)
-                          && (request.resource.data.status in ['DRAFT', 'PENDING_REVIEW', 'SUSPENDED']
-                              || (request.resource.data.status == 'ACTIVE'
-                                  && (resource.data.status == 'ACTIVE'
-                                      || lineActive(uid, request.resource.data.categoryId)))));
+                          && ((resource.data.status == 'ACTIVE'
+                               && (request.resource.data.status in ['ACTIVE', 'SUSPENDED']
+                                   || (request.resource.data.status == 'PENDING_REVIEW'
+                                       && request.resource.data.categoryId != resource.data.categoryId)))
+                              || (resource.data.status != 'ACTIVE'
+                                  && (request.resource.data.status in ['DRAFT', 'PENDING_REVIEW', 'SUSPENDED']
+                                      || (request.resource.data.status == 'ACTIVE'
+                                          && lineActive(uid, request.resource.data.categoryId))))));
         allow delete: if isOwner(uid) || isAdmin();
       }
 

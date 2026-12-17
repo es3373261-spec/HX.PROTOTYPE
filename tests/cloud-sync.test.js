@@ -132,3 +132,65 @@ test('migración local solo con el mismo correo, nunca por sesión ajena', () =>
   assert.equal(C.findLocalToMigrate(registry, 'uid-rebeca', 'Rebeca@Ejemplo.mx').id, 'local-rebeca');
   assert.equal(C.findLocalToMigrate(registry, 'uid-x', ''), null);
 });
+
+test('regresión: validación permanente, local viejo no degrada ACTIVE ni comisión', () => {
+  // Nube ACTIVE con comisión manual; copia local vieja en revisión sin comisión.
+  const local = rebecaLocal();
+  local.lines['mar-tours'].status = 'PENDING_REVIEW';
+  local.lines['mar-tours'].commissionPct = null;
+  local.services[0].status = 'PENDING_REVIEW';
+  local.services[0].commissionPct = null;
+  const cloudExisting = {
+    lines: { 'mar-tours': { status: 'ACTIVE', commissionPct: 10, activatedAt: '2026-12-16T20:33:00Z' } },
+    services: [{ id: local.services[0].id, status: 'ACTIVE', commissionPct: 12, activatedAt: '2026-12-16T20:33:00Z' }]
+  };
+  const { account } = C.prepareForFirstCloudSave(local, cloudExisting, false);
+  assert.equal(account.lines['mar-tours'].status, 'ACTIVE');
+  assert.equal(account.lines['mar-tours'].commissionPct, 10);
+  assert.equal(account.services[0].status, 'ACTIVE');
+  assert.equal(account.services[0].commissionPct, 12);
+  // Guardado del colaborador (perfil/platillos) conserva estatus y comisión en docs.
+  account.menuItems = [{ id: 'm1', name: 'Malteada', price: 99 }];
+  const docs = C.accountToCloudDocs(account, { uid: 'uid-rebeca' });
+  assert.equal(docs.lines['mar-tours'].status, 'ACTIVE');
+  assert.equal(docs.lines['mar-tours'].commissionPct, 10);
+  // Dueño no puede degradar ACTIVE a revisión; solo pausar. Admin sí decide.
+  const owner = { uid: 'uid-rebeca', isAdmin: false };
+  assert.equal(C.canOwnerSetStatus(owner, 'uid-rebeca', 'ACTIVE', 'PENDING_REVIEW', true), false);
+  assert.equal(C.canOwnerSetStatus(owner, 'uid-rebeca', 'ACTIVE', 'DRAFT', true), false);
+  assert.equal(C.canOwnerSetStatus(owner, 'uid-rebeca', 'ACTIVE', 'SUSPENDED', true), true);
+});
+
+test('regresión: admin solo sube cuentas de nube, no copias locales que cortaban el guardado', () => {
+  const registry = [
+    { id: 'local-vieja', email: 'rebeca@ejemplo.mx' },
+    { id: 'uid-rebeca', _existsInCloud: true },
+    { id: 'uid-admin', _existsInCloud: true },
+    { id: 'catalogo', _cloudPartial: true },
+    { id: 'cloud-issued-uid-rebeca' }
+  ];
+  assert.deepEqual(C.accountsToSave(registry, 'uid-admin', true).map(a => a.id), ['uid-rebeca', 'uid-admin']);
+  assert.deepEqual(C.accountsToSave(registry, 'uid-rebeca', false).map(a => a.id), ['uid-rebeca']);
+});
+
+test('regresión: aceptar en admin persiste tras recargar sesión simulada', () => {
+  const acc = rebecaLocal();
+  acc.lines['mar-tours'].status = 'PENDING_REVIEW';
+  acc.lines['mar-tours'].commissionPct = null;
+  assert.equal(H.adminReviewLine(acc, 'mar-tours', 'accept', { admin: 'One By Pro' }).ok, true);
+  H.setLineCommission(acc, 'mar-tours', 10);
+  const docs = C.accountToCloudDocs(acc, { uid: 'uid-rebeca' });
+  // Recarga: documentos nube -> cuenta, como al iniciar sesión de nuevo.
+  const reloaded = C.cloudDocsToAccount('uid-rebeca', {
+    user: docs.user, ally: docs.ally, lines: docs.lines, services: docs.services, media: docs.media, passes: []
+  });
+  assert.equal(reloaded.lines['mar-tours'].status, 'ACTIVE');
+  assert.equal(reloaded.lines['mar-tours'].commissionPct, 10);
+  assert.equal(reloaded.audit.length, 1);
+  // Reenviar la entrevista ya validada no la regresa a revisión.
+  const req = H.CATEGORY_REQUIREMENTS['mar-tours'];
+  for (const [f] of req.questions) reloaded.lines['mar-tours'].answers[f] = reloaded.lines['mar-tours'].answers[f] || 'dato';
+  for (const [f] of req.evidence) reloaded.lines['mar-tours'].evidence[f] = 'evidencia.jpg';
+  assert.equal(H.submitServiceLine(reloaded, 'mar-tours').ok, true);
+  assert.equal(reloaded.lines['mar-tours'].status, 'ACTIVE');
+});
