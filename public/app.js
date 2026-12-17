@@ -268,7 +268,7 @@
       interviewMessage: '',
       selectedOffer: null,
       mode: 'after',
-      glassTheme: 'night',
+      glassTheme: (() => { try { return localStorage.getItem('hx_glass_theme') === 'day' ? 'day' : 'night'; } catch (_) { return 'night'; } })(),
       nativeMode: IS_NATIVE,
       cloudEnabled: !!window.HX_CLOUD_ENABLED,
       cloudUser: null,
@@ -1035,7 +1035,7 @@
             <div class="relative flex items-center justify-center min-h-[44px]">
               <button id="acc-back-home" class="absolute left-0 w-10 h-10 rounded-full lg-fab flex items-center justify-center" aria-label="Volver al mapa">${ic('arrowLeft', 'w-4 h-4')}</button>
               <h2 class="font-bold text-base text-center">Cuenta</h2>
-              ${acc ? `<span class="absolute right-0 lg-pill px-2.5 py-1 rounded-full font-bold">${hasActive ? 'COLABORADOR' : isCollab ? 'EN REVISIÓN' : 'EXPLORADOR'}</span>` : ''}
+              ${acc ? `<span class="absolute right-0 lg-pill px-2.5 py-1 rounded-full font-bold">${state.cloudIsAdmin ? 'ADMINISTRADOR' : hasActive ? 'COLABORADOR' : isCollab ? 'EN REVISIÓN' : 'EXPLORADOR'}</span>` : ''}
             </div>
           </div>
           <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-10 space-y-3.5 text-xs">
@@ -1049,7 +1049,7 @@
                 <input id="profile-photo-input" type="file" accept="image/*" class="hidden" />
                 <div class="min-w-0 flex-1">
                   <div class="font-bold text-base truncate">${acc ? escHtml(acc.name) : 'Invitado'}</div>
-                  <div class="lg-muted">${acc ? (isCollab ? 'Colaborador' : 'Explorador') : 'Explora sin cuenta. Regístrate cuando quieras.'}</div>
+                  <div class="lg-muted">${acc ? (state.cloudIsAdmin ? 'Explorador · Administrador One By Pro' : isCollab ? 'Colaborador' : 'Explorador') : 'Explora sin cuenta. Regístrate cuando quieras.'}</div>
                 </div>
               </div>
               ${photo ? `<button id="profile-photo-remove" class="px-3.5 py-2 rounded-full lg-fab font-bold">Quitar foto</button>` : ''}
@@ -1096,6 +1096,16 @@
             <div class="space-y-1.5">
               <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Preferencias</div>
               <div class="lg-float-card rounded-3xl p-4 space-y-3">
+                <div class="flex items-center gap-3">
+                  <div class="flex-1 min-w-0">
+                    <div class="font-bold">Apariencia</div>
+                    <div class="lg-muted">Modo claro u oscuro, con liquid glass en ambos.</div>
+                  </div>
+                  <div class="flex rounded-full lg-fab p-1 shrink-0" role="group" aria-label="Apariencia">
+                    <button data-theme-choice="day" class="theme-choice-btn px-3.5 py-2 rounded-full font-bold ${state.glassTheme === 'day' ? 'lg-pill-active' : ''}" aria-pressed="${state.glassTheme === 'day'}">Claro</button>
+                    <button data-theme-choice="night" class="theme-choice-btn px-3.5 py-2 rounded-full font-bold ${state.glassTheme === 'night' ? 'lg-pill-active' : ''}" aria-pressed="${state.glassTheme === 'night'}">Oscuro</button>
+                  </div>
+                </div>
                 <div>
                   <div class="font-bold">Alergias alimentarias</div>
                   <div class="lg-muted">${allergies.length ? 'Seleccionaste ' + allergies.length + (allergies.length === 1 ? ' alergia: ' : ' alergias: ') + escHtml(allergies.join(', ')) + '.' : 'Sin alergias guardadas. Nada viene preseleccionado: tú eliges qué guardar en tu perfil.'}</div>
@@ -1116,6 +1126,14 @@
               </div>
             </div>
 
+            ${state.cloudIsAdmin ? `
+            <div class="lg-float-card rounded-3xl p-4 flex items-center gap-3">
+              <div class="flex-1 min-w-0">
+                <div class="font-bold">Modo administrador</div>
+                <div class="lg-muted">Panel One By Pro: cola de revisión, colaboradores y comisiones. Solo tu cuenta puede entrar.</div>
+              </div>
+              <button id="acc-admin-mode" class="px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">Cambiar a admin</button>
+            </div>` : `
             <div class="lg-float-card rounded-3xl p-4 flex items-center gap-3">
               <div class="flex-1 min-w-0">
                 <div class="font-bold">${isCollab ? 'Perfil de colaborador' : '¿Ofreces un servicio?'}</div>
@@ -1124,11 +1142,17 @@
                   : 'Únete como colaborador con la misma cuenta. Aura te entrevista después de registrarte.'}</div>
               </div>
               <button id="acc-collab-cta" class="px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">${isCollab ? 'Abrir mi panel' : 'Quiero colaborar'}</button>
-            </div>
+            </div>`}
           </div>
         `;
 
         document.getElementById('acc-back-home')?.addEventListener('click', () => setScreen('home'));
+        document.getElementById('acc-admin-mode')?.addEventListener('click', () => { if (state.cloudIsAdmin) setScreen('admin-review'); });
+        document.querySelectorAll('.theme-choice-btn').forEach(b => b.addEventListener('click', () => {
+          state.glassTheme = b.dataset.themeChoice === 'day' ? 'day' : 'night';
+          try { localStorage.setItem('hx_glass_theme', state.glassTheme); } catch (_) {}
+          renderPhones();
+        }));
         document.getElementById('acc-explore')?.addEventListener('click', () => setScreen('home'));
         document.getElementById('acc-open-auth')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
         document.getElementById('acc-open-login')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'login'; setScreen('auth'); });
