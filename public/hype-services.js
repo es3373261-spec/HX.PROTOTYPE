@@ -1037,6 +1037,78 @@
     account.menuItems = account.menuItems.filter(x => x.id !== itemId);
     return { ok: account.menuItems.length < before };
   }
+
+  // ===== Lectura automática de menú por foto (OCR en el navegador) =====
+  // Parser puro del texto OCR: nunca inventa nombre ni precio; lo dudoso
+  // queda marcado needsConfirm para revisión editable antes de guardar.
+  const MENU_SECTION_MAP = [
+    [/entrada|aperitivo|botana|snack/i, 'Entradas'],
+    [/marisco|ceviche|pescado|camaron/i, 'Mariscos'],
+    [/postre|sundae|helado|dulce/i, 'Postres'],
+    [/bebida|frappe|coffee|cafe|malteada|frozen|jugo|refresco|licuado/i, 'Bebidas'],
+    [/plato fuerte|hamburguesa|hot ?dog|combo|taco|pizza|pasta|pollo|carne/i, 'Platos fuertes']
+  ];
+  function normalizeDishName(name) {
+    return String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function menuSectionCategory(line) {
+    const clean = line.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (clean.length < 3) return null;
+    const letters = clean.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '');
+    const upper = letters === letters.toUpperCase();
+    const hit = MENU_SECTION_MAP.find(([re]) => re.test(clean));
+    if (hit && (upper || clean.split(' ').length <= 2)) return hit[1];
+    if (upper && clean.split(' ').length <= 4) return 'Otros';
+    return null;
+  }
+  function parseMenuOcrText(text) {
+    const items = [];
+    let category = 'Otros';
+    for (const rawLine of String(text || '').split(/\r?\n/)) {
+      let line = rawLine.replace(/^[\s•·\-*]+/, '').replace(/\s+/g, ' ').trim();
+      if (!line || line.length < 3) continue;
+      if (/^(menu|menú|precios?|mxn|iva incluido|tel|www\.|@)/i.test(line)) continue;
+      if ((line.match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g) || []).length < 2) continue;
+      // Precio al final: $189, 189.00, 189, S189 (OCR confunde $ con S)
+      const priceMatch = line.match(/(?:\$|S)?\s*(\d{1,4}(?:[.,]\d{2})?)\s*(?:mxn|pesos)?\s*$/i);
+      let price = 0; let name = line;
+      if (priceMatch && /[\$S]|\.\d{2}|,\d{2}/.test(priceMatch[0]) || (priceMatch && Number(priceMatch[1]) >= 20)) {
+        price = Number(priceMatch[1].replace(',', '.'));
+        name = line.slice(0, priceMatch.index).replace(/[\s.·\-–—:]+$/, '').trim();
+      }
+      if (!(price > 0)) {
+        const section = menuSectionCategory(line);
+        if (section) { category = section; continue; }
+        // Sin precio: posible platillo por confirmar solo si parece nombre corto,
+        // no descripción larga ni frase.
+        const words = name.split(' ');
+        if (words.length >= 1 && words.length <= 6 && name.length >= 3 && !/[.!?]$/.test(name)) {
+          items.push({ name, price: 0, category, needsConfirm: true, raw: rawLine.trim() });
+        }
+        continue;
+      }
+      if (name.length < 2) continue;
+      items.push({ name, price, category, needsConfirm: false, raw: rawLine.trim() });
+    }
+    return items;
+  }
+  // Guarda platillos leídos sin duplicar: dedupe por nombre normalizado
+  // contra los existentes y dentro del mismo lote.
+  function importMenuItems(account, items) {
+    ensureAccountShape(account);
+    const seen = new Set(account.menuItems.map(m => normalizeDishName(m.name)));
+    let added = 0, skippedDuplicates = 0, skippedInvalid = 0;
+    for (const input of items || []) {
+      const key = normalizeDishName(input && input.name);
+      if (!key || !(Number(input.price) > 0)) { skippedInvalid++; continue; }
+      if (seen.has(key)) { skippedDuplicates++; continue; }
+      const res = addMenuItem(account, input);
+      if (res.ok) { seen.add(key); added++; } else skippedInvalid++;
+    }
+    return { added, skippedDuplicates, skippedInvalid };
+  }
+
   // Platillos visibles al explorador solo con línea Mesas y Clubes ACTIVE.
   function publicMenuItems(account) {
     if (!account) return [];
@@ -1092,6 +1164,7 @@
     BASE_ALLERGIES,
     ensureAccountShape,
     MENU_CATEGORIES, addMenuItem, updateMenuItem, removeMenuItem, publicMenuItems,
+    parseMenuOcrText, importMenuItems, normalizeDishName,
     validateServiceInput,
     serviceStatusFor,
     addService,

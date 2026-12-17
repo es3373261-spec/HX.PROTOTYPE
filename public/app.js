@@ -339,7 +339,8 @@
       marketingChecked: false, // 'terminos' | 'privacidad' | 'contrato-aliado' // 'ally' | 'dashboard' | 'interview' | 'explorer'
       interviewMessage: '',
       interviewStep: null, interviewFurthest: 0, interviewEditReturn: null, chatScrollBottom: false, interviewAdding: false,
-      menuDraft: { name: '', desc: '', price: '', category: 'Platos fuertes', photo: '' }, editingMenuId: '', menuError: '',
+      menuDraft: { name: '', desc: '', price: '', category: 'Platos fuertes', photo: '' }, editingMenuId: '', menuError: '', menuNotice: '',
+      menuOcr: { status: 'idle', progress: 0, items: [], message: '' },
       selectedOffer: null,
       mode: 'after',
       glassTheme: (() => { try { return localStorage.getItem('hx_glass_theme') === 'day' ? 'day' : 'night'; } catch (_) { return 'night'; } })(),
@@ -606,6 +607,55 @@
         img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
         img.src = url;
       });
+    }
+
+    // OCR de menú en el navegador: Tesseract.js se carga solo al usarlo.
+    let tesseractPromise = null;
+    function loadTesseract() {
+      if (window.Tesseract) return Promise.resolve(window.Tesseract);
+      if (!tesseractPromise) {
+        tesseractPromise = new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+          script.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('ocr-load'));
+          script.onerror = () => reject(new Error('ocr-load'));
+          document.head.appendChild(script);
+        });
+      }
+      return tesseractPromise;
+    }
+    async function runMenuOcr(file, account) {
+      state.menuOcr = { status: 'loading', progress: 0, items: [], message: 'Preparando lectura…' };
+      state.menuError = ''; state.menuNotice = '';
+      renderAfterPhone();
+      try {
+        const Tesseract = await loadTesseract();
+        const logger = (m) => {
+          if (m && typeof m.progress === 'number') {
+            state.menuOcr.progress = Math.round(m.progress * 100);
+            state.menuOcr.message = m.status === 'recognizing text' ? 'Leyendo tu menú…' : 'Preparando lectura…';
+            const bar = document.getElementById('menu-ocr-bar');
+            const label = document.getElementById('menu-ocr-label');
+            if (bar) bar.style.width = state.menuOcr.progress + '%';
+            if (label) label.textContent = state.menuOcr.message + ' ' + state.menuOcr.progress + '%';
+          }
+        };
+        let result;
+        try { result = await Tesseract.recognize(file, 'spa', { logger }); }
+        catch (_) { result = await Tesseract.recognize(file, 'eng', { logger }); }
+        const text = (result && result.data && result.data.text) || '';
+        const items = H.parseMenuOcrText(text);
+        if (!items.length) {
+          state.menuOcr = { status: 'error', progress: 0, items: [],
+            message: 'No se detectaron platillos en la foto. Quedó guardada como referencia; prueba con una foto más nítida y derecha, o agrega los platillos manualmente.' };
+        } else {
+          state.menuOcr = { status: 'review', progress: 100, items, message: '' };
+        }
+      } catch (_) {
+        state.menuOcr = { status: 'error', progress: 0, items: [],
+          message: 'No se pudo leer la foto en este momento. Quedó guardada como referencia y puedes agregar los platillos manualmente.' };
+      }
+      renderAfterPhone();
     }
 
     const promos = [
@@ -2378,6 +2428,7 @@
               <div class="lg-muted">2 · Tus platillos se registran aquí, uno por uno. Se muestran en tu ficha cuando el restaurante esté validado.</div>
             </div>
             ${state.menuError ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.menuError)}</div>` : ''}
+            ${state.menuNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.menuNotice)}</div>` : ''}
             <div class="lg-float-card rounded-3xl p-4 space-y-3">
               <div class="font-bold text-sm">${state.editingMenuId ? 'Editar platillo' : 'Agregar platillo'}</div>
               <label class="block space-y-1"><span class="font-semibold">Nombre</span>
@@ -2403,13 +2454,47 @@
               </div>
             </div>
             <div class="lg-float-card rounded-3xl p-4 space-y-3">
-              <div class="font-bold text-sm">¿Prefieres subir la foto de tu menú impreso?</div>
-              <div class="lg-muted">Queda guardada como referencia de tu menú, sin duplicarlo. Los platillos de arriba son los que ve el explorador.</div>
+              <div class="font-bold text-sm">Foto de tu menú impreso</div>
+              <div class="lg-muted">Léelo automáticamente y revisa los platillos antes de guardarlos, o déjala solo como referencia. No se duplica tu menú.</div>
               ${mesasLine.evidence.menuPhoto ? `<div class="font-semibold">Foto guardada: ${escHtml(mesasLine.evidence.menuPhoto)}</div>` : ''}
-              <label class="block w-full py-3 rounded-full lg-fab font-bold text-center cursor-pointer">
-                Cargar foto del menú
-                <input id="menu-photo-menu-input" type="file" accept="image/*" class="hidden" />
-              </label>
+              ${state.menuOcr.status === 'loading' ? `
+                <div class="space-y-2" role="status" aria-live="polite">
+                  <div id="menu-ocr-label" class="font-semibold">${escHtml(state.menuOcr.message)} ${state.menuOcr.progress}%</div>
+                  <div class="h-2.5 rounded-full lg-fab overflow-hidden"><div id="menu-ocr-bar" class="h-full rounded-full" style="width:${state.menuOcr.progress}%; background:var(--foreground); transition:width .3s"></div></div>
+                  <div class="lg-muted">La primera lectura descarga el lector y puede tardar un poco. No cierres esta pantalla.</div>
+                </div>` : `
+                <label class="block w-full py-3 rounded-full lg-pill-active font-bold text-center cursor-pointer">
+                  Leer menú desde foto
+                  <input id="menu-ocr-input" type="file" accept="image/*" class="hidden" />
+                </label>
+                <label class="block w-full py-3 rounded-full lg-fab font-bold text-center cursor-pointer">
+                  Solo guardar foto como referencia
+                  <input id="menu-photo-menu-input" type="file" accept="image/*" class="hidden" />
+                </label>`}
+              ${state.menuOcr.status === 'error' ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.menuOcr.message)}</div>` : ''}
+              ${state.menuOcr.status === 'review' ? `
+                <div class="space-y-2">
+                  <div class="font-bold">Revisa lo leído (${state.menuOcr.items.length})</div>
+                  <div class="lg-muted">Corrige nombre, precio o categoría. Los marcados por confirmar necesitan precio para guardarse. Nada se guarda hasta que confirmes.</div>
+                  ${state.menuOcr.items.map((it, i) => `
+                    <div class="lg-fab rounded-2xl p-3 space-y-2">
+                      <div class="flex items-center gap-2">
+                        <input data-ocr-name="${i}" value="${escHtml(it.name)}" class="ocr-name flex-1 min-w-0 lg-float-card rounded-xl px-3 py-2 outline-none font-semibold" autocomplete="off" aria-label="Nombre del platillo" />
+                        <button data-ocr-remove="${i}" class="ocr-remove w-9 h-9 rounded-full lg-float-card font-bold shrink-0" aria-label="Quitar renglón">×</button>
+                      </div>
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-semibold">$</span>
+                        <input data-ocr-price="${i}" type="number" min="1" inputmode="decimal" value="${it.price || ''}" placeholder="Precio" class="ocr-price w-24 lg-float-card rounded-xl px-3 py-2 outline-none font-semibold" aria-label="Precio MXN" />
+                        <button data-ocr-cat="${i}" class="ocr-cat px-3 py-2 rounded-full lg-float-card font-bold">${escHtml(it.category)}</button>
+                        ${it.needsConfirm || !(it.price > 0) ? '<span class="font-bold" style="color:#C2410C">Por confirmar</span>' : ''}
+                      </div>
+                    </div>`).join('')}
+                  <button id="menu-ocr-add" class="w-full py-2.5 rounded-full lg-fab font-bold">Agregar renglón manual</button>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button id="menu-ocr-cancel" class="py-3 rounded-full lg-fab font-bold">Cancelar</button>
+                    <button id="menu-ocr-confirm" class="py-3 rounded-full lg-pill-active font-bold">Guardar platillos</button>
+                  </div>
+                </div>` : ''}
             </div>
             ${myAccount.menuItems.length ? H.MENU_CATEGORIES.filter(c => myAccount.menuItems.some(m => m.category === c)).map(c => `
               <div class="space-y-2">
@@ -2533,6 +2618,52 @@
           document.getElementById('menu-photo-menu-input')?.addEventListener('change', (e) => {
             const file = e.target.files?.[0];
             if (file) H.addLineEvidence(myAccount, 'mesas-clubes', 'menuPhoto', file.name);
+            savePartnerRegistry(); renderAfterPhone();
+          });
+          document.getElementById('menu-ocr-input')?.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            H.addLineEvidence(myAccount, 'mesas-clubes', 'menuPhoto', file.name);
+            savePartnerRegistry();
+            runMenuOcr(file, myAccount);
+          });
+          const syncOcrItems = () => {
+            box.querySelectorAll('.ocr-name').forEach(inp => {
+              const it = state.menuOcr.items[Number(inp.dataset.ocrName)];
+              if (it) it.name = inp.value;
+            });
+            box.querySelectorAll('.ocr-price').forEach(inp => {
+              const it = state.menuOcr.items[Number(inp.dataset.ocrPrice)];
+              if (it) { it.price = Number(inp.value) || 0; it.needsConfirm = !(it.price > 0); }
+            });
+          };
+          box.querySelectorAll('.ocr-remove').forEach(b => b.addEventListener('click', () => {
+            syncOcrItems();
+            state.menuOcr.items.splice(Number(b.dataset.ocrRemove), 1);
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('.ocr-cat').forEach(b => b.addEventListener('click', () => {
+            syncOcrItems();
+            const it = state.menuOcr.items[Number(b.dataset.ocrCat)];
+            if (it) it.category = H.MENU_CATEGORIES[(H.MENU_CATEGORIES.indexOf(it.category) + 1) % H.MENU_CATEGORIES.length];
+            renderAfterPhone();
+          }));
+          document.getElementById('menu-ocr-add')?.addEventListener('click', () => {
+            syncOcrItems();
+            state.menuOcr.items.push({ name: '', price: 0, category: 'Otros', needsConfirm: true });
+            renderAfterPhone();
+          });
+          document.getElementById('menu-ocr-cancel')?.addEventListener('click', () => {
+            state.menuOcr = { status: 'idle', progress: 0, items: [], message: '' };
+            renderAfterPhone();
+          });
+          document.getElementById('menu-ocr-confirm')?.addEventListener('click', () => {
+            syncOcrItems();
+            const res = H.importMenuItems(myAccount, state.menuOcr.items);
+            state.menuOcr = { status: 'idle', progress: 0, items: [], message: '' };
+            state.menuNotice = res.added + (res.added === 1 ? ' platillo guardado' : ' platillos guardados')
+              + (res.skippedDuplicates ? ' · ' + res.skippedDuplicates + ' ya existían y se omitieron' : '')
+              + (res.skippedInvalid ? ' · ' + res.skippedInvalid + ' sin precio o nombre, por confirmar' : '') + '.';
             savePartnerRegistry(); renderAfterPhone();
           });
           document.getElementById('menu-cancel')?.addEventListener('click', () => {
