@@ -510,18 +510,41 @@
           ${item.badge ? `<span class="hx-nav-badge">${item.badge}</span>` : ''}
         </button>`).join('')}</nav>`;
     }
-    function hxRailHtml() {
+    function hxThemeButtonHtml() {
+      return `<button type="button" class="hx-top-btn" data-hx-control="theme" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>`;
+    }
+    function hxAccountModes() {
       const acc = currentAccount();
-      const initials = state.screen === 'admin-review' ? 'A'
-        : acc ? (acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX') : 'HX';
-      const switchLabel = state.screen === 'admin-review' ? 'Cambiar a Explorador'
-        : state.cloudIsAdmin ? 'Cambiar a Administrador' : 'Cambiar a Explorador';
-      return `<aside class="hx-rail" aria-label="Controles">
-        <div class="hx-rail-spacer"></div>
-        <button type="button" data-hx-rail="theme" class="hx-rail-btn" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>
-        <button type="button" data-hx-rail="switch" class="hx-rail-btn hx-switch-btn" aria-label="${switchLabel}" title="${switchLabel}">${ic('swap', 'w-5 h-5')}</button>
-        <button type="button" data-hx-rail="avatar" class="hx-rail-avatar" aria-label="Cuenta" title="Cuenta">${acc && acc.profile && acc.profile.photo && state.screen !== 'admin-review' ? `<img src="${acc.profile.photo}" alt="" />` : escHtml(initials)}</button>
-      </aside>`;
+      if (state.cloudIsAdmin) {
+        return [
+          { id: 'explorer', label: 'Explorador', active: state.screen !== 'admin-review' },
+          { id: 'admin', label: 'Administrador', active: state.screen === 'admin-review' }
+        ];
+      }
+      const isCollab = acc && (Object.keys(acc.lines || {}).length > 0 || (acc.services || []).length > 0);
+      if (!isCollab) return [];
+      const inCollab = ['partner-dashboard', 'partner-interview'].includes(state.screen)
+        || (state.screen === 'account' && (state.accountViewMode || 'Colaborador') === 'Colaborador');
+      return [
+        { id: 'explorer', label: 'Explorador', active: !inCollab },
+        { id: 'collaborator', label: 'Colaborador', active: inCollab }
+      ];
+    }
+    function hxProfileHtml(btnClass, menuAlign) {
+      const acc = currentAccount();
+      const modes = hxAccountModes();
+      const inner = state.screen === 'admin-review' ? 'A'
+        : acc && acc.profile && acc.profile.photo ? `<img src="${acc.profile.photo}" alt="" />`
+        : acc ? escHtml(acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX')
+        : ic('user', 'w-4 h-4');
+      const menu = state.modeMenuOpen && modes.length ? `
+        <div class="hx-profile-menu lg-float-island ${menuAlign === 'left' ? 'is-left' : ''}" role="menu" aria-label="Cambiar modo de cuenta">
+          ${modes.map(m => `<button type="button" data-profile-mode="${m.id}" class="hx-profile-menu-item ${m.active ? 'lg-pill-active' : ''}" role="menuitem" aria-current="${m.active}">${m.label}</button>`).join('')}
+        </div>` : '';
+      return `<span class="hx-profile-wrap">
+        <button type="button" data-hx-profile class="${btnClass || 'hx-avatar'}" title="Cuenta" aria-label="${modes.length ? 'Cuenta, cambiar modo' : 'Cuenta'}" ${modes.length ? `aria-haspopup="menu" aria-expanded="${state.modeMenuOpen}"` : ''}>${inner}</button>
+        ${menu}
+      </span>`;
     }
     function hxNavItems() {
       const acc = currentAccount();
@@ -581,11 +604,12 @@
       const nav = hxNavItems();
       const items = nav.items.map(item => ({ ...item, id: item.id }));
       // hxBottomNavHtml compara contra activeId cuando existe.
-      return hxRailHtml() + `<div class="hx-bottom-nav-wrap">${hxBottomNavHtml(items.map(item => ({ ...item, _active: nav.active === item.activeId })), '__none__')}</div>`;
+      return `<div class="hx-bottom-nav-wrap">${hxBottomNavHtml(items.map(item => ({ ...item, _active: nav.active === item.activeId })), '__none__')}</div>`;
     }
     function hxGoNav(id) {
       const [mode, dest] = String(id).split(':');
       state.auraOpen = false;
+      state.modeMenuOpen = false;
       if (mode === 'admin') {
         state.adminSection = dest;
         if (state.screen !== 'admin-review') setScreen('admin-review'); else renderAfterPhone();
@@ -616,19 +640,32 @@
     }
     function bindHxChrome(root) {
       root.querySelectorAll('[data-hx-nav]').forEach(b => b.addEventListener('click', () => hxGoNav(b.dataset.hxNav)));
-      root.querySelectorAll('[data-hx-rail]').forEach(b => b.addEventListener('click', () => {
-        const action = b.dataset.hxRail;
-        if (action === 'theme') {
-          state.glassTheme = state.glassTheme === 'day' ? 'night' : 'day';
-          try { localStorage.setItem('hx_glass_theme', state.glassTheme); } catch (_) {}
-          renderPhones();
-        } else if (action === 'switch') {
-          if (state.screen === 'admin-review') adminReturnToExplorer();
-          else if (state.cloudIsAdmin) setScreen('admin-review');
-          else { state.accountMode = 'explorador'; setScreen('home'); }
-        } else if (state.screen === 'admin-review') setScreen('account');
-        else if (currentAccount()) setScreen('account');
+      root.querySelectorAll('[data-hx-control="theme"]').forEach(b => b.addEventListener('click', () => {
+        state.glassTheme = state.glassTheme === 'day' ? 'night' : 'day';
+        try { localStorage.setItem('hx_glass_theme', state.glassTheme); } catch (_) {}
+        renderPhones();
+      }));
+      root.querySelectorAll('[data-hx-profile]').forEach(b => b.addEventListener('click', () => {
+        if (hxAccountModes().length) { state.modeMenuOpen = !state.modeMenuOpen; renderAfterPhone(); }
+        else if (currentAccount() || state.screen === 'admin-review') setScreen('account');
         else { state.authIntent = 'explorer'; setScreen('auth'); }
+      }));
+      root.querySelectorAll('[data-profile-mode]').forEach(b => b.addEventListener('click', () => {
+        const mode = b.dataset.profileMode;
+        state.modeMenuOpen = false;
+        if (mode === 'admin' && state.cloudIsAdmin) { setScreen('admin-review'); return; }
+        if (mode === 'collaborator') {
+          const acc = currentAccount();
+          const hasActive = acc && (Object.values(acc.lines || {}).some(l => l.status === 'ACTIVE') || (acc.services || []).some(svc => svc.status === 'ACTIVE'));
+          state.accountViewMode = 'Colaborador';
+          state.accountMode = 'aliado';
+          setScreen(hasActive || (acc && acc.services.length) ? 'partner-dashboard' : 'partner-interview');
+          return;
+        }
+        state.accountViewMode = 'Explorador';
+        state.accountMode = 'explorador';
+        if (state.screen === 'admin-review') adminReturnToExplorer();
+        else setScreen('home');
       }));
     }
 
@@ -1510,32 +1547,14 @@
         const reservas = acc ? acc.passes.filter(ps => ps.categoryId !== 'movilidad') : [];
         const viajes = acc ? acc.passes.filter(ps => ps.categoryId === 'movilidad') : [];
         box.innerHTML = `
-          <div class="px-3 pt-3 pb-1 shrink-0 z-10">
-            <div class="relative flex items-center min-h-[44px] gap-2.5">
-              <span class="flex-1"></span>
-              ${acc ? (state.cloudIsAdmin ? `
-              <div class="ml-auto relative">
-                <button id="acc-mode-btn" class="lg-pill px-3 py-1.5 rounded-full font-bold text-[11px] inline-flex items-center gap-1" aria-haspopup="menu" aria-expanded="${state.modeMenuOpen}">Explorador ${ic('chevronDown', 'w-3 h-3')}</button>
-                ${state.modeMenuOpen ? `
-                <div class="absolute right-0 top-full mt-1.5 lg-float-island rounded-2xl p-1.5 w-40 z-20" role="menu">
-                  <button id="acc-mode-explorer" class="w-full text-left px-3 py-2 rounded-xl font-bold lg-pill-active" role="menuitem">Explorador</button>
-                  <button id="acc-mode-admin" class="w-full text-left px-3 py-2 rounded-xl font-bold" role="menuitem">Administrador</button>
-                </div>` : ''}
-              </div>` : isCollab ? (() => {
-                const modeLabel = state.accountViewMode || 'Colaborador';
-                const modeColor = modeLabel === 'Colaborador' ? (hasActive ? '#12805c' : '#d70015') : 'inherit';
-                return `<button id="acc-view-mode-btn" class="ml-auto lg-pill px-3.5 py-1.5 rounded-full font-bold text-[11px]" style="color:${modeColor}" aria-label="Cambiar entre Explorador y Colaborador">${modeLabel}</button>`;
-              })() : `<span class="ml-auto lg-pill px-3 py-1.5 rounded-full font-bold text-[11px]">EXPLORADOR</span>`) : ''}
-            </div>
-          </div>
           <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3 text-xs hx-content">
             ${state.accountNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.accountNotice)}</div>` : ''}
             <div class="lg-float-card rounded-3xl p-4 space-y-3.5">
               <div class="flex items-center gap-3.5">
-                <button id="profile-avatar-btn" class="avatar-cam-btn" aria-label="${photo ? 'Cambiar foto de perfil desde tu dispositivo' : 'Subir foto de perfil desde tu dispositivo'}">
-                  ${photo ? `<img class="avatar-photo" src="${photo}" alt="" />` : `<span>${escHtml(initials)}</span>`}
-                  <span class="cam-badge">${ic('camera', 'w-4 h-4')}</span>
-                </button>
+                <span class="hx-account-avatar-wrap">
+                  ${hxProfileHtml('avatar-cam-btn', 'left')}
+                  <button type="button" id="profile-photo-btn" class="cam-badge" aria-label="${photo ? 'Cambiar foto de perfil desde tu dispositivo' : 'Subir foto de perfil desde tu dispositivo'}">${ic('camera', 'w-4 h-4')}</button>
+                </span>
                 <input id="profile-photo-input" type="file" accept="image/*" class="hidden" />
                 <div class="min-w-0 flex-1">
                   <div class="font-bold text-base truncate">${acc ? escHtml(acc.name) : 'Invitado'}</div>
@@ -1621,22 +1640,6 @@
           </div>
         `;
 
-        document.getElementById('acc-back-home')?.addEventListener('click', () => setScreen('home'));
-        document.getElementById('acc-mode-btn')?.addEventListener('click', () => { state.modeMenuOpen = !state.modeMenuOpen; renderAfterPhone(); });
-        document.getElementById('acc-mode-explorer')?.addEventListener('click', () => { state.modeMenuOpen = false; renderAfterPhone(); });
-        document.getElementById('acc-view-mode-btn')?.addEventListener('click', () => {
-          const current = state.accountViewMode || 'Colaborador';
-          if (current === 'Colaborador') {
-            state.accountViewMode = 'Explorador';
-            state.accountMode = 'explorador';
-            setScreen('home');
-          } else {
-            state.accountViewMode = 'Colaborador';
-            state.accountMode = 'aliado';
-            setScreen(hasActive || (acc && acc.services.length) ? 'partner-dashboard' : 'partner-interview');
-          }
-        });
-        document.getElementById('acc-mode-admin')?.addEventListener('click', () => { state.modeMenuOpen = false; if (state.cloudIsAdmin) setScreen('admin-review'); });
         document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
           state.glassTheme = state.glassTheme === 'day' ? 'night' : 'day';
           try { localStorage.setItem('hx_glass_theme', state.glassTheme); } catch (_) {}
@@ -1646,7 +1649,7 @@
         document.getElementById('acc-open-auth')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
         document.getElementById('acc-open-login')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'login'; setScreen('auth'); });
         document.getElementById('profile-toggle')?.addEventListener('click', () => { state.profileOpen = !state.profileOpen; renderAfterPhone(); });
-        document.getElementById('profile-avatar-btn')?.addEventListener('click', () => document.getElementById('profile-photo-input')?.click());
+        document.getElementById('profile-photo-btn')?.addEventListener('click', () => document.getElementById('profile-photo-input')?.click());
         document.getElementById('profile-photo-input')?.addEventListener('change', async (e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
@@ -1734,20 +1737,20 @@
         const statusChip = (st) => `<span class="hx-status ${st === 'ACTIVE' || st === 'Activo' ? 'is-active' : st === 'PENDING_REVIEW' || st === 'En revisión' ? 'is-review' : ''}">${hxStatusLabel(st)}</span>`;
         const adminHeader = () => `
           <div class="px-3 pt-3 pb-1 shrink-0 z-10">
+            <div class="hx-admin-title lg-float-island" aria-hidden="true"><strong>HYPE</strong> <span>XPERIENCE</span></div>
             <div class="hx-topbar">
               <label class="hx-search">${ic('search', 'w-4 h-4')}<input id="admin-search" type="search" value="${escHtml(state.adminQuery)}" placeholder="Buscar colaborador, negocio, categoría o zona" autocomplete="off" aria-label="Buscar en administrador" />
               ${state.adminQuery ? `<button type="button" id="admin-search-clear" class="hx-search-clear" aria-label="Limpiar búsqueda">${ic('close', 'w-3.5 h-3.5')}</button>` : ''}</label>
-              <button type="button" class="hx-top-btn" data-hx-rail="theme" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>
-              <button type="button" class="hx-top-btn hx-switch-btn" data-hx-rail="switch" aria-label="Cambiar a Explorador" title="Cambiar a Explorador">${ic('swap', 'w-5 h-5')}</button>
-              <span class="hx-avatar" aria-label="Administrador">A</span>
+              ${hxThemeButtonHtml()}
+              ${hxProfileHtml('hx-avatar')}
             </div>
           </div>`;
         const header = (title, sub, showTitle) => `
           <div class="px-3 pt-3 pb-1 shrink-0 z-10">
             <div class="hx-topbar hx-topbar-context">
               <div class="min-w-0 flex-1">${showTitle ? `<div class="font-bold truncate">${title}</div>` : ''}<div class="lg-muted text-xs truncate">${sub}</div></div>
-              <button type="button" class="hx-top-btn" data-hx-rail="theme" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>
-              <button type="button" class="hx-top-btn hx-switch-btn" data-hx-rail="switch" aria-label="${state.cloudIsAdmin ? 'Cambiar a Administrador' : 'Cambiar a Explorador'}" title="${state.cloudIsAdmin ? 'Cambiar a Administrador' : 'Cambiar a Explorador'}">${ic('swap', 'w-5 h-5')}</button>
+              ${hxThemeButtonHtml()}
+              ${hxProfileHtml('hx-avatar')}
             </div>
           </div>`;
 
@@ -1757,8 +1760,8 @@
           const allyMode = state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard';
           box.innerHTML = `
             <div class="px-3 pt-3 pb-1 shrink-0 z-10"><div class="hx-topbar hx-topbar-context"><span class="flex-1"></span>
-              <button type="button" class="hx-top-btn" data-hx-rail="theme" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>
-              <button type="button" class="hx-top-btn hx-switch-btn" data-hx-rail="switch" aria-label="Cambiar a Explorador" title="Cambiar a Explorador">${ic('swap', 'w-5 h-5')}</button>
+              ${hxThemeButtonHtml()}
+              ${hxProfileHtml('hx-avatar')}
             </div></div>
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
               ${state.intent ? `<div class="lg-float-card rounded-2xl p-3.5">
@@ -4456,20 +4459,14 @@
         <div class="absolute z-[401] pointer-events-none w-7 h-7 rounded-full lg-fab flex items-center justify-center font-bold text-xs" style="left:${state.taxiDestPin[0]}%;top:${state.taxiDestPin[1]}%;transform:translate(-50%,-100%)">B</div>` : '';
 
       uiLayer.innerHTML = `
-        ${hxRailHtml()}
         <div class="px-3 pt-3 pointer-events-none space-y-2">
           <div class="flex items-center gap-1.5 pointer-events-none">
             <button id="live-gps-fab" class="${state.usingLiveGps ? 'lg-pill-active w-9' : 'lg-float-island w-9'} h-9 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 pointer-events-auto active:scale-95 transition" title="${state.usingLiveGps ? 'Ubicación activa · tocar para apagar' : 'Usar mi ubicación'}" aria-label="${state.usingLiveGps ? 'Apagar ubicación' : 'Usar mi ubicación'}" aria-pressed="${state.usingLiveGps}">
               <span class="relative inline-flex">${ic('pin', 'w-4 h-4')}${state.usingLiveGps ? '' : '<span class="absolute left-1/2 top-1/2 w-5 h-[2px] rounded-full" style="background:currentColor;transform:translate(-50%,-50%) rotate(-45deg)"></span>'}</span>
             </button>
-            <div class="flex-1"></div>
-            <button id="go-account-btn" class="hx-home-avatar pointer-events-auto" title="Cuenta" aria-label="Cuenta">
-              ${hasSession && acc.profile && acc.profile.photo
-                ? `<img src="${acc.profile.photo}" alt="" class="w-full h-full rounded-full object-cover" />`
-                : hasSession
-                  ? `<span>${escHtml((acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX'))}</span>`
-                  : ic('user', 'w-4 h-4')}
-            </button>
+            <div class="flex-1 flex justify-center pointer-events-none"><div class="hx-home-title lg-float-island rounded-full" aria-hidden="true"><strong>HYPE</strong> <span>XPERIENCE</span></div></div>
+            <span class="pointer-events-auto">${hxThemeButtonHtml()}</span>
+            <span class="pointer-events-auto">${hxProfileHtml('hx-home-avatar')}</span>
           </div>
         </div>
         <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
@@ -4477,7 +4474,7 @@
           ${driverCard}
           ${destCard}
           ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${escHtml(state.searchFeedback)}</div>` : ''}
-          ${state.auraOpen ? auraCardHtml(hasSession) : `<div class="hx-home-title lg-float-island rounded-full pointer-events-none" aria-hidden="true"><strong>HYPE</strong> <span>XPERIENCE</span></div>`}
+          ${state.auraOpen ? auraCardHtml(hasSession) : ''}
           <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2 pointer-events-auto">
             <button id="aura-symbol-btn" class="aura-symbol-btn ${state.auraOpen ? 'open' : ''} ${state.intent && !state.auraOpen ? 'has-intent' : ''}"
               aria-expanded="${state.auraOpen}" aria-label="${state.auraOpen ? 'Cerrar chat de Aura' : 'Abrir chat de Aura'}">${ic('sparkles', 'w-5 h-5')}</button>
@@ -4501,7 +4498,6 @@
       const qa = (sel) => uiLayer.querySelectorAll(sel);
 
       bindHxChrome(uiLayer);
-      q('#go-account-btn')?.addEventListener('click', () => setScreen('account'));
       q('#recenter-map-fab')?.addEventListener('click', () => {
         const pins = window.HypeServices.mapPins(state.partnerRegistry);
         if (pins.length) {

@@ -93,13 +93,24 @@ test('rediseño: píldora negra, activo expandido, sin títulos duplicados ni ma
   assert.match(app, /hx-bottom-nav/);
   assert.match(app, /adminSection: 'pendientes'/); // flujo 4 v2: Pendientes es la entrada
   for (const label of ['Resumen', 'Expediente', 'Operación', 'Corte', 'Pendientes']) assert.match(app, new RegExp(label));
-  assert.match(app, /hx-home-title lg-float-island/); // título flotante sobre el buscador (Pedro 2026-12-18)
+  // Título: arriba en el mapa inicial, sobre el buscador solo en admin (Pedro 2026-12-18 16:32)
+  assert.match(app, /flex-1 flex justify-center[^>]*><div class="hx-home-title lg-float-island/);
+  assert.match(app, /hx-admin-title lg-float-island[\s\S]{0,400}id="admin-search"/);
+  assert.equal((app.match(/hx-home-title/g) || []).length, 1);
+  assert.equal((app.match(/hx-admin-title/g) || []).length, 1);
   assert.match(css, /\.hx-bottom-nav \{[^}]*rgba\(0,0,0/);
   assert.match(css, /\.hx-bottom-nav-btn\.is-active \{[^}]*rgba\(255,255,255/);
   assert.match(css, /\.hx-nav-label \{[^}]*max-width: 0/);
   assert.match(css, /\.hx-bottom-nav-btn\.is-active \.hx-nav-label \{[^}]*opacity: 1/);
-  assert.match(css, /@media \(min-width: 900px\) \{[\s\S]*\.hx-rail/);
-  assert.doesNotMatch(app, /data-hx-rail="brand"/);
+  // Sin rail lateral ni botón de flechas: tema y perfil una sola vez por pantalla
+  assert.doesNotMatch(app, /hx-rail|data-hx-rail|hx-switch-btn/);
+  assert.doesNotMatch(css, /\.hx-rail/);
+  assert.equal((app.match(/class="hx-top-btn" data-hx-control="theme"/g) || []).length, 1); // solo en hxThemeButtonHtml
+  assert.match(app, /function hxProfileHtml/);
+  assert.match(app, /data-profile-mode="\$\{m\.id\}"/);
+  assert.match(app, /label: 'Administrador'/);
+  assert.match(app, /label: 'Colaborador'/);
+  assert.match(css, /\.hx-profile-menu\{/);
 });
 
 test('rediseño: aceptar y declinar comparten diseño, solo cambia verde/rojo', () => {
@@ -112,8 +123,8 @@ test('rediseño: aceptar y declinar comparten diseño, solo cambia verde/rojo', 
 });
 
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20261218b/);
-  assert.match(index, /app\.js\?v=20261218b/);
+  assert.match(index, /styles\.css\?v=20261218c/);
+  assert.match(index, /app\.js\?v=20261218c/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
 });
