@@ -78,7 +78,7 @@ test('admin alertas: decisión, evidencia, fotos 0/12 y horario ambiguo', () => 
   assert.ok(alerts.some(a => a.kind === 'decision'));
   assert.ok(alerts.some(a => a.kind === 'datos' && /evidencia faltante/.test(a.title)));
   assert.ok(alerts.some(a => /0\/12/.test(a.title)));
-  assert.ok(alerts.some(a => /12:00–12:00/.test(a.detail)));
+  assert.ok(alerts.some(a => /horario por confirmar/.test(a.title)));
 });
 
 test('admin CSV: encabezado, total y escape de comillas/comas', () => {
@@ -91,7 +91,7 @@ test('admin CSV: encabezado, total y escape de comillas/comas', () => {
 
 test('rediseño: píldora negra, activo expandido, sin títulos duplicados ni marca en rail', () => {
   assert.match(app, /hx-bottom-nav/);
-  assert.match(app, /adminSection: 'expediente'/);
+  assert.match(app, /adminSection: 'pendientes'/); // flujo 4 v2: Pendientes es la entrada
   for (const label of ['Resumen', 'Expediente', 'Operación', 'Corte', 'Pendientes']) assert.match(app, new RegExp(label));
   assert.doesNotMatch(app, /hx-wordmark/);
   assert.match(css, /\.hx-bottom-nav \{[^}]*rgba\(0,0,0/);
@@ -112,8 +112,8 @@ test('rediseño: aceptar y declinar comparten diseño, solo cambia verde/rojo', 
 });
 
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20261217a/);
-  assert.match(index, /app\.js\?v=20261217a/);
+  assert.match(index, /styles\.css\?v=20261218a/);
+  assert.match(index, /app\.js\?v=20261218a/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
 });

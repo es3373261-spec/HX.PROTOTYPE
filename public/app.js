@@ -377,7 +377,7 @@
       selectedDriverId: '',
       picker: null,
       authPrefill: null,
-      adminSection: 'expediente',
+      adminSection: 'pendientes',
       adminQuery: '',
       adminPeriod: 'mes',
       adminCategory: 'todas',
@@ -465,7 +465,7 @@
       accountNotice: '',
       draftCategory: 'mar-tours',
       draftType: 'Yates',
-      draftFields: { name: '', desc: '', price: '', unit: 'por persona', from: '09:00', to: '18:00', detail: '', cap: '', zone: '', lat: '', lng: '' },
+      draftFields: { name: '', desc: '', price: '', unit: 'por persona', from: '09:00', to: '18:00', open24: false, detail: '', cap: '', zone: '', lat: '', lng: '' },
       draftDays: ['L', 'M', 'X', 'J', 'V', 'S', 'D'],
       draftMedia: [],
       editingServiceId: '',
@@ -1998,7 +1998,16 @@
                 <label class="space-y-1"><span class="lg-muted font-bold">Hasta</span>
                   ${pickerButton('time', 'int-sched-to-' + line.categoryId, a.scheduleTo || '', 'Hora final')}</label>
               </div>
-              ${a.schedule ? `<div class="lg-muted font-semibold">${escHtml(a.schedule)}</div>` : ''}`;
+              ${a.scheduleFrom && a.scheduleFrom === a.scheduleTo && !a.schedule24Confirmed ? `
+              <div class="lg-fab rounded-2xl p-3 space-y-2" role="group" aria-label="Confirmar horario">
+                <div class="font-bold">¿Abres 24 horas?</div>
+                <div class="lg-muted">Pusiste la misma hora de inicio y término. Sin tu confirmación se mostrará «horario por confirmar».</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" data-int-open24="${line.categoryId}" class="py-2.5 rounded-full lg-pill-active font-bold">Sí, 24 horas</button>
+                  <button type="button" data-int-fix-schedule="${line.categoryId}" class="py-2.5 rounded-full lg-pill font-bold">Corregir horario</button>
+                </div>
+              </div>` : ''}
+              ${a.schedule ? `<div class="lg-muted font-semibold">${escHtml(H.lineScheduleText(a))}</div>` : ''}`;
           };
           const pinHtml = (line) => {
             const hasPin = Number(line.answers.pinLat) && Number(line.answers.pinLng);
@@ -2020,7 +2029,7 @@
             const req = H.CATEGORY_REQUIREMENTS[line.categoryId];
             for (const [field, prompt] of req.questions) {
               if (field === 'schedule') steps.push({ kind: 'schedule', cat: line.categoryId, prompt: `¿Qué días das servicio en ${catTitle(line.categoryId)} y en qué horario?`,
-                summary: () => line.answers.schedule || '' });
+                summary: () => H.lineScheduleText(line.answers) });
               else steps.push({ kind: 'answer', cat: line.categoryId, field, prompt,
                 summary: () => line.answers[field] || '' });
             }
@@ -2114,10 +2123,8 @@
           const composeSchedule = (cat) => {
             const line = myAccount.lines[cat];
             if (!line) return;
-            const days = String(line.answers.scheduleDays || '').split(' ').filter(Boolean);
-            const from = line.answers.scheduleFrom || '', to = line.answers.scheduleTo || '';
-            line.answers.schedule = days.length && from && to
-              ? (from === to ? `${days.join(' ')} · 24 horas` : `${days.join(' ')} · ${from}–${to}`) : '';
+            if (line.answers.scheduleFrom !== line.answers.scheduleTo) line.answers.schedule24Confirmed = '';
+            line.answers.schedule = H.lineScheduleText(line.answers);
           };
           const advance = () => {
             syncIdentity();
@@ -2170,6 +2177,18 @@
             line.answers.scheduleDays = order.filter(d => days.includes(d)).join(' ');
             composeSchedule(cat);
             savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-int-open24]').forEach(b => b.addEventListener('click', () => {
+            syncIdentity();
+            const line = myAccount.lines[b.dataset.intOpen24];
+            if (!line) return;
+            line.answers.schedule24Confirmed = 'si';
+            composeSchedule(b.dataset.intOpen24);
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-int-fix-schedule]').forEach(b => b.addEventListener('click', () => {
+            state.interviewMessage = 'Corrige la hora de inicio o de término.';
+            renderAfterPhone();
           }));
           for (const line of draftLines) {
             for (const [suffix, field] of [['from', 'scheduleFrom'], ['to', 'scheduleTo']]) {
@@ -2331,11 +2350,11 @@
               const phoneRaw = String(acc.whatsapp || (acc.profile && acc.profile.phone) || '').replace(/\D/g, '');
               const phoneHref = phoneRaw ? 'tel:+' + (phoneRaw.length === 10 ? '52' + phoneRaw : phoneRaw) : '';
               const waHref = phoneRaw ? 'https://wa.me/' + (phoneRaw.length === 10 ? '52' + phoneRaw : phoneRaw) : '';
-              const labels = { businessName: 'Negocio', serviceName: 'Servicio / embarcación', brand: 'Marca', tier: 'Gama', model: 'Unidad', plates: 'Placas', dock: 'Muelle de salida', venue: 'Recinto', zone: 'Zona', capacity: 'Capacidad', inventory: 'Inventario', schedule: 'Horario', scheduleDays: 'Días', scheduleFrom: 'Desde', scheduleTo: 'Hasta', rules: 'Reglas' };
+              const labels = { businessName: 'Negocio', serviceName: 'Servicio / embarcación', brand: 'Marca', tier: 'Gama', model: 'Unidad', plates: 'Placas', dock: 'Muelle de salida', venue: 'Recinto', zone: 'Zona', capacity: 'Capacidad', inventory: 'Inventario', schedule: 'Horario', rules: 'Reglas' };
               const dataRows = entry.kind === 'service'
                 ? [['Servicio', entry.service.name], ['Tipo', entry.service.type], ['Precio a reportar', entry.service.reportPrice != null ? money(entry.service.reportPrice) : 'Sin precio'], ['Horario', H.scheduleText(entry.service)], ['Zona', entry.zone], ['Capacidad', entry.service.capacity || '—']]
-                : Object.entries(answers).filter(([k, v]) => !['pinLat','pinLng','photo'].includes(k) && String(v || '').trim())
-                    .map(([k, v]) => [labels[k] || k, v]);
+                : Object.entries(answers).filter(([k, v]) => !['pinLat','pinLng','photo','scheduleDays','scheduleFrom','scheduleTo','schedule24Confirmed'].includes(k) && String(v || '').trim())
+                    .map(([k, v]) => [labels[k] || k, k === 'schedule' ? H.lineScheduleText(answers) : v]);
               const req = H.CATEGORY_REQUIREMENTS[entry.categoryId] || { evidence: [] };
               const gallery = H.mediaList ? H.mediaList(acc, entry.categoryId) : ((acc.media || {})[entry.categoryId] || []);
               const evidenceRows = entry.kind === 'line'
@@ -2347,6 +2366,9 @@
                 : (entry.service.media || []).map((m, i) => ({ label: 'Foto del servicio ' + (i + 1), fileName: m.name || 'Archivo del servicio', src: m.dataUrl || '' }));
               const audit = (acc.audit || []).filter(a => a.categoryId === entry.categoryId && (entry.kind === 'line' || !a.serviceId || a.serviceId === entry.service.id)).slice().reverse();
               const commission = H.commissionPctFor(item);
+              const checklist = H.adminChecklist(acc, entry);
+              const reportSvc = entry.kind === 'service' ? entry.service : (acc.services || []).find(x => x.categoryId === entry.categoryId);
+              const breakdown = H.priceBreakdown(reportSvc ? reportSvc.price : null, item);
               const reasonOpen = state.adminReasonKey === entry.key;
               return `
               <div class="hx-admin-detail">
@@ -2392,8 +2414,18 @@
                     ${audit.length ? audit.map(a => `<div class="hx-audit-row"><strong>${escHtml({accept:'Aceptado',decline:'Declinado',pause:'Pausado'}[a.decision] || a.decision)}</strong><span>${escHtml(hxStatusLabel(a.from))} → ${escHtml(hxStatusLabel(a.to))}${a.reason ? ' · ' + escHtml(a.reason) : ''}</span><small>${escHtml(String(a.at || '').slice(0, 16).replace('T',' '))}</small></div>`).join('') : '<p class="lg-muted">Sin decisiones registradas todavía.</p>'}
                     ${entry.kind === 'line' && entry.line.declineReason ? `<p class="hx-red-text">Motivo registrado: ${escHtml(entry.line.declineReason)}</p>` : ''}
                   </div>
+                  <div class="hx-card">
+                    <div class="hx-card-head"><strong>Checklist del expediente</strong><span>${checklist.complete ? 'completo' : 'faltan ' + checklist.missing.length}</span></div>
+                    <ul class="hx-checklist">${checklist.items.map(i => `<li class="${i.ok ? 'is-ok' : 'is-missing'}"><i aria-hidden="true"></i><span>${escHtml(i.label)}</span><small>${i.ok ? 'Cumple' : 'Falta'}</small></li>`).join('')}</ul>
+                    ${checklist.complete ? '' : '<p class="lg-muted">Aceptar con faltante exige motivo registrado en auditoría.</p>'}
+                  </div>
                   <div class="hx-card hx-decision-card">
                     <div class="hx-card-head"><strong>Comisión y decisión</strong><span>${item.commissionPct != null ? 'manual' : 'automática Maestro'}</span></div>
+                    <dl class="hx-data-list">
+                      <div><dt>Precio a reportar</dt><dd>${breakdown.reportPrice != null ? money(breakdown.reportPrice) : 'Sin precio cargado'}</dd></div>
+                      <div><dt>Comisión Hype ${breakdown.commissionPct}%</dt><dd>${breakdown.commissionAmount != null ? money(breakdown.commissionAmount) : '—'}</dd></div>
+                      <div><dt>Precio final al explorador</dt><dd><strong>${breakdown.finalPrice != null ? money(breakdown.finalPrice) : 'Por definir'}</strong></dd></div>
+                    </dl>
                     <div class="hx-commission-row">
                       <button type="button" data-admin-commission-step="-1" class="hx-step-btn" aria-label="Bajar comisión">${ic('minus','w-4 h-4')}</button>
                       <label><span>Comisión Hype</span><span class="hx-commission-input"><input id="admin-commission" type="number" min="0" max="100" step="0.5" value="${commission}" aria-label="Comisión en porcentaje" /><b>%</b></span></label>
@@ -2401,11 +2433,11 @@
                       <button type="button" id="admin-commission-save" class="hx-save-btn">Guardar</button>
                     </div>
                     ${reasonOpen ? `
-                      <label class="hx-reason"><span>${state.adminReasonAction === 'pause' ? 'Motivo de la pausa' : state.adminReasonAction === 'correction' ? 'Corrección que debe hacer el colaborador' : 'Motivo de la declinación'}</span>
+                      <label class="hx-reason"><span>${state.adminReasonAction === 'pause' ? 'Motivo de la pausa' : state.adminReasonAction === 'correction' ? 'Corrección que debe hacer el colaborador' : state.adminReasonAction === 'accept-incomplete' ? 'Motivo para aceptar con faltante' : 'Motivo de la declinación'}</span>
                       <textarea id="admin-reason" rows="3" placeholder="Escribe el motivo que verá el colaborador"></textarea></label>
                       <div class="hx-decision-row">
                         <button type="button" id="admin-reason-cancel" class="hx-decision-btn is-neutral">Cancelar</button>
-                        <button type="button" id="admin-reason-confirm" class="hx-decision-btn is-decline">${state.adminReasonAction === 'pause' ? 'Confirmar pausa' : state.adminReasonAction === 'correction' ? 'Enviar corrección' : 'Confirmar declinación'}</button>
+                        <button type="button" id="admin-reason-confirm" class="hx-decision-btn is-decline">${state.adminReasonAction === 'pause' ? 'Confirmar pausa' : state.adminReasonAction === 'correction' ? 'Enviar corrección' : state.adminReasonAction === 'accept-incomplete' ? 'Aceptar con motivo' : 'Confirmar declinación'}</button>
                       </div>` : `
                       <div class="hx-decision-row">
                         <button type="button" data-admin-decision="accept" class="hx-decision-btn is-accept" ${entry.status === 'ACTIVE' ? 'disabled' : ''}>Aceptar y publicar</button>
@@ -2593,14 +2625,15 @@
               };
               box.querySelectorAll('[data-admin-decision]').forEach(b => b.addEventListener('click', () => {
                 const decision = b.dataset.adminDecision;
-                if (decision === 'accept') applyDecision('accept', '');
+                if (decision === 'accept' && H.adminChecklist(acc, selected).complete) applyDecision('accept', '');
+                else if (decision === 'accept') { state.adminReasonKey = selected.key; state.adminReasonAction = 'accept-incomplete'; rerender(); }
                 else { state.adminReasonKey = selected.key; state.adminReasonAction = decision; rerender(); }
               }));
               document.getElementById('admin-reason-cancel')?.addEventListener('click', () => { state.adminReasonKey = ''; state.adminReasonAction = ''; rerender(); });
               document.getElementById('admin-reason-confirm')?.addEventListener('click', () => {
                 const reason = String(document.getElementById('admin-reason')?.value || '').trim();
                 if (!reason) { state.adminNotice = 'Escribe el motivo antes de confirmar.'; rerender(); return; }
-                applyDecision(state.adminReasonAction === 'pause' ? 'pause' : 'decline', reason);
+                applyDecision(state.adminReasonAction === 'pause' ? 'pause' : state.adminReasonAction === 'accept-incomplete' ? 'accept' : 'decline', reason);
               });
             }
             const corteText = () => [
@@ -2660,7 +2693,7 @@
               </div>` : ''}
               <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
                 <div class="font-bold text-sm">${escHtml(a.serviceName || a.businessName || a.brand || (acc && acc.name) || '')}</div>
-                ${Object.entries(a).map(([k, v]) => `<div><span class="lg-muted">${escHtml(k)}:</span> <strong>${escHtml(v)}</strong></div>`).join('')}
+                ${Object.entries(a).filter(([k]) => !['pinLat','pinLng','scheduleDays','scheduleFrom','scheduleTo','schedule24Confirmed'].includes(k)).map(([k, v]) => `<div><span class="lg-muted">${escHtml(k)}:</span> <strong>${escHtml(k === 'schedule' ? H.lineScheduleText(a) : v)}</strong></div>`).join('')}
                 <div class="lg-muted">Operado por ${acc ? escHtml(acc.name) : ''} · verificado por One By Pro</div>
               </div>
               <button id="ally-reserve" class="w-full py-3 rounded-full lg-pill-active font-bold">Reservar este servicio</button>
@@ -2772,6 +2805,15 @@
               <div class="flex flex-wrap gap-1.5">
                 ${H.WEEK_DAYS.map(d => `<button data-draft-day="${d}" aria-pressed="${state.draftDays.includes(d)}" class="draft-day-btn w-10 h-10 rounded-full font-bold ${state.draftDays.includes(d) ? 'lg-pill-active' : 'lg-fab'}">${d}</button>`).join('')}
               </div>
+              ${state.draftFields.from && state.draftFields.from === state.draftFields.to && !state.draftFields.open24 ? `
+              <div class="lg-fab rounded-2xl p-3 space-y-2" role="group" aria-label="Confirmar horario">
+                <div class="font-bold">¿Abres 24 horas?</div>
+                <div class="lg-muted">Pusiste la misma hora de inicio y término. Sin tu confirmación se mostrará «horario por confirmar».</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" id="draft-open24" class="py-2.5 rounded-full lg-pill-active font-bold">Sí, 24 horas</button>
+                  <button type="button" id="draft-fix-schedule" class="py-2.5 rounded-full lg-pill font-bold">Corregir horario</button>
+                </div>
+              </div>` : ''}
               <label class="block space-y-1"><span class="font-semibold">${escHtml(draftCfg.detailLabel || 'Detalle clave')}</span>
                 <input id="draft-detail" value="${escHtml(state.draftFields.detail)}" placeholder="${escHtml(draftCfg.detailPlaceholder || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
               <div class="grid grid-cols-2 gap-2">
@@ -3195,7 +3237,8 @@
               name: get('draft-name'), desc: get('draft-desc'), price: get('draft-price'),
               unit: get('draft-unit'), from: get('draft-from'), to: get('draft-to'),
               detail: get('draft-detail'), cap: get('draft-cap'), zone: get('draft-zone'),
-              lat: state.draftFields.lat || '', lng: state.draftFields.lng || ''
+              lat: state.draftFields.lat || '', lng: state.draftFields.lng || '',
+              open24: state.draftFields.from === get('draft-from') && state.draftFields.to === get('draft-to') ? !!state.draftFields.open24 : false
             };
           };
           box.querySelectorAll('[data-draft-pinmap]').forEach(el => {
@@ -3223,6 +3266,8 @@
           box.querySelectorAll('.draft-type-btn').forEach(b => b.addEventListener('click', () => {
             syncDraftFields(); state.draftType = b.dataset.draftType; renderAfterPhone();
           }));
+          document.getElementById('draft-open24')?.addEventListener('click', () => { syncDraftFields(); state.draftFields.open24 = true; renderAfterPhone(); });
+          document.getElementById('draft-fix-schedule')?.addEventListener('click', () => { state.draftError = 'Corrige la hora de inicio o de término.'; renderAfterPhone(); });
           box.querySelectorAll('.draft-day-btn').forEach(b => b.addEventListener('click', () => {
             syncDraftFields();
             const d = b.dataset.draftDay;
@@ -3250,7 +3295,7 @@
             renderAfterPhone();
           }));
           const resetDraft = () => {
-            state.draftFields = { name: '', desc: '', price: '', unit: H.COLLAB_SERVICE_CATEGORIES[state.draftCategory].unit, from: '09:00', to: '18:00', detail: '', cap: '', zone: '', lat: '', lng: '' };
+            state.draftFields = { name: '', desc: '', price: '', unit: H.COLLAB_SERVICE_CATEGORIES[state.draftCategory].unit, from: '09:00', to: '18:00', open24: false, detail: '', cap: '', zone: '', lat: '', lng: '' };
             state.draftDays = H.WEEK_DAYS.slice();
             state.draftMedia = [];
             state.editingServiceId = '';
@@ -3262,7 +3307,7 @@
               categoryId: state.draftCategory, type: state.draftType,
               name: state.draftFields.name, desc: state.draftFields.desc,
               price: Number(state.draftFields.price), unit: state.draftFields.unit,
-              from: state.draftFields.from, to: state.draftFields.to, days: state.draftDays.slice(),
+              from: state.draftFields.from, to: state.draftFields.to, open24: !!state.draftFields.open24, days: state.draftDays.slice(),
               detail: state.draftFields.detail, cap: state.draftFields.cap, zone: state.draftFields.zone,
               lat: state.draftFields.lat ? Number(state.draftFields.lat) : null,
               lng: state.draftFields.lng ? Number(state.draftFields.lng) : null,
@@ -3291,7 +3336,7 @@
             state.draftType = svc.type;
             state.draftFields = {
               name: svc.name, desc: svc.desc || '', price: String(svc.price), unit: svc.unit,
-              from: svc.from || '09:00', to: svc.to || '18:00',
+              from: svc.from || '09:00', to: svc.to || '18:00', open24: !!svc.open24,
               detail: svc.detail || '', cap: svc.cap || '', zone: svc.zone || '',
               lat: svc.lat != null ? String(svc.lat) : '', lng: svc.lng != null ? String(svc.lng) : ''
             };

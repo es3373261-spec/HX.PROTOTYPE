@@ -579,6 +579,7 @@
       unit: data.unit || (COLLAB_SERVICE_CATEGORIES[data.categoryId] || {}).unit || 'por persona',
       from: data.from || '09:00',
       to: data.to || '18:00',
+      open24: !!(data.open24 && data.from && data.from === data.to),
       days: Array.isArray(data.days) && data.days.length ? data.days.slice() : WEEK_DAYS.slice(),
       detail: String(data.detail || '').trim(),
       cap: String(data.cap || '').trim(),
@@ -661,10 +662,63 @@
     return { ok: true, status: to };
   }
 
+  // Horario: apertura igual a cierre NO se infiere como 24 horas.
+  // Solo con confirmación explícita del colaborador (open24) se publica
+  // «24 horas»; sin ella, «horario por confirmar» (caso Milk Shake).
   function scheduleText(svc) {
     const days = svc.days && svc.days.length ? svc.days.join(' ') + ' · ' : '';
-    if (svc.from && svc.from === svc.to) return days + '24 horas';
+    if (svc.from && svc.from === svc.to) return days + (svc.open24 ? '24 horas' : 'horario por confirmar');
     return days + (svc.from || '') + '–' + (svc.to || '');
+  }
+  function lineScheduleText(answers) {
+    const a = answers || {};
+    const days = String(a.scheduleDays || '').split(' ').filter(Boolean);
+    const from = a.scheduleFrom || '', to = a.scheduleTo || '';
+    if (days.length && from && to) {
+      if (from === to) return days.join(' ') + ' · ' + (a.schedule24Confirmed ? '24 horas' : 'horario por confirmar');
+      return days.join(' ') + ' · ' + from + '–' + to;
+    }
+    // Texto heredado sin confirmación guardada: nunca publicar 24 horas.
+    const text = String(a.schedule || '');
+    if (!a.schedule24Confirmed && /(\d{1,2}:\d{2})\s*[–-]\s*\1/.test(text)) {
+      return text.replace(/(\d{1,2}:\d{2})\s*[–-]\s*\1/, 'horario por confirmar');
+    }
+    return text.replace(/24\s*horas/gi, a.schedule24Confirmed ? '24 horas' : 'horario por confirmar');
+  }
+  function scheduleAmbiguous(from, to, confirmed) {
+    return !!(from && to && from === to && !confirmed);
+  }
+  // Checklist del expediente para la decisión admin (flujo 4 v2):
+  // completo habilita Aceptar; con faltante se exige motivo registrado.
+  function adminChecklist(account, entry) {
+    const items = [];
+    const push = (label, ok) => items.push({ label, ok: !!ok });
+    push('Identidad y contacto', account && account.name && (account.email || account.whatsapp));
+    if (!entry) return { items, complete: false, missing: items.filter(i => !i.ok).map(i => i.label) };
+    if (entry.kind === 'line') {
+      const line = entry.line, a = line.answers || {};
+      const req = CATEGORY_REQUIREMENTS[entry.categoryId] || { questions: [], evidence: [] };
+      for (const [field, prompt] of req.questions) {
+        if (field === 'schedule') push('Horario confirmado', String(a.schedule || '').trim() && !scheduleAmbiguous(a.scheduleFrom, a.scheduleTo, a.schedule24Confirmed) && !/por confirmar/i.test(lineScheduleText(a)));
+        else push(prompt.replace(/^¿|\?$/g, ''), String(a[field] || '').trim());
+      }
+      for (const [field, label] of req.evidence) push(label, String((line.evidence || {})[field] || '').trim());
+      push('Pin en el mapa', Number(a.pinLat) && Number(a.pinLng));
+      push('Fotos del negocio', ((account.media || {})[entry.categoryId] || []).length > 0);
+      const svc = (account.services || []).find(x => x.categoryId === entry.categoryId);
+      push('Precio a reportar', svc && svc.price != null && Number(svc.price) > 0);
+    } else {
+      const svc = entry.service || {};
+      push('Nombre del servicio', svc.name);
+      push('Precio a reportar', svc.price != null && Number(svc.price) > 0);
+      push('Horario confirmado', svc.from && svc.to && !scheduleAmbiguous(svc.from, svc.to, svc.open24));
+      push('Pin en el mapa', svc.lat != null && svc.lng != null);
+      push('Fotos del servicio', (svc.media || []).length > 0);
+      push('Zona', svc.zone);
+    }
+    push('Comisión definida', true); // automática Maestro o manual, siempre hay valor
+    const missing = items.filter(i => !i.ok).map(i => i.label);
+    return { items, complete: missing.length === 0, missing };
   }
 
   // ===== Precio a reportar + comisión Hype (admin) =====
@@ -800,7 +854,7 @@
           finalPrice: null,
           unit: '',
           from: '', to: '', days: [],
-          schedule: a.schedule || '',
+          schedule: lineScheduleText(a),
           lat: a.pinLat ? Number(a.pinLat) : null,
           lng: a.pinLng ? Number(a.pinLng) : null,
           detail: a.dock || a.zone || a.venue || '',
@@ -1392,18 +1446,18 @@
               title: entry.name + ' · fotos 0/12',
               detail: 'Todavía no hay fotos en la galería de ' + entry.categoryTitle + '.' });
           }
-          const schedule = String(entry.line.answers.schedule || '');
-          if (/12:00\s*[–-]\s*12:00/.test(schedule) || (entry.line.answers.scheduleFrom === '12:00' && entry.line.answers.scheduleTo === '12:00')) {
+          const la = entry.line.answers || {};
+          if (scheduleAmbiguous(la.scheduleFrom, la.scheduleTo, la.schedule24Confirmed) || /por confirmar/i.test(lineScheduleText(la))) {
             alerts.push({ id: 'schedule:' + entry.key, kind: 'datos', entryKey: entry.key,
               accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
               title: entry.name + ' · horario por confirmar',
-              detail: 'El horario 12:00–12:00 puede ser 24 horas o un error de captura.' });
+              detail: 'Apertura igual a cierre sin confirmar: puede ser 24 horas o un error de captura.' });
           }
-        } else if (entry.service && entry.service.from === '12:00' && entry.service.to === '12:00') {
+        } else if (entry.service && scheduleAmbiguous(entry.service.from, entry.service.to, entry.service.open24)) {
           alerts.push({ id: 'schedule:' + entry.key, kind: 'datos', entryKey: entry.key,
             accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
             title: entry.name + ' · horario por confirmar',
-            detail: 'El horario 12:00–12:00 puede ser 24 horas o un error de captura.' });
+            detail: 'Apertura igual a cierre sin confirmar: puede ser 24 horas o un error de captura.' });
         }
       }
     }
@@ -1483,7 +1537,7 @@
     setServicePaused,
     removeService,
     adminReviewService,
-    scheduleText,
+    scheduleText, lineScheduleText, scheduleAmbiguous, adminChecklist,
     publicServiceCards,
     mapPins,
     driverPins,

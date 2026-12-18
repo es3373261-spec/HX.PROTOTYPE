@@ -785,3 +785,11 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .hx-bottom-nav-btn, .hx-nav-label, .hx-switch-btn svg, .hx-decision-btn { transition: none !important; }
 }
+
+/* Flujo 4 v2: checklist del expediente */
+.hx-checklist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.hx-checklist li{display:flex;align-items:center;gap:8px}
+.hx-checklist li i{width:8px;height:8px;border-radius:999px;flex:none;background:#ff453a}
+.hx-checklist li.is-ok i{background:#30d158}
+.hx-checklist li span{flex:1;min-width:0}
+.hx-checklist li small{opacity:.65;font-weight:700}

@@ -22,7 +22,7 @@
 
   const ACTIVE = 'ACTIVE';
   const MAX_DOC_BYTES = 900000; // Firestore: 1 MiB por documento
-  const PUBLIC_ANSWER_KEYS = ['serviceName', 'businessName', 'brand', 'schedule', 'scheduleDays', 'scheduleFrom', 'scheduleTo', 'dock', 'zone', 'venue', 'capacity', 'pinLat', 'pinLng'];
+  const PUBLIC_ANSWER_KEYS = ['serviceName', 'businessName', 'brand', 'schedule', 'scheduleDays', 'scheduleFrom', 'scheduleTo', 'schedule24Confirmed', 'dock', 'zone', 'venue', 'capacity', 'pinLat', 'pinLng'];
 
   const clone = (v) => JSON.parse(JSON.stringify(v == null ? null : v));
   const byteLen = (v) => {
