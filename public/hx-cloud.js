@@ -13,6 +13,7 @@
 //  passes/{folio}              pase QR (explorador crea; dueño/staff marca usado)
 //  admins/{uid}                solo consola; habilita el panel One By Pro
 //  audit/{id}                  solo admin
+//  trips/{id}                  viaje HYPE TAXI en tiempo real
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -442,6 +443,97 @@
           snap.forEach(doc => rows.push({ id: doc.id, ...doc.data() }));
           onChange(rows);
         }, () => {});
+    },
+
+
+    // Viaje HYPE TAXI en tiempo real (colección trips). La solicitud la
+    // crea el explorador; conductores en línea ACTIVE de su tipo la leen
+    // por onSnapshot y aceptan en transacción (sin doble aceptación).
+    async createTrip(trip) {
+      if (!this.enabled || !this.user) return { ok: false, skipped: true };
+      const ref = this.db.collection('trips').doc();
+      await ref.set({ ...trip, explorerUid: this.user.uid });
+      return { ok: true, id: ref.id };
+    },
+    subscribeMyTrips(onChange) {
+      if (!this.enabled || !this.user) return () => {};
+      return this.db.collection('trips').where('explorerUid', '==', this.user.uid)
+        .onSnapshot((snap) => {
+          const rows = []; snap.forEach(d => rows.push({ id: d.id, ...d.data() }));
+          onChange(rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+        }, () => {});
+    },
+    subscribeDriverTrips(serviceType, onChange) {
+      if (!this.enabled || !this.user) return () => {};
+      const uid = this.user.uid;
+      const buckets = { open: [], targeted: [], mine: [] };
+      const emit = () => {
+        const byId = new Map();
+        for (const rows of Object.values(buckets)) for (const r of rows) byId.set(r.id, r);
+        onChange([...byId.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+      };
+      const sub = (key, query) => query.onSnapshot((snap) => {
+        const rows = []; snap.forEach(d => rows.push({ id: d.id, ...d.data() }));
+        buckets[key] = rows; emit();
+      }, () => {});
+      const unsubs = [
+        sub('open', this.db.collection('trips')
+          .where('status', '==', 'SOLICITADO').where('serviceType', '==', serviceType)
+          .where('requestedDriverUid', '==', '')),
+        sub('targeted', this.db.collection('trips')
+          .where('status', '==', 'SOLICITADO').where('requestedDriverUid', '==', uid)),
+        sub('mine', this.db.collection('trips').where('driverUid', '==', uid))
+      ];
+      return () => unsubs.forEach(u => { try { u(); } catch (_) {} });
+    },
+    async acceptTrip(tripId, driverName, coords) {
+      if (!this.enabled || !this.user) return { ok: false, reason: 'local' };
+      const ref = this.db.collection('trips').doc(tripId);
+      let result = { ok: false, reason: 'taken' };
+      await this.db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) { result = { ok: false, reason: 'missing' }; return; }
+        const trip = snap.data();
+        if (trip.status !== 'SOLICITADO' || trip.driverUid) { result = { ok: false, reason: 'taken' }; return; }
+        const now = Date.now();
+        tx.update(ref, {
+          status: 'EN_CAMINO', driverUid: this.user.uid,
+          driverName: String(driverName || '').slice(0, 80),
+          driverLat: coords && Number.isFinite(Number(coords.lat)) ? Number(coords.lat) : null,
+          driverLng: coords && Number.isFinite(Number(coords.lng)) ? Number(coords.lng) : null,
+          driverLocationAt: coords ? now : 0, acceptedAt: now, updatedAt: now
+        });
+        result = { ok: true };
+      });
+      return result;
+    },
+    async rejectTrip(tripId) {
+      if (!this.enabled || !this.user) return { ok: false };
+      const ref = this.db.collection('trips').doc(tripId);
+      let result = { ok: false };
+      await this.db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists || snap.data().status !== 'SOLICITADO') return;
+        const rejectedBy = [...new Set([...(snap.data().rejectedBy || []), this.user.uid])];
+        tx.update(ref, { rejectedBy, requestedDriverUid: '', updatedAt: Date.now() });
+        result = { ok: true };
+      });
+      return result;
+    },
+    async updateTrip(tripId, patch) {
+      if (!this.enabled || !this.user) return { ok: false };
+      await this.db.collection('trips').doc(tripId).update({ ...patch, updatedAt: Date.now() });
+      return { ok: true };
+    },
+    async publishTripLocation(tripId, coords) {
+      if (!this.enabled || !this.user || !coords) return { ok: false };
+      try {
+        await this.db.collection('trips').doc(tripId).update({
+          driverLat: Number(coords.lat), driverLng: Number(coords.lng),
+          driverLocationAt: Date.now(), updatedAt: Date.now()
+        });
+        return { ok: true };
+      } catch (_) { return { ok: false }; }
     },
 
     async loadPublicCatalog() {

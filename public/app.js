@@ -253,6 +253,10 @@
           publicVisible: !!line && line.status === 'ACTIVE'
         });
       } catch (_) { state.driverError = 'No se pudo publicar tu ubicación. Revisa tu conexión.'; }
+      const active = driverActiveTrip();
+      if (active && ['EN_CAMINO', 'LLEGO', 'EN_VIAJE'].includes(active.status)) {
+        window.HXCloud.cloud.publishTripLocation(active.id, coords);
+      }
     }
     function startDriverMode(acc) {
       if (!navigator.geolocation) {
@@ -295,6 +299,99 @@
       state.driverCoords = null;
       if (wasOnline && state.cloudEnabled && window.HXCloud) {
         await window.HXCloud.cloud.setDriverOffline();
+      }
+    }
+
+    // Viaje HYPE TAXI en tiempo real: solicitud en nube, notificación al
+    // conductor en línea y taxi en camino visible para el explorador.
+    let tripUnsubs = [];
+    let knownDriverTripIds = new Set();
+    const TRIP_ACTIVE = ['SOLICITADO', 'EN_CAMINO', 'LLEGO', 'EN_VIAJE'];
+    function myActiveTrip() {
+      return (state.myTrips || []).find(t => TRIP_ACTIVE.includes(t.status)) || null;
+    }
+    function driverActiveTrip() {
+      const uid = state.cloudUser && state.cloudUser.uid;
+      return (state.driverTrips || []).find(t => t.driverUid === uid
+        && ['EN_CAMINO', 'LLEGO', 'EN_VIAJE'].includes(t.status)) || null;
+    }
+    function tripStatusLabel(t) {
+      return { SOLICITADO: 'Buscando conductor', EN_CAMINO: 'Tu taxi viene en camino',
+        LLEGO: 'Tu taxi llegó', EN_VIAJE: 'Viaje en curso',
+        COMPLETADO: 'Viaje completado', CANCELADO: 'Viaje cancelado' }[t.status] || t.status;
+    }
+    function ensureTripPass(trip) {
+      // Pase QR en HYPE WALLET al aceptar, una sola vez por viaje.
+      if (!trip || !trip.driverUid || trip.status === 'CANCELADO') return;
+      const acc = currentAccount();
+      if (!acc || acc.id !== trip.explorerUid) return;
+      if ((acc.passes || []).some(p => p.tripId === trip.id)) return;
+      const res = window.HypeServices.createPass(state.partnerRegistry, acc.id, {
+        id: 'trip:' + trip.id, ownerId: trip.driverUid,
+        name: 'HYPE TAXI · ' + trip.serviceType, type: trip.serviceType,
+        categoryId: 'movilidad', categoryTitle: 'HYPE TAXI', unit: 'viaje',
+        schedule: trip.originText + ' → ' + trip.destText,
+        status: 'ACTIVE', price: null
+      }, { paymentMethod: 'efectivo' });
+      if (res.ok) { res.pass.tripId = trip.id; savePartnerRegistry(); }
+    }
+    function setupTripSubscriptions(acc) {
+      tripUnsubs.forEach(u => { try { u(); } catch (_) {} });
+      tripUnsubs = [];
+      knownDriverTripIds = new Set();
+      if (!state.cloudEnabled || !window.HXCloud || !state.cloudUser) return;
+      const cloud = window.HXCloud.cloud;
+      tripUnsubs.push(cloud.subscribeMyTrips((rows) => {
+        const before = JSON.stringify(state.myTrips);
+        state.myTrips = rows;
+        rows.forEach(ensureTripPass);
+        if (JSON.stringify(rows) !== before && state.screen === 'home') renderAfterPhone();
+      }));
+      if (acc && driverLineOf(acc)) {
+        tripUnsubs.push(cloud.subscribeDriverTrips(driverServiceTypeOf(acc), (rows) => {
+          const fresh = rows.filter(t => t.status === 'SOLICITADO'
+            && !(t.rejectedBy || []).includes(state.cloudUser.uid)
+            && !knownDriverTripIds.has(t.id));
+          rows.forEach(t => knownDriverTripIds.add(t.id));
+          state.driverTrips = rows;
+          if (fresh.length && state.driverOnline) {
+            state.tripNotice = 'Nueva solicitud de viaje ' + fresh[0].serviceType + ': '
+              + fresh[0].originText + ' → ' + fresh[0].destText;
+          }
+          if (state.screen === 'partner-dashboard' || state.screen === 'home') renderAfterPhone();
+        }));
+      }
+    }
+    async function requestTaxiTrip() {
+      const acc = currentAccount();
+      if (!acc || !state.taxiDest.trim() || state.tripBusy) return;
+      if (!state.cloudEnabled || !state.cloudUser || !window.HXCloud) {
+        state.taxiConfirmed = true; state.taxiMarking = ''; renderAfterPhone(); return;
+      }
+      state.tripBusy = true; renderAfterPhone();
+      try {
+        const selected = window.HypeServices.driverPins(state.driverLocations)
+          .find(d => d.id === state.selectedDriverId);
+        const trip = window.HypeServices.buildTripRequest({
+          explorerUid: state.cloudUser.uid, explorerName: acc.name,
+          serviceType: state.taxiType,
+          originText: state.taxiOrigin.trim() || 'Mi ubicación',
+          destText: state.taxiDest.trim(),
+          originCoords: state.taxiOriginCoords || (state.usingLiveGps ? state.userCoords : null),
+          destCoords: state.taxiDestCoords,
+          people: state.taxiPeople,
+          requestedDriverUid: selected ? selected.uid : ''
+        });
+        const res = await window.HXCloud.cloud.createTrip(trip);
+        if (!res.ok) throw new Error('create');
+        state.quickTaxiSheet = false; state.taxiMarking = '';
+        state.tripNotice = selected
+          ? 'Solicitud enviada a ' + selected.name + '.'
+          : 'Solicitud enviada a conductores ' + state.taxiType + ' en línea.';
+      } catch (_) {
+        state.tripNotice = 'No se pudo enviar la solicitud. Revisa tu conexión e inténtalo de nuevo.';
+      } finally {
+        state.tripBusy = false; renderAfterPhone();
       }
     }
     // Botón del panel admin que regresa al mapa: entra como la cuenta de
@@ -375,6 +472,7 @@
       driverCoords: null,
       driverLocations: [],
       selectedDriverId: '',
+      myTrips: [], driverTrips: [], tripNotice: '', tripBusy: false,
       picker: null,
       authPrefill: null,
       adminSection: 'pendientes',
@@ -1261,7 +1359,13 @@
         mapState.taxiMarkers[letter] = new mapState.gl.Marker({ element: el, anchor: 'center' })
           .setLngLat([coords.lng, coords.lat]).addTo(mapState.map);
       });
-      if (state.taxiOriginCoords && state.taxiDestCoords) {
+      const liveTrip = myActiveTrip();
+      if (liveTrip && liveTrip.status === 'EN_CAMINO'
+          && liveTrip.driverLat != null && liveTrip.originLat != null) {
+        drawRouteLine(buildCurvedFallbackCoords(
+          liveTrip.driverLat, liveTrip.driverLng,
+          liveTrip.originLat, liveTrip.originLng), isNight);
+      } else if (state.taxiOriginCoords && state.taxiDestCoords) {
         drawRouteLine(buildCurvedFallbackCoords(
           state.taxiOriginCoords.lat, state.taxiOriginCoords.lng,
           state.taxiDestCoords.lat, state.taxiDestCoords.lng), isNight);
@@ -2942,6 +3046,42 @@
                 : 'Ponte en línea para compartir tu ubicación en tiempo real con los usuarios.'}</div>
               ${state.driverCoords && state.driverOnline ? `<div class="lg-muted">Ubicación compartida en vivo.</div>` : ''}
               ${state.driverError ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.driverError)}</div>` : ''}
+              ${state.tripNotice ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.tripNotice)}</div>` : ''}
+              ${(() => {
+                const uid = state.cloudUser && state.cloudUser.uid;
+                const incoming = state.driverOnline ? (state.driverTrips || []).filter(t =>
+                  t.status === 'SOLICITADO' && !(t.rejectedBy || []).includes(uid)) : [];
+                const active = driverActiveTrip();
+                const dist = (t) => {
+                  const eta = window.HypeServices.tripEta(state.driverCoords,
+                    t.originLat != null ? { lat: t.originLat, lng: t.originLng } : null);
+                  return eta.km == null ? '' : `<div class="lg-muted">A ${eta.text} del origen</div>`;
+                };
+                return `
+                ${incoming.map(t => `
+                  <div class="lg-fab rounded-2xl p-3.5 space-y-2" role="alert">
+                    <div class="font-bold">Nueva solicitud · ${escHtml(t.serviceType)}</div>
+                    <div><span class="font-bold">A</span> ${escHtml(t.originText)}<br><span class="font-bold">B</span> ${escHtml(t.destText)}</div>
+                    <div class="lg-muted">${t.people} ${t.people === 1 ? 'persona' : 'personas'} · ${escHtml(t.explorerName || 'Explorador')}</div>
+                    ${dist(t)}
+                    <div class="grid grid-cols-2 gap-2">
+                      <button data-trip-reject="${t.id}" class="trip-reject-btn py-2.5 rounded-full lg-pill font-bold">Rechazar</button>
+                      <button data-trip-accept="${t.id}" class="trip-accept-btn py-2.5 rounded-full font-bold" style="background:#12805c;color:#FFFFFF">Aceptar viaje</button>
+                    </div>
+                  </div>`).join('')}
+                ${active ? `
+                  <div class="lg-fab rounded-2xl p-3.5 space-y-2">
+                    <div class="font-bold">${escHtml(tripStatusLabel(active))} · ${escHtml(active.serviceType)}</div>
+                    <div><span class="font-bold">A</span> ${escHtml(active.originText)}<br><span class="font-bold">B</span> ${escHtml(active.destText)}</div>
+                    <div class="lg-muted">${active.people} ${active.people === 1 ? 'persona' : 'personas'} · ${escHtml(active.explorerName || 'Explorador')} · Compartiendo tu ubicación con el explorador.</div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <button data-trip-cancel="${active.id}" class="trip-cancel-btn py-2.5 rounded-full lg-pill font-bold">Cancelar</button>
+                      ${active.status === 'EN_CAMINO' ? `<button data-trip-next="${active.id}" data-next="LLEGO" class="trip-next-btn py-2.5 rounded-full lg-pill-active font-bold">Ya llegué</button>`
+                        : active.status === 'LLEGO' ? `<button data-trip-next="${active.id}" data-next="EN_VIAJE" class="trip-next-btn py-2.5 rounded-full lg-pill-active font-bold">Iniciar viaje</button>`
+                        : `<button data-trip-next="${active.id}" data-next="COMPLETADO" class="trip-next-btn py-2.5 rounded-full lg-pill-active font-bold">Completar viaje</button>`}
+                    </div>
+                  </div>` : ''}`;
+              })()}
               <button id="driver-toggle" aria-pressed="${state.driverOnline}" class="w-full py-3 rounded-full font-bold active:scale-[0.98] transition ${state.driverOnline ? 'lg-fab' : 'lg-pill-active'}">${state.driverOnline ? 'Salir de línea' : 'Ponerme en línea'}</button>
             </div>` : '';
           const mesasLine = myAccount.lines['mesas-clubes'];
@@ -3231,8 +3371,28 @@
 
           document.getElementById('driver-toggle')?.addEventListener('click', async () => {
             if (state.driverOnline) { await stopDriverMode(); renderAfterPhone(); }
-            else startDriverMode(myAccount);
+            else { setupTripSubscriptions(myAccount); startDriverMode(myAccount); }
           });
+          box.querySelectorAll('.trip-accept-btn').forEach(b => b.addEventListener('click', async () => {
+            const res = await window.HXCloud.cloud.acceptTrip(b.dataset.tripAccept, myAccount.name, state.driverCoords);
+            state.tripNotice = res.ok ? 'Viaje aceptado. El explorador ya ve tu taxi en camino.'
+              : 'Ese viaje ya lo aceptó otro conductor.';
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('.trip-reject-btn').forEach(b => b.addEventListener('click', async () => {
+            await window.HXCloud.cloud.rejectTrip(b.dataset.tripReject);
+            state.tripNotice = 'Solicitud rechazada.';
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('.trip-next-btn').forEach(b => b.addEventListener('click', async () => {
+            await window.HXCloud.cloud.updateTrip(b.dataset.tripNext, { status: b.dataset.next });
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('.trip-cancel-btn').forEach(b => b.addEventListener('click', async () => {
+            await window.HXCloud.cloud.updateTrip(b.dataset.tripCancel,
+              { status: 'CANCELADO', cancelledBy: 'conductor', cancelReason: '' });
+            renderAfterPhone();
+          }));
 
           const syncDraftFields = () => {
             const get = (id) => document.getElementById(id)?.value ?? state.draftFields[id.replace('draft-', '')];
@@ -4370,7 +4530,7 @@
             <p class="lg-muted">${summary}</p>
             <div class="grid grid-cols-[1fr_1.25fr] gap-2">
               <button id="taxi-mesa" class="py-3 rounded-full lg-fab font-bold">Mesa + Taxi</button>
-              <button id="taxi-confirm" ${state.taxiDest.trim() ? '' : 'disabled'} class="py-3 rounded-full lg-pill-active font-bold disabled:opacity-40">Iniciar viaje</button>
+              <button id="taxi-confirm" ${state.taxiDest.trim() && !state.tripBusy ? '' : 'disabled'} class="py-3 rounded-full lg-pill-active font-bold disabled:opacity-40">${state.tripBusy ? 'Enviando…' : 'Pedir taxi'}</button>
             </div>
           </div>
         </div>`;
@@ -4471,6 +4631,21 @@
         </div>
         <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
+          ${(() => {
+            const t = myActiveTrip();
+            if (!t) return state.tripNotice && hasSession
+              ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${escHtml(state.tripNotice)}</div>` : '';
+            const eta = window.HypeServices.tripEta(
+              t.driverLat != null ? { lat: t.driverLat, lng: t.driverLng } : null,
+              t.originLat != null ? { lat: t.originLat, lng: t.originLng } : null);
+            return `<div class="lg-float-card rounded-3xl p-3.5 space-y-2 pointer-events-auto" role="status">
+              <div class="font-bold text-sm inline-flex items-center gap-1.5"><span style="color:#000000;background:#FFFFFF;" class="w-6 h-6 rounded-full inline-flex items-center justify-center border border-black/20">${ic('taxi', 'w-3.5 h-3.5')}</span>${escHtml(tripStatusLabel(t))}</div>
+              <div class="lg-muted">${escHtml(t.serviceType)}${t.driverName ? ' · ' + escHtml(t.driverName) : ''} · ${escHtml(t.originText)} → ${escHtml(t.destText)}</div>
+              ${t.status === 'EN_CAMINO' ? `<div class="font-semibold">${eta.km == null ? 'Calculando distancia…' : 'Tu taxi está a ' + eta.text}</div>` : ''}
+              <div class="lg-muted">El precio final se calcula con la ruta real antes de confirmar. Tu pase QR queda en HYPE WALLET al aceptar el conductor.</div>
+              <button id="trip-cancel-mine" class="w-full py-2.5 rounded-full lg-fab font-bold">Cancelar viaje</button>
+            </div>`;
+          })()}
           ${driverCard}
           ${destCard}
           ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${escHtml(state.searchFeedback)}</div>` : ''}
@@ -4547,6 +4722,12 @@
         renderAfterPhone();
       });
       q('#pin-go-register')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
+      q('#trip-cancel-mine')?.addEventListener('click', async () => {
+        const t = myActiveTrip();
+        if (t && window.HXCloud) await window.HXCloud.cloud.updateTrip(t.id,
+          { status: 'CANCELADO', cancelledBy: 'explorador', cancelReason: '' });
+        renderAfterPhone();
+      });
       q('#close-driver-card')?.addEventListener('click', () => { state.selectedDriverId = ''; renderAfterPhone(); });
       q('#driver-open-taxi')?.addEventListener('click', () => {
         if (selectedDriver) state.taxiType = selectedDriver.serviceType;
@@ -4655,12 +4836,7 @@
         state.selectedServiceOption = 'Restaurantes';
         renderAfterPhone();
       });
-      q('#taxi-confirm')?.addEventListener('click', () => {
-        if (!state.taxiDest.trim()) return;
-        state.taxiConfirmed = true;
-        state.taxiMarking = '';
-        renderAfterPhone();
-      });
+      q('#taxi-confirm')?.addEventListener('click', requestTaxiTrip);
       q('#taxi-done')?.addEventListener('click', () => { state.quickTaxiSheet = false; state.taxiConfirmed = false; renderAfterPhone(); });
 
     }
@@ -4943,6 +5119,7 @@
         account._existsInCloud = true;
         savePartnerRegistry();
         state.cloudStatus = 'guardado';
+        setupTripSubscriptions(account);
       } catch (_) {
         state.cloudReady = false;
         state.authMessage = '';

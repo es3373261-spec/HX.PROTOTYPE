@@ -909,6 +909,74 @@
     }));
   }
 
+
+  // Viaje HYPE TAXI en tiempo real: estados y reglas puras (espejo de
+  // firestore.rules). Sin precios inventados: el viaje no lleva tarifa.
+  const TRIP_STATUSES = ['SOLICITADO', 'EN_CAMINO', 'LLEGO', 'EN_VIAJE', 'COMPLETADO', 'CANCELADO'];
+  const TRIP_TRANSITIONS = {
+    SOLICITADO: ['EN_CAMINO', 'CANCELADO'],
+    EN_CAMINO: ['LLEGO', 'CANCELADO'],
+    LLEGO: ['EN_VIAJE', 'CANCELADO'],
+    EN_VIAJE: ['COMPLETADO', 'CANCELADO'],
+    COMPLETADO: [], CANCELADO: []
+  };
+  function canTripTransition(from, to) {
+    return (TRIP_TRANSITIONS[from] || []).includes(to);
+  }
+  function haversineKm(a, b) {
+    if (!a || !b) return null;
+    const lat1 = Number(a.lat), lng1 = Number(a.lng), lat2 = Number(b.lat), lng2 = Number(b.lng);
+    if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) return null;
+    const rad = (d) => d * Math.PI / 180;
+    const dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
+  // Distancia en línea recta desde posiciones reales; ETA estimado a
+  // velocidad urbana promedio. Sin posiciones no se inventa nada.
+  function tripEta(driverCoords, targetCoords) {
+    const km = haversineKm(driverCoords, targetCoords);
+    if (km == null) return { km: null, etaMin: null, text: 'Calculando…' };
+    const etaMin = Math.max(1, Math.round(km / 25 * 60));
+    const dist = km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km';
+    return { km, etaMin, text: dist + ' · ~' + etaMin + ' min' };
+  }
+  function buildTripRequest(input) {
+    const i = input || {};
+    const coord = (c) => (c && Number.isFinite(Number(c.lat)) && Number.isFinite(Number(c.lng)))
+      ? { lat: Number(c.lat), lng: Number(c.lng) } : null;
+    const origin = coord(i.originCoords), dest = coord(i.destCoords);
+    return {
+      explorerUid: String(i.explorerUid || ''),
+      explorerName: String(i.explorerName || '').slice(0, 80),
+      serviceType: ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO'].includes(i.serviceType) ? i.serviceType : 'HYPE GO',
+      originText: String(i.originText || 'Mi ubicación').slice(0, 160),
+      destText: String(i.destText || '').slice(0, 160),
+      originLat: origin ? origin.lat : null, originLng: origin ? origin.lng : null,
+      destLat: dest ? dest.lat : null, destLng: dest ? dest.lng : null,
+      people: Math.max(1, Math.min(12, Number(i.people) || 1)),
+      requestedDriverUid: String(i.requestedDriverUid || ''),
+      driverUid: '', driverName: '', status: 'SOLICITADO',
+      rejectedBy: [], driverLat: null, driverLng: null, driverLocationAt: 0,
+      passFolio: '', cancelReason: '', cancelledBy: '',
+      createdAt: i.now || Date.now(), updatedAt: i.now || Date.now()
+    };
+  }
+  // actor {uid,isAdmin}; driver {online,lineActive,serviceType}
+  function canReadTrip(actor, trip, driver) {
+    if (!actor || !trip) return false;
+    if (actor.isAdmin || actor.uid === trip.explorerUid || actor.uid === trip.driverUid) return true;
+    if (trip.status !== 'SOLICITADO' || !driver) return false;
+    return driver.online === true && driver.lineActive === true
+      && driver.serviceType === trip.serviceType
+      && (!trip.requestedDriverUid || trip.requestedDriverUid === actor.uid)
+      && !(trip.rejectedBy || []).includes(actor.uid);
+  }
+  function canAcceptTrip(actor, trip, driver) {
+    return canReadTrip(actor, trip, driver) && trip.status === 'SOLICITADO' && !trip.driverUid
+      && actor.uid !== trip.explorerUid;
+  }
+
   function makeFolio(random) {
     const rnd = typeof random === 'function' ? random : Math.random;
     let code = '';
@@ -1542,6 +1610,7 @@
     mapPins,
     driverPins,
     DRIVER_FRESH_MS,
+    TRIP_STATUSES, canTripTransition, haversineKm, tripEta, buildTripRequest, canReadTrip, canAcceptTrip,
     makeFolio,
     passQrPayload,
     createPass,

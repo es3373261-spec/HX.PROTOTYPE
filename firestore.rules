@@ -157,6 +157,90 @@ service cloud.firestore {
       allow delete: if isOwner(uid) || isAdmin();
     }
 
+
+    // Viaje HYPE TAXI en tiempo real. Explorador crea/lee/cancela el suyo.
+    // Conductor con línea movilidad ACTIVE y En línea (driverLocations)
+    // lee solicitudes SOLICITADO de su tipo (abiertas o dirigidas a él, no
+    // rechazadas por él), acepta una sola vez y actualiza estados/ubicación
+    // del viaje asignado. Nadie más lee. Admin lee todo.
+    match /trips/{tripId} {
+      function driverOnline(uid) {
+        return exists(/databases/$(database)/documents/driverLocations/$(uid))
+          && get(/databases/$(database)/documents/driverLocations/$(uid)).data.get('online', false) == true
+          && get(/databases/$(database)/documents/driverLocations/$(uid)).data.get('serviceType', '') == resource.data.serviceType;
+      }
+      function eligibleDriver() {
+        return signedIn() && lineActive(request.auth.uid, 'movilidad')
+          && driverOnline(request.auth.uid)
+          && resource.data.status == 'SOLICITADO'
+          && (resource.data.requestedDriverUid == ''
+              || resource.data.requestedDriverUid == request.auth.uid)
+          && !(request.auth.uid in resource.data.get('rejectedBy', []));
+      }
+      function changedOnly(keys) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+      }
+      allow read: if isAdmin()
+                  || (signedIn() && (request.auth.uid == resource.data.explorerUid
+                                     || request.auth.uid == resource.data.driverUid))
+                  || eligibleDriver();
+      allow create: if signedIn()
+                    && request.resource.data.explorerUid == request.auth.uid
+                    && request.resource.data.status == 'SOLICITADO'
+                    && request.resource.data.driverUid == ''
+                    && request.resource.data.serviceType in ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO']
+                    && request.resource.data.people is number
+                    && request.resource.data.people >= 1 && request.resource.data.people <= 12
+                    && request.resource.data.originText is string
+                    && request.resource.data.originText.size() <= 160
+                    && request.resource.data.destText is string
+                    && request.resource.data.destText.size() > 0
+                    && request.resource.data.destText.size() <= 160
+                    && request.resource.data.get('rejectedBy', []).size() == 0;
+      allow update: if isAdmin()
+        // Explorador cancela su viaje (no completado).
+        || (signedIn() && request.auth.uid == resource.data.explorerUid
+            && resource.data.status in ['SOLICITADO', 'EN_CAMINO', 'LLEGO', 'EN_VIAJE']
+            && request.resource.data.status == 'CANCELADO'
+            && changedOnly(['status', 'cancelReason', 'cancelledBy', 'updatedAt']))
+        // Conductor acepta: una sola vez, queda asignado y EN_CAMINO.
+        || (eligibleDriver() && resource.data.driverUid == ''
+            && request.auth.uid != resource.data.explorerUid
+            && request.resource.data.status == 'EN_CAMINO'
+            && request.resource.data.driverUid == request.auth.uid
+            && changedOnly(['status', 'driverUid', 'driverName', 'driverLat', 'driverLng',
+                            'driverLocationAt', 'acceptedAt', 'updatedAt']))
+        // Conductor rechaza: se suma a rejectedBy y la solicitud se abre.
+        || (eligibleDriver()
+            && request.resource.data.status == 'SOLICITADO'
+            && request.resource.data.requestedDriverUid == ''
+            && request.auth.uid in request.resource.data.get('rejectedBy', [])
+            && request.resource.data.get('rejectedBy', []).size()
+               == resource.data.get('rejectedBy', []).size() + 1
+            && request.resource.data.get('rejectedBy', [])
+               .hasAll(resource.data.get('rejectedBy', []))
+            && changedOnly(['rejectedBy', 'requestedDriverUid', 'updatedAt']))
+        // Conductor asignado avanza estados o cancela.
+        || (signedIn() && request.auth.uid == resource.data.driverUid
+            && ((resource.data.status == 'EN_CAMINO'
+                 && request.resource.data.status in ['LLEGO', 'CANCELADO'])
+                || (resource.data.status == 'LLEGO'
+                    && request.resource.data.status in ['EN_VIAJE', 'CANCELADO'])
+                || (resource.data.status == 'EN_VIAJE'
+                    && request.resource.data.status in ['COMPLETADO', 'CANCELADO']))
+            && changedOnly(['status', 'cancelReason', 'cancelledBy', 'updatedAt']))
+        // Conductor asignado publica su ubicación del viaje.
+        || (signedIn() && request.auth.uid == resource.data.driverUid
+            && resource.data.status in ['EN_CAMINO', 'LLEGO', 'EN_VIAJE']
+            && request.resource.data.status == resource.data.status
+            && request.resource.data.driverLat is number
+            && request.resource.data.driverLat >= -90 && request.resource.data.driverLat <= 90
+            && request.resource.data.driverLng is number
+            && request.resource.data.driverLng >= -180 && request.resource.data.driverLng <= 180
+            && changedOnly(['driverLat', 'driverLng', 'driverLocationAt', 'updatedAt']));
+      allow delete: if isAdmin();
+    }
+
     match /audit/{id} {
       allow read, write: if isAdmin();
     }
