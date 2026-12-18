@@ -793,3 +793,8 @@ body {
 .hx-checklist li.is-ok i{background:#30d158}
 .hx-checklist li span{flex:1;min-width:0}
 .hx-checklist li small{opacity:.65;font-weight:700}
+
+/* Título flotante sobre el buscador Aura: mismo liquid glass del buscador */
+.hx-home-title{width:fit-content;margin:0 auto;padding:7px 16px;letter-spacing:.18em;line-height:1.2;white-space:nowrap;font-size:13px}
+.hx-home-title strong{font-weight:880}
+.hx-home-title span{font-weight:300}

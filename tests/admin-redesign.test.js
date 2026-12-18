@@ -93,7 +93,7 @@ test('rediseño: píldora negra, activo expandido, sin títulos duplicados ni ma
   assert.match(app, /hx-bottom-nav/);
   assert.match(app, /adminSection: 'pendientes'/); // flujo 4 v2: Pendientes es la entrada
   for (const label of ['Resumen', 'Expediente', 'Operación', 'Corte', 'Pendientes']) assert.match(app, new RegExp(label));
-  assert.doesNotMatch(app, /hx-wordmark/);
+  assert.match(app, /hx-home-title lg-float-island/); // título flotante sobre el buscador (Pedro 2026-12-18)
   assert.match(css, /\.hx-bottom-nav \{[^}]*rgba\(0,0,0/);
   assert.match(css, /\.hx-bottom-nav-btn\.is-active \{[^}]*rgba\(255,255,255/);
   assert.match(css, /\.hx-nav-label \{[^}]*max-width: 0/);
@@ -112,8 +112,8 @@ test('rediseño: aceptar y declinar comparten diseño, solo cambia verde/rojo', 
 });
 
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20261218a/);
-  assert.match(index, /app\.js\?v=20261218a/);
+  assert.match(index, /styles\.css\?v=20261218b/);
+  assert.match(index, /app\.js\?v=20261218b/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
 });

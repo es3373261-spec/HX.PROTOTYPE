@@ -4477,7 +4477,7 @@
           ${driverCard}
           ${destCard}
           ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${escHtml(state.searchFeedback)}</div>` : ''}
-          ${state.auraOpen ? auraCardHtml(hasSession) : ''}
+          ${state.auraOpen ? auraCardHtml(hasSession) : `<div class="hx-home-title lg-float-island rounded-full pointer-events-none" aria-hidden="true"><strong>HYPE</strong> <span>XPERIENCE</span></div>`}
           <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2 pointer-events-auto">
             <button id="aura-symbol-btn" class="aura-symbol-btn ${state.auraOpen ? 'open' : ''} ${state.intent && !state.auraOpen ? 'has-intent' : ''}"
               aria-expanded="${state.auraOpen}" aria-label="${state.auraOpen ? 'Cerrar chat de Aura' : 'Abrir chat de Aura'}">${ic('sparkles', 'w-5 h-5')}</button>
