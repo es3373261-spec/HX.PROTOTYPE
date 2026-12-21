@@ -81,6 +81,109 @@
   const WEEK_DAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   const BASE_ALLERGIES = ['Mariscos', 'Nueces', 'Gluten', 'Lactosa'];
 
+  // Mar y Tours opera con DOS ubicaciones de abordaje. El modelo nuevo vive
+  // en boardingPoints[2]; detail/zone/lat/lng heredados siempre derivan del
+  // punto 1 para no romper tarjetas, mapa, admin ni datos anteriores. Al
+  // migrar un registro viejo, el punto 2 queda vacío: nunca se inventa una
+  // segunda ubicación ni se duplica el mismo pin.
+  const BOARDING_POINT_IDS = ['boarding-1', 'boarding-2'];
+  function validBoardingCoords(lat, lng) {
+    const la = Number(lat), ln = Number(lng);
+    return lat != null && lat !== '' && lng != null && lng !== ''
+      && Number.isFinite(la) && Number.isFinite(ln)
+      && la >= -90 && la <= 90 && ln >= -180 && ln <= 180
+      && la !== 0 && ln !== 0;
+  }
+  function normalizeBoardingPoint(point, index) {
+    const p = point || {};
+    const label = String(p.label || p.name || p.detail || p.dock || '').trim();
+    const lat = validBoardingCoords(p.lat, p.lng) ? Number(p.lat) : null;
+    const lng = validBoardingCoords(p.lat, p.lng) ? Number(p.lng) : null;
+    return {
+      id: BOARDING_POINT_IDS[index] || ('boarding-' + (index + 1)),
+      label,
+      name: label,
+      zone: String(p.zone || '').trim(),
+      lat,
+      lng
+    };
+  }
+  function emptyBoardingPoint(index) {
+    return normalizeBoardingPoint({}, index);
+  }
+  function boardingPointsFrom(source, opts) {
+    const o = opts || {};
+    const record = source || {};
+    const answers = record.answers || {};
+    const raw = Array.isArray(record.boardingPoints) ? record.boardingPoints
+      : Array.isArray(answers.boardingPoints) ? answers.boardingPoints
+      : Array.isArray(source) ? source : null;
+    let points;
+    if (raw) {
+      points = raw.slice(0, 2).map((p, i) => normalizeBoardingPoint(p, i));
+    } else {
+      const legacyLabel = record.detail || record.dock || answers.dock || record.venue || answers.venue || '';
+      const legacyLat = record.lat != null ? record.lat : (record.pinLat != null ? record.pinLat : answers.pinLat);
+      const legacyLng = record.lng != null ? record.lng : (record.pinLng != null ? record.pinLng : answers.pinLng);
+      const legacyZone = record.zone || answers.zone || '';
+      points = (String(legacyLabel || '').trim() || validBoardingCoords(legacyLat, legacyLng) || String(legacyZone || '').trim())
+        ? [normalizeBoardingPoint({ label: legacyLabel, zone: legacyZone, lat: legacyLat, lng: legacyLng }, 0)]
+        : [];
+    }
+    if (o.twoSlots) {
+      while (points.length < 2) points.push(emptyBoardingPoint(points.length));
+    }
+    return points;
+  }
+  function migrateBoardingPoints(source) {
+    return boardingPointsFrom(source, { twoSlots: true });
+  }
+  function isCompleteBoardingPoint(point) {
+    const p = normalizeBoardingPoint(point, point && point.id === 'boarding-2' ? 1 : 0);
+    return p.label.length >= 2 && validBoardingCoords(p.lat, p.lng);
+  }
+  function boardingPointErrors(points) {
+    const slots = boardingPointsFrom(points, { twoSlots: true });
+    const errors = [];
+    slots.forEach((point, i) => {
+      if (point.label.length < 2) errors.push('Escribe el nombre del punto de abordaje ' + (i + 1));
+      if (!validBoardingCoords(point.lat, point.lng)) {
+        errors.push('Marca el pin del punto de abordaje ' + (i + 1) + ' en el mapa');
+      }
+    });
+    if (validBoardingCoords(slots[0].lat, slots[0].lng)
+        && validBoardingCoords(slots[1].lat, slots[1].lng)
+        && Math.abs(slots[0].lat - slots[1].lat) < 0.000001
+        && Math.abs(slots[0].lng - slots[1].lng) < 0.000001) {
+      errors.push('Los dos puntos de abordaje no pueden compartir el mismo pin; marca ubicaciones distintas');
+    }
+    return errors;
+  }
+  function hasTwoBoardingPoints(source) {
+    return boardingPointErrors(boardingPointsFrom(source, { twoSlots: true })).length === 0;
+  }
+  function completeBoardingPoints(source) {
+    return boardingPointsFrom(source).filter(isCompleteBoardingPoint);
+  }
+  function selectBoardingPoint(card, selectedId) {
+    const points = completeBoardingPoints(card);
+    if (!points.length) return null;
+    if (selectedId) return points.find(p => p.id === selectedId) || null;
+    return points[0];
+  }
+  function setLineBoardingPoints(account, categoryId, points) {
+    const line = account && account.lines && account.lines[categoryId];
+    if (!line) return { ok: false, error: 'Línea no encontrada' };
+    if (!line.answers) line.answers = {};
+    const slots = boardingPointsFrom(points, { twoSlots: true });
+    line.answers.boardingPoints = slots;
+    line.answers.dock = slots[0].label;
+    line.answers.zone = slots[0].zone || line.answers.zone || '';
+    line.answers.pinLat = slots[0].lat != null ? String(slots[0].lat) : '';
+    line.answers.pinLng = slots[0].lng != null ? String(slots[0].lng) : '';
+    return { ok: true, boardingPoints: slots };
+  }
+
   const VERIFICATION_STATUS = Object.freeze({
     DRAFT: 'DRAFT',
     PENDING_REVIEW: 'PENDING_REVIEW',
@@ -255,7 +358,7 @@
       modules: ['Cocina','Mesas','Menú digital','Reservas de mesa']
     },
     'mar-tours': {
-      questions: [['serviceName','¿Nombre de la embarcación o servicio?'],['dock','¿Muelle de salida?'],['capacity','¿Capacidad de pasajeros?'],['schedule','¿Horarios de salida?']],
+      questions: [['serviceName','¿Nombre de la embarcación o servicio?'],['dock','¿Cuáles son tus dos puntos de abordaje?'],['capacity','¿Capacidad de pasajeros?'],['schedule','¿Horarios de salida?']],
       evidence: [['boatPhotos','Fotos reales de la embarcación'],['registration','Matrícula'],['insurance','Seguro vigente']],
       modules: ['Salidas y muelle','Cupo por horario','Boletos QR']
     },
@@ -323,7 +426,20 @@
   function setLineAnswer(account, categoryId, field, value) {
     const line = account.lines[categoryId];
     if (!line) return { ok: false, error: 'Línea no encontrada' };
+    if (field === 'boardingPoints') return setLineBoardingPoints(account, categoryId, value);
     line.answers[field] = value;
+    if (categoryId === 'mar-tours' && ['dock', 'zone', 'pinLat', 'pinLng'].includes(field)) {
+      const slots = migrateBoardingPoints(line.answers);
+      if (field === 'dock') slots[0].label = slots[0].name = String(value || '').trim();
+      if (field === 'zone' && !slots[0].zone) slots[0].zone = String(value || '').trim();
+      if (field === 'pinLat' || field === 'pinLng') {
+        const lat = field === 'pinLat' ? value : line.answers.pinLat;
+        const lng = field === 'pinLng' ? value : line.answers.pinLng;
+        slots[0].lat = validBoardingCoords(lat, lng) ? Number(lat) : null;
+        slots[0].lng = validBoardingCoords(lat, lng) ? Number(lng) : null;
+      }
+      line.answers.boardingPoints = slots;
+    }
     return { ok: true };
   }
 
@@ -350,7 +466,10 @@
     const line = account.lines[categoryId];
     const req = CATEGORY_REQUIREMENTS[categoryId];
     if (!line || !req) return { complete: false, missingQuestions: [], missingEvidence: [] };
-    const missingQuestions = req.questions.filter(([f]) => !String(line.answers[f] || '').trim()).map(([f]) => f);
+    const missingQuestions = req.questions.filter(([f]) => {
+      if (categoryId === 'mar-tours' && f === 'dock') return !hasTwoBoardingPoints(line.answers);
+      return !String(line.answers[f] || '').trim();
+    }).map(([f]) => categoryId === 'mar-tours' && f === 'dock' ? 'boardingPoints' : f);
     const missingEvidence = req.evidence.filter(([f]) => !String(line.evidence[f] || '').trim()).map(([f]) => f);
     return { complete: !missingQuestions.length && !missingEvidence.length, missingQuestions, missingEvidence };
   }
@@ -362,7 +481,12 @@
       const req = CATEGORY_REQUIREMENTS[categoryId];
       const line = account.lines[categoryId];
       for (const [field, prompt] of req.questions) {
-        steps.push({ categoryId, field, prompt, kind: 'question', done: !!String(line.answers[field] || '').trim() });
+        const boarding = categoryId === 'mar-tours' && field === 'dock';
+        steps.push({
+          categoryId, field: boarding ? 'boardingPoints' : field, prompt,
+          kind: boarding ? 'boarding-points' : 'question',
+          done: boarding ? hasTwoBoardingPoints(line.answers) : !!String(line.answers[field] || '').trim()
+        });
       }
       for (const [field, prompt] of req.evidence) {
         steps.push({ categoryId, field, prompt, kind: 'evidence', done: !!String(line.evidence[field] || '').trim() });
@@ -569,6 +693,26 @@
       if (!line.answers) line.answers = {};
       if (!line.evidence) line.evidence = {};
       if (!line.evidenceFiles) line.evidenceFiles = {};
+      if (line.categoryId === 'mar-tours') {
+        const slots = migrateBoardingPoints(line.answers);
+        line.answers.boardingPoints = slots;
+        if (slots[0].label) line.answers.dock = slots[0].label;
+        if (slots[0].zone && !line.answers.zone) line.answers.zone = slots[0].zone;
+        if (slots[0].lat != null) line.answers.pinLat = String(slots[0].lat);
+        if (slots[0].lng != null) line.answers.pinLng = String(slots[0].lng);
+      }
+    }
+    for (const svc of account.services) {
+      if (svc.categoryId === 'mar-tours') {
+        const slots = migrateBoardingPoints(svc);
+        svc.boardingPoints = slots;
+        if (slots[0].label) svc.detail = slots[0].label;
+        if (slots[0].zone && !svc.zone) svc.zone = slots[0].zone;
+        if (slots[0].lat != null) svc.lat = slots[0].lat;
+        if (slots[0].lng != null) svc.lng = slots[0].lng;
+      } else if (!Array.isArray(svc.boardingPoints)) {
+        svc.boardingPoints = [];
+      }
     }
     for (const member of account.staff) {
       if (!member.role) member.role = 'staff-escaneo';
@@ -589,6 +733,7 @@
     if (data.unit && !SERVICE_UNITS.includes(data.unit)) errors.push('Unidad de cobro no válida');
     if (Array.isArray(data.media) && data.media.length > 6) errors.push('Máximo 6 imágenes o videos');
     if (Array.isArray(data.days) && data.days.some(d => !WEEK_DAYS.includes(d))) errors.push('Día no válido');
+    if (data.categoryId === 'mar-tours') errors.push(...boardingPointErrors(data.boardingPoints));
     return errors;
   }
 
@@ -601,6 +746,10 @@
 
   function normalizeService(account, input, existing) {
     const data = input || {};
+    const boardingPoints = data.categoryId === 'mar-tours'
+      ? migrateBoardingPoints(data.boardingPoints ? data : (existing || data))
+      : [];
+    const firstBoarding = boardingPoints[0] || null;
     return {
       id: (existing && existing.id) || data.id || ('svc-' + Math.random().toString(36).slice(2, 10)),
       ownerId: account.id,
@@ -614,11 +763,14 @@
       to: data.to || '18:00',
       open24: !!(data.open24 && data.from && data.from === data.to),
       days: Array.isArray(data.days) && data.days.length ? data.days.slice() : WEEK_DAYS.slice(),
-      detail: String(data.detail || '').trim(),
+      detail: firstBoarding ? firstBoarding.label : String(data.detail || '').trim(),
       cap: String(data.cap || '').trim(),
-      zone: String(data.zone || '').trim(),
-      lat: Number.isFinite(Number(data.lat)) && data.lat != null && data.lat !== '' ? Number(data.lat) : ((existing && existing.lat) ?? null),
-      lng: Number.isFinite(Number(data.lng)) && data.lng != null && data.lng !== '' ? Number(data.lng) : ((existing && existing.lng) ?? null),
+      zone: firstBoarding ? (firstBoarding.zone || String(data.zone || '').trim()) : String(data.zone || '').trim(),
+      lat: firstBoarding ? firstBoarding.lat
+        : (Number.isFinite(Number(data.lat)) && data.lat != null && data.lat !== '' ? Number(data.lat) : ((existing && existing.lat) ?? null)),
+      lng: firstBoarding ? firstBoarding.lng
+        : (Number.isFinite(Number(data.lng)) && data.lng != null && data.lng !== '' ? Number(data.lng) : ((existing && existing.lng) ?? null)),
+      boardingPoints,
       media: (Array.isArray(data.media) ? data.media : []).slice(0, 6)
         .filter(m => m && (m.kind === 'image' || m.kind === 'video') && (m.src || m.url))
         .map(m => ({ kind: m.kind, src: m.src || m.url, url: m.url || (String(m.src || '').startsWith('http') ? m.src : ''),
@@ -734,10 +886,16 @@
       const req = CATEGORY_REQUIREMENTS[entry.categoryId] || { questions: [], evidence: [] };
       for (const [field, prompt] of req.questions) {
         if (field === 'schedule') push('Horario confirmado', String(a.schedule || '').trim() && !scheduleAmbiguous(a.scheduleFrom, a.scheduleTo, a.schedule24Confirmed) && !/por confirmar/i.test(lineScheduleText(a)));
+        else if (entry.categoryId === 'mar-tours' && field === 'dock') {
+          const slots = migrateBoardingPoints(a);
+          push('Punto de abordaje 1 con pin', isCompleteBoardingPoint(slots[0]));
+          push('Punto de abordaje 2 con pin', isCompleteBoardingPoint(slots[1])
+            && !boardingPointErrors(slots).some(e => /mismo pin/.test(e)));
+        }
         else push(prompt.replace(/^¿|\?$/g, ''), String(a[field] || '').trim());
       }
       for (const [field, label] of req.evidence) push(label, String((line.evidence || {})[field] || '').trim());
-      push('Pin en el mapa', Number(a.pinLat) && Number(a.pinLng));
+      if (entry.categoryId !== 'mar-tours') push('Pin en el mapa', Number(a.pinLat) && Number(a.pinLng));
       push('Fotos del negocio', ((account.media || {})[entry.categoryId] || []).length > 0);
       const svc = (account.services || []).find(x => x.categoryId === entry.categoryId);
       push('Precio a reportar', svc && svc.price != null && Number(svc.price) > 0);
@@ -746,9 +904,16 @@
       push('Nombre del servicio', svc.name);
       push('Precio a reportar', svc.price != null && Number(svc.price) > 0);
       push('Horario confirmado', svc.from && svc.to && !scheduleAmbiguous(svc.from, svc.to, svc.open24));
-      push('Pin en el mapa', svc.lat != null && svc.lng != null);
+      if (svc.categoryId === 'mar-tours' || entry.categoryId === 'mar-tours') {
+        const slots = migrateBoardingPoints(svc);
+        push('Punto de abordaje 1 con pin', isCompleteBoardingPoint(slots[0]));
+        push('Punto de abordaje 2 con pin', isCompleteBoardingPoint(slots[1])
+          && !boardingPointErrors(slots).some(e => /mismo pin/.test(e)));
+      } else {
+        push('Pin en el mapa', svc.lat != null && svc.lng != null);
+      }
       push('Fotos del servicio', (svc.media || []).length > 0);
-      push('Zona', svc.zone);
+      push('Zona', svc.zone || (migrateBoardingPoints(svc)[0] || {}).zone);
     }
     push('Comisión definida', true); // automática Maestro o manual, siempre hay valor
     const missing = items.filter(i => !i.ok).map(i => i.label);
@@ -861,8 +1026,14 @@
         if (svc.status !== VERIFICATION_STATUS.ACTIVE) continue;
         const cat = SERVICE_CATEGORIES.find(c => c.id === svc.categoryId);
         const bd = priceBreakdown(svc.price, svc);
+        const boardingPoints = svc.categoryId === 'mar-tours' ? completeBoardingPoints(svc) : [];
         cards.push({
           ...svc,
+          boardingPoints,
+          detail: boardingPoints[0] ? boardingPoints[0].label : (svc.detail || ''),
+          zone: svc.zone || (boardingPoints[0] ? boardingPoints[0].zone : ''),
+          lat: boardingPoints[0] ? boardingPoints[0].lat : (svc.lat != null ? svc.lat : null),
+          lng: boardingPoints[0] ? boardingPoints[0].lng : (svc.lng != null ? svc.lng : null),
           price: bd.finalPrice,
           reportPrice: bd.reportPrice,
           commissionPct: bd.commissionPct,
@@ -882,6 +1053,7 @@
         const cat = SERVICE_CATEGORIES.find(c => c.id === line.categoryId);
         const a = line.answers || {};
         const cover = coverMedia(account, line.categoryId);
+        const boardingPoints = line.categoryId === 'mar-tours' ? completeBoardingPoints(a) : [];
         cards.push({
           id: 'line:' + account.id + ':' + line.categoryId,
           ownerId: account.id,
@@ -899,11 +1071,12 @@
           unit: '',
           from: '', to: '', days: [],
           schedule: lineScheduleText(a),
-          lat: a.pinLat ? Number(a.pinLat) : null,
-          lng: a.pinLng ? Number(a.pinLng) : null,
-          detail: a.dock || a.zone || a.venue || '',
+          boardingPoints,
+          lat: boardingPoints[0] ? boardingPoints[0].lat : (a.pinLat ? Number(a.pinLat) : null),
+          lng: boardingPoints[0] ? boardingPoints[0].lng : (a.pinLng ? Number(a.pinLng) : null),
+          detail: boardingPoints[0] ? boardingPoints[0].label : (a.dock || a.zone || a.venue || ''),
           cap: a.capacity || '',
-          zone: a.zone || '',
+          zone: a.zone || (boardingPoints[0] ? boardingPoints[0].zone : ''),
           media: cover ? [{ kind: cover.kind || 'image', src: cover.url || cover.src || cover.dataUrl, url: cover.url || '', path: cover.path || '', name: cover.name }] : [],
           cover: cover ? { kind: cover.kind || 'image', src: cover.url || cover.src || cover.dataUrl, url: cover.url || '', path: cover.path || '', name: cover.name } : null,
           status: VERIFICATION_STATUS.ACTIVE,
@@ -920,15 +1093,31 @@
   function mapPins(registry) {
     const pins = [];
     for (const card of publicServiceCards(registry)) {
-      const lat = Number(card.lat), lng = Number(card.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng) || !lat || !lng) continue;
-      pins.push({
-        id: card.id, ownerId: card.ownerId, ownerName: card.ownerName,
-        categoryId: card.categoryId, categoryTitle: card.categoryTitle,
-        type: card.type, name: card.name, detail: card.detail || '',
-        schedule: card.schedule || '', finalPrice: card.finalPrice,
-        unit: card.unit || '', lat, lng
-      });
+      const boardingPoints = card.categoryId === 'mar-tours' ? completeBoardingPoints(card) : [];
+      const locations = boardingPoints.length
+        ? boardingPoints.map((point, i) => ({ point, index: i, lat: point.lat, lng: point.lng }))
+        : [{ point: null, index: 0, lat: Number(card.lat), lng: Number(card.lng) }];
+      for (const location of locations) {
+        const { point, lat, lng } = location;
+        if (!validBoardingCoords(lat, lng)) continue;
+        pins.push({
+          id: point ? card.id + ':' + point.id : card.id,
+          cardId: card.id,
+          serviceId: card.id,
+          boardingPointId: point ? point.id : '',
+          boardingPointIndex: point ? location.index + 1 : 0,
+          boardingPointLabel: point ? point.label : '',
+          boardingPointZone: point ? point.zone : '',
+          boardingPoints,
+          ownerId: card.ownerId, ownerName: card.ownerName,
+          categoryId: card.categoryId, categoryTitle: card.categoryTitle,
+          type: card.type, name: card.name,
+          detail: point ? point.label : (card.detail || ''),
+          zone: point ? (point.zone || card.zone || '') : (card.zone || ''),
+          schedule: card.schedule || '', finalPrice: card.finalPrice,
+          unit: card.unit || '', lat: Number(lat), lng: Number(lng)
+        });
+      }
     }
     return pins;
   }
@@ -1058,6 +1247,13 @@
     }
     const paymentMethod = o.paymentMethod || 'tarjeta';
     if (!PAYMENT_METHODS.includes(paymentMethod)) return { ok: false, error: 'Elige efectivo o tarjeta' };
+    const boardingPoint = selectBoardingPoint(card, o.boardingPointId || o.boardingPoint || '');
+    if ((o.boardingPointId || o.boardingPoint) && !boardingPoint) {
+      return { ok: false, error: 'Elige un punto de abordaje válido' };
+    }
+    if (card.categoryId === 'mar-tours' && completeBoardingPoints(card).length > 1 && !boardingPoint) {
+      return { ok: false, error: 'Elige tu punto de abordaje' };
+    }
     ensureAccountShape(explorer);
     let folio = o.folio || makeFolio(o.random);
     const taken = new Set((registry || []).flatMap(a => (a.passes || []).map(p => p.folio)));
@@ -1083,6 +1279,12 @@
       paymentMethod,
       unit: card.unit || '',
       schedule: card.schedule || scheduleText(card),
+      boardingPointId: boardingPoint ? boardingPoint.id : '',
+      boardingPointLabel: boardingPoint ? boardingPoint.label : '',
+      boardingPointZone: boardingPoint ? boardingPoint.zone : '',
+      boardingPointLat: boardingPoint ? boardingPoint.lat : null,
+      boardingPointLng: boardingPoint ? boardingPoint.lng : null,
+      boardingPoint: boardingPoint ? { ...boardingPoint } : null,
       status: 'Activo',
       decisionStatus: o.decisionStatus || (card.categoryId === 'movilidad' ? 'aceptada' : 'pendiente'),
       decisionAt: '', decisionReason: '',
@@ -1360,7 +1562,8 @@
           accountId: account.id, categoryId: line.categoryId,
           categoryTitle: cat ? cat.title : line.categoryId,
           name: adminLineName(account, line), status: line.status,
-          zone: adminZoneFor({ zone: a.zone, detail: a.dock || a.venue, lat: a.pinLat, lng: a.pinLng, name: adminLineName(account, line) }),
+          boardingPoints: line.categoryId === 'mar-tours' ? migrateBoardingPoints(a) : [],
+          zone: adminZoneFor({ zone: a.zone, detail: [a.dock || a.venue, ...migrateBoardingPoints(a).map(p => p.label + ' ' + p.zone)].join(' '), lat: a.pinLat, lng: a.pinLng, name: adminLineName(account, line) }),
           lat: Number(a.pinLat) || null, lng: Number(a.pinLng) || null,
           account, line, service: null
         });
@@ -1373,7 +1576,8 @@
           accountId: account.id, categoryId: svc.categoryId,
           categoryTitle: cat ? cat.title : svc.categoryId,
           name: svc.name || account.name || 'Sin nombre', status: svc.status,
-          zone: adminZoneFor({ zone: svc.zone, detail: svc.detail, lat: svc.lat, lng: svc.lng, name: svc.name }),
+          boardingPoints: svc.categoryId === 'mar-tours' ? migrateBoardingPoints(svc) : [],
+          zone: adminZoneFor({ zone: svc.zone, detail: [svc.detail, ...migrateBoardingPoints(svc).map(p => p.label + ' ' + p.zone)].join(' '), lat: svc.lat, lng: svc.lng, name: svc.name }),
           lat: Number(svc.lat) || null, lng: Number(svc.lng) || null,
           account, line: account.lines[svc.categoryId] || null, service: svc
         });
@@ -1696,6 +1900,10 @@
     SERVICE_UNITS,
     WEEK_DAYS,
     BASE_ALLERGIES,
+    BOARDING_POINT_IDS, validBoardingCoords, normalizeBoardingPoint,
+    boardingPointsFrom, migrateBoardingPoints, isCompleteBoardingPoint,
+    boardingPointErrors, hasTwoBoardingPoints, completeBoardingPoints,
+    selectBoardingPoint, setLineBoardingPoints,
     ensureAccountShape,
     MENU_CATEGORIES, addMenuItem, updateMenuItem, removeMenuItem, publicMenuItems,
     parseMenuOcrText, importMenuItems, normalizeDishName,

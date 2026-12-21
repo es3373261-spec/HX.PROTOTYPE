@@ -27,7 +27,7 @@
 
   const ACTIVE = 'ACTIVE';
   const MAX_DOC_BYTES = 900000; // Firestore: 1 MiB por documento
-  const PUBLIC_ANSWER_KEYS = ['serviceName', 'businessName', 'brand', 'schedule', 'scheduleDays', 'scheduleFrom', 'scheduleTo', 'schedule24Confirmed', 'dock', 'zone', 'venue', 'capacity', 'pinLat', 'pinLng'];
+  const PUBLIC_ANSWER_KEYS = ['serviceName', 'businessName', 'brand', 'schedule', 'scheduleDays', 'scheduleFrom', 'scheduleTo', 'schedule24Confirmed', 'dock', 'zone', 'venue', 'capacity', 'pinLat', 'pinLng', 'boardingPoints'];
 
   const clone = (v) => JSON.parse(JSON.stringify(v == null ? null : v));
   const byteLen = (v) => {
@@ -36,6 +36,47 @@
   };
   const isDataImage = (s) => typeof s === 'string' && s.startsWith('data:image/');
   const isBlobUrl = (s) => typeof s === 'string' && s.startsWith('blob:');
+
+  // Solo campos públicos del abordaje: id, nombre, zona y coordenadas.
+  // Cualquier campo extra que venga en un documento viejo no se republica.
+  function sanitizeBoardingPoints(points) {
+    if (!Array.isArray(points)) return [];
+    return points.slice(0, 2).map((point, i) => {
+      const p = point || {};
+      const label = String(p.label || p.name || '').trim().slice(0, 160);
+      const lat = p.lat != null && p.lat !== '' && Number.isFinite(Number(p.lat)) ? Number(p.lat) : null;
+      const lng = p.lng != null && p.lng !== '' && Number.isFinite(Number(p.lng)) ? Number(p.lng) : null;
+      const valid = lat != null && lng != null && lat !== 0 && lng !== 0
+        && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+      return {
+        id: i === 0 ? 'boarding-1' : 'boarding-2',
+        label,
+        name: label,
+        zone: String(p.zone || '').trim().slice(0, 120),
+        lat: valid ? lat : null,
+        lng: valid ? lng : null
+      };
+    });
+  }
+  function boardingCompleteness(points) {
+    return sanitizeBoardingPoints(points)
+      .filter(p => p.label.length >= 2 && p.lat != null && p.lng != null).length;
+  }
+  function sanitizePassBoarding(pass) {
+    const p = { ...(pass || {}) };
+    const point = p.boardingPoint ? sanitizeBoardingPoints([p.boardingPoint])[0] : null;
+    const hasPoint = point && (point.label || point.lat != null);
+    p.boardingPoint = hasPoint ? {
+      ...point,
+      id: p.boardingPointId === 'boarding-2' ? 'boarding-2' : 'boarding-1'
+    } : null;
+    p.boardingPointId = p.boardingPoint ? p.boardingPoint.id : String(p.boardingPointId || '');
+    p.boardingPointLabel = String(p.boardingPointLabel || (p.boardingPoint ? p.boardingPoint.label : '')).slice(0, 160);
+    p.boardingPointZone = String(p.boardingPointZone || (p.boardingPoint ? p.boardingPoint.zone : '')).slice(0, 120);
+    p.boardingPointLat = p.boardingPoint ? p.boardingPoint.lat : null;
+    p.boardingPointLng = p.boardingPoint ? p.boardingPoint.lng : null;
+    return p;
+  }
 
   // ---------- Mapeo puro cuenta local <-> documentos nube ----------
   // Nunca sube passwordHash. Los videos blob: viven solo en la sesión del
@@ -48,10 +89,17 @@
     const interview = {};
     const lines = {};
     for (const line of Object.values(acc.lines || {})) {
+      if (line.answers && Array.isArray(line.answers.boardingPoints)) {
+        line.answers.boardingPoints = sanitizeBoardingPoints(line.answers.boardingPoints);
+      }
       interview[line.categoryId] = { answers: line.answers || {}, evidence: line.evidence || {},
         evidenceFiles: line.evidenceFiles || {} };
       const answersPublic = {};
-      for (const k of PUBLIC_ANSWER_KEYS) if (line.answers && line.answers[k]) answersPublic[k] = line.answers[k];
+      for (const k of PUBLIC_ANSWER_KEYS) {
+        if (!line.answers || !line.answers[k]) continue;
+        answersPublic[k] = k === 'boardingPoints'
+          ? sanitizeBoardingPoints(line.answers[k]) : line.answers[k];
+      }
       lines[line.categoryId] = {
         categoryId: line.categoryId,
         status: line.status || 'DRAFT',
@@ -98,7 +146,8 @@
         }
       });
       const { media, ...rest } = svc;
-      services[svc.id] = { ...rest, ownerId: uid, mediaIds };
+      services[svc.id] = { ...rest, boardingPoints: sanitizeBoardingPoints(rest.boardingPoints),
+        ownerId: uid, mediaIds };
     }
     const profile = { ...(acc.profile || {}) };
     if (profile.photo && byteLen(profile.photo) > MAX_DOC_BYTES) { droppedMedia.push('profile-photo'); profile.photo = ''; }
@@ -139,7 +188,7 @@
   }
 
   function passToCloudDoc(pass, explorerAccount) {
-    const p = clone(pass) || {};
+    const p = sanitizePassBoarding(clone(pass) || {});
     return { ...p, explorerUid: p.explorerId, explorerName: (explorerAccount && explorerAccount.name) || p.explorerName || '' };
   }
 
@@ -161,9 +210,13 @@
     const lines = {};
     for (const line of Object.values(d.lines || {})) {
       const priv = (user.interview || {})[line.categoryId] || {};
+      const answers = { ...(line.answersPublic || {}), ...(priv.answers || {}) };
+      if (Array.isArray(answers.boardingPoints)) {
+        answers.boardingPoints = sanitizeBoardingPoints(answers.boardingPoints);
+      }
       lines[line.categoryId] = {
         categoryId: line.categoryId, status: line.status || 'DRAFT',
-        answers: { ...(line.answersPublic || {}), ...(priv.answers || {}) },
+        answers,
         evidence: priv.evidence || {}, evidenceFiles: priv.evidenceFiles || {},
         submittedAt: line.submittedAt || '', activatedAt: line.activatedAt || '',
         declineReason: line.declineReason || '',
@@ -178,7 +231,8 @@
         return m ? { kind: m.kind || 'image', src: m.url || m.dataUrl || '', url: m.url || '',
           path: m.path || '', name: m.name || '' } : null;
       }).filter(Boolean);
-      return { ...rest, ownerId: uid, media: mediaList };
+      return { ...rest, boardingPoints: sanitizeBoardingPoints(rest.boardingPoints),
+        ownerId: uid, media: mediaList };
     });
     return {
       id: uid,
@@ -187,7 +241,8 @@
       passwordHash: '',
       whatsapp: user.whatsapp || ally.whatsapp || '',
       lines, media, services,
-      passes: (d.passes || []).map(p => ({ ...p, explorerId: p.explorerUid || p.explorerId, _cloudSynced: true })),
+      passes: (d.passes || []).map(p => ({ ...sanitizePassBoarding(p),
+        explorerId: p.explorerUid || p.explorerId, _cloudSynced: true })),
       staff: user.staff || [],
       favorites: user.favorites || [], driverProfile: user.driverProfile || {},
       payoutSchedule: user.payoutSchedule || '',
@@ -259,6 +314,10 @@
       else {
         // Respuestas/evidencia locales completan; estado y comisión: nube.
         cloud.lines[cat].answers = { ...(line.answers || {}), ...(cloud.lines[cat].answers || {}) };
+        const localPoints = sanitizeBoardingPoints((line.answers || {}).boardingPoints);
+        const cloudPoints = sanitizeBoardingPoints(cloud.lines[cat].answers.boardingPoints);
+        cloud.lines[cat].answers.boardingPoints =
+          boardingCompleteness(localPoints) > boardingCompleteness(cloudPoints) ? localPoints : cloudPoints;
         cloud.lines[cat].evidence = { ...(line.evidence || {}), ...(cloud.lines[cat].evidence || {}) };
         cloud.lines[cat].evidenceFiles = { ...(line.evidenceFiles || {}), ...(cloud.lines[cat].evidenceFiles || {}) };
       }
@@ -269,8 +328,17 @@
       cloud.media[cat] = (cloud.media[cat] || []).concat((list || []).filter(m => !existing.has(m.id)));
     }
     const svcIds = new Set((cloud.services || []).map(s => s.id));
-    cloud.services = (cloud.services || []).concat(
-      (local.services || []).filter(s => !svcIds.has(s.id)).map(s => ({ ...s, ownerId: cloud.id })));
+    cloud.services = (cloud.services || []).map(svc => {
+      const localSvc = (local.services || []).find(s => s.id === svc.id);
+      if (!localSvc) return { ...svc, boardingPoints: sanitizeBoardingPoints(svc.boardingPoints) };
+      const localPoints = sanitizeBoardingPoints(localSvc.boardingPoints);
+      const cloudPoints = sanitizeBoardingPoints(svc.boardingPoints);
+      return { ...svc, boardingPoints:
+        boardingCompleteness(localPoints) > boardingCompleteness(cloudPoints) ? localPoints : cloudPoints };
+    }).concat(
+      (local.services || []).filter(s => !svcIds.has(s.id)).map(s => ({
+        ...s, boardingPoints: sanitizeBoardingPoints(s.boardingPoints), ownerId: cloud.id
+      })));
     const staffKeys = new Set((cloud.staff || []).map(s => s.email || s.whatsapp));
     cloud.staff = (cloud.staff || []).concat(
       (local.staff || []).filter(s => !staffKeys.has(s.email || s.whatsapp)));
@@ -286,7 +354,11 @@
     for (const p of localPasses || []) byFolio.set(p.folio, { ...p, explorerId: explorerUid || p.explorerId });
     for (const p of cloudPasses || []) {
       const prev = byFolio.get(p.folio);
-      const merged = { ...(prev || {}), ...p };
+      const merged = sanitizePassBoarding({ ...(prev || {}), ...p,
+        boardingPoint: p.boardingPoint || (prev && prev.boardingPoint) || null,
+        boardingPointId: p.boardingPointId || (prev && prev.boardingPointId) || '',
+        boardingPointLabel: p.boardingPointLabel || (prev && prev.boardingPointLabel) || '',
+        boardingPointZone: p.boardingPointZone || (prev && prev.boardingPointZone) || '' });
       if ((prev && prev.status === 'Usado') || p.status === 'Usado') {
         merged.status = 'Usado';
         merged.usedAt = p.usedAt || (prev && prev.usedAt) || '';
@@ -991,6 +1063,7 @@
     ACTIVE, MAX_DOC_BYTES,
     accountToCloudDocs, cloudDocsToAccount, catalogAccountsFromDocs,
     mergeLocalIntoCloud, mergePasses, findLocalToMigrate, passToCloudDoc, prepareForFirstCloudSave, accountsToSave,
+    sanitizeBoardingPoints, sanitizePassBoarding,
     canReadUserDoc, canReadOffer, canOwnerSetStatus, canSetCommission, canMarkPassUsed,
     canDecideReservation, canFleetAction, sanitizeFunnelEvent,
     cloud

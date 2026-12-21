@@ -39,7 +39,10 @@ test('flujo 4: checklist completo vs faltante', () => {
   let check = H.adminChecklist(acc, { kind: 'line', categoryId: 'mar-tours', line });
   assert.equal(check.complete, false);
   assert.ok(check.missing.length > 0);
-  line.answers = { serviceName: 'LED YATELIN', dock: 'Malecón', capacity: '15', schedule: 'L · 10:00–18:00', scheduleDays: 'L', scheduleFrom: '10:00', scheduleTo: '18:00', pinLat: '16.85', pinLng: '-99.90' };
+  line.answers = { serviceName: 'LED YATELIN', dock: 'Malecón', capacity: '15', schedule: 'L · 10:00–18:00', scheduleDays: 'L', scheduleFrom: '10:00', scheduleTo: '18:00', pinLat: '16.815', pinLng: '-99.835', boardingPoints: [
+    { id: 'boarding-1', label: 'Puerto Marqués', zone: 'Diamante', lat: 16.815, lng: -99.835 },
+    { id: 'boarding-2', label: 'Malecón del Zócalo', zone: 'Tradicional', lat: 16.845, lng: -99.902 }
+  ] };
   line.evidence = { boatPhotos: 'a.jpg', registration: 'm.jpg', insurance: 's.jpg' };
   acc.media['mar-tours'] = [{ kind: 'image', dataUrl: 'data:,', name: 'a.jpg' }];
   acc.services.push({ id: 's1', categoryId: 'mar-tours', price: 3000 });

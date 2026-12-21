@@ -5,16 +5,20 @@ const assert = require('node:assert/strict');
 const C = require('../public/hx-cloud.js');
 const H = require('../public/hype-services.js');
 
+const BOARDING_POINTS = [
+    { id: 'boarding-1', label: 'Puerto Marqués', zone: 'Diamante', lat: 16.815, lng: -99.835 },
+    { id: 'boarding-2', label: 'Malecón del Zócalo', zone: 'Tradicional', lat: 16.845, lng: -99.902 }
+  ];
 const PHOTO = 'data:image/jpeg;base64,' + 'A'.repeat(2000);
 
 function rebecaLocal() {
   const acc = H.createPartnerAccount({ name: 'Rebeca Concierge', email: 'rebeca@ejemplo.mx', passwordHash: 'secreto-local' });
   H.addServiceLine(acc, 'mar-tours');
   acc.lines['mar-tours'].status = 'ACTIVE';
-  acc.lines['mar-tours'].answers = { serviceName: 'Yate Rebeca', dock: 'Malecón', license: 'DATO-PRIVADO' };
+  acc.lines['mar-tours'].answers = { serviceName: 'Yate Rebeca', dock: 'Puerto Marqués', boardingPoints: BOARDING_POINTS, license: 'DATO-PRIVADO' };
   acc.lines['mar-tours'].evidence = { boatPhoto: 'evidencia.jpg' };
   H.addMedia(acc, 'mar-tours', { name: 'yate.jpg', dataUrl: PHOTO });
-  H.addService(acc, { categoryId: 'mar-tours', type: 'Yates', name: 'Yate por hora', price: 3000, unit: 'por hora', media: [{ kind: 'image', src: PHOTO, name: 'portada.jpg' }, { kind: 'video', src: 'blob:http://local/1', name: 'v.mp4' }] });
+  H.addService(acc, { categoryId: 'mar-tours', type: 'Yates', name: 'Yate por hora', price: 3000, unit: 'por hora', boardingPoints: BOARDING_POINTS, media: [{ kind: 'image', src: PHOTO, name: 'portada.jpg' }, { kind: 'video', src: 'blob:http://local/1', name: 'v.mp4' }] });
   acc.profile.allergies = ['Mariscos'];
   acc.passes.push({ id: 'pass-1', folio: 'HX-ABC123', serviceId: 'svc-x', ownerId: 'otro', explorerId: acc.id, name: 'Tour', type: 'Yates', status: 'Activo', paymentMethod: 'efectivo', createdAt: '2026-12-15T10:00:00Z', usedAt: '' });
   return acc;

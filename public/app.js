@@ -692,6 +692,12 @@
       draftCategory: 'mar-tours',
       draftType: 'Yates',
       draftFields: { name: '', desc: '', price: '', unit: 'por persona', from: '09:00', to: '18:00', open24: false, detail: '', cap: '', zone: '', lat: '', lng: '' },
+      draftBoardingPoints: [
+        { id: 'boarding-1', label: '', name: '', zone: '', lat: null, lng: null },
+        { id: 'boarding-2', label: '', name: '', zone: '', lat: null, lng: null }
+      ],
+      draftBoardingActive: 'boarding-1',
+      interviewBoardingActive: 'boarding-1',
       draftDays: ['L', 'M', 'X', 'J', 'V', 'S', 'D'],
       draftMedia: [],
       editingServiceId: '',
@@ -704,6 +710,7 @@
       staffNotice: '',
       payMethod: 'efectivo',
       pendingReserveCardId: '',
+      pendingBoardingPointId: '',
       checkoutPayMethod: 'tarjeta',
       checkoutPassFolios: [],
       returnToCheckout: false,
@@ -760,21 +767,54 @@
         active: state.screen === 'partner-dashboard' && state.driverShell });
       return modes.length > 1 ? modes : [];
     }
-    function hxProfileHtml(btnClass, menuAlign) {
-      const acc = currentAccount();
+    // El cambio de modo vive visible en la esquina contraria al avatar
+    // (Pedro 2026-12-20): Cuenta avatar izquierda/modo derecha; encabezados
+    // y mapa avatar derecha/modo izquierda. Nunca escondido tras la foto.
+    function hxModeSwitchHtml(align) {
       const modes = hxAccountModes();
-      const inner = state.screen === 'admin-review' ? 'A'
-        : acc && acc.profile && acc.profile.photo ? `<img src="${acc.profile.photo}" alt="" />`
-        : acc ? escHtml(acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX')
-        : ic('user', 'w-4 h-4');
-      const menu = state.modeMenuOpen && modes.length ? `
-        <div class="hx-profile-menu lg-float-island ${menuAlign === 'left' ? 'is-left' : ''}" role="menu" aria-label="Cambiar modo de cuenta">
-          ${modes.map(m => `<button type="button" data-profile-mode="${m.id}" class="hx-profile-menu-item ${m.active ? 'lg-pill-active' : ''}" role="menuitem" aria-current="${m.active}">${m.label}</button>`).join('')}
+      if (!modes.length) return '';
+      const active = modes.find(m => m.active) || modes[0];
+      const side = align === 'right' ? 'is-right' : 'is-left';
+      const menu = state.modeMenuOpen ? `
+        <div class="hx-profile-menu hx-mode-menu ${side}" role="menu" aria-label="Cambiar modo de cuenta">
+          <div class="hx-mode-menu-title">Cambiar modo</div>
+          ${modes.map(m => `<button type="button" data-profile-mode="${m.id}"
+            class="hx-profile-menu-item ${m.active ? 'is-active' : ''}" role="menuitem"
+            aria-current="${m.active ? 'true' : 'false'}">
+            <span>${escHtml(m.label)}</span>${m.active ? ic('check', 'w-4 h-4') : ''}
+          </button>`).join('')}
         </div>` : '';
-      return `<span class="hx-profile-wrap">
-        <button type="button" data-hx-profile class="${btnClass || 'hx-avatar'}" title="Cuenta" aria-label="${modes.length ? 'Cuenta, cambiar modo' : 'Cuenta'}" ${modes.length ? `aria-haspopup="menu" aria-expanded="${state.modeMenuOpen}"` : ''}>${inner}</button>
+      return `<span class="hx-mode-switch-wrap ${side}">
+        <button type="button" data-hx-mode-switch class="hx-mode-switch-btn"
+          aria-haspopup="menu" aria-expanded="${state.modeMenuOpen}"
+          aria-label="Modo actual: ${escHtml(active.label)}. Cambiar modo">
+          ${ic('swap', 'w-4 h-4')}<span>${escHtml(active.label)}</span>${ic('chevDown', 'w-4 h-4')}
+        </button>
         ${menu}
       </span>`;
+    }
+    function hxProfileHtml(btnClass) {
+      const acc = currentAccount();
+      const inner = state.screen === 'admin-review' && state.cloudIsAdmin ? 'A'
+        : acc && acc.profile && acc.profile.photo ? `<img src="${escHtml(acc.profile.photo)}" alt="" />`
+        : acc ? `<span class="hx-avatar-initials">${escHtml(acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX')}</span>`
+        : ic('user', 'w-4 h-4');
+      return `<span class="hx-profile-wrap">
+        <button type="button" data-hx-profile class="${btnClass || 'hx-avatar'} hx-profile-avatar"
+          title="Cuenta" aria-label="Cuenta">${inner}</button>
+      </span>`;
+    }
+    function boardingPointsListHtml(points, opts) {
+      const o = opts || {};
+      const list = (points || []).filter(p => p && String(p.label || p.name || '').trim());
+      if (!list.length) return '';
+      return `<div class="hx-boarding-points" aria-label="Ubicaciones de abordaje">
+        <div class="hx-boarding-title">${ic('anchor', 'w-4 h-4')}<span>${list.length > 1 ? 'Ubicaciones de abordaje' : 'Punto de abordaje'}</span></div>
+        ${list.map((point, i) => `<div class="hx-boarding-point ${o.selectedId === point.id ? 'is-selected' : ''}">
+          <span class="hx-boarding-number">${i + 1}</span>
+          <span class="min-w-0"><strong>${escHtml(point.label || point.name)}</strong>${point.zone ? `<small>${escHtml(point.zone)}</small>` : ''}</span>
+        </div>`).join('')}
+      </div>`;
     }
     function hxNavItems() {
       const acc = currentAccount();
@@ -894,8 +934,32 @@
         try { localStorage.setItem('hx_glass_theme', state.glassTheme); } catch (_) {}
         renderPhones();
       }));
+      root.querySelectorAll('[data-hx-mode-switch]').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.modeMenuOpen = !state.modeMenuOpen;
+        renderAfterPhone();
+      }));
+      if (!root.dataset.hxModeOutsideBound) {
+        root.dataset.hxModeOutsideBound = '1';
+        root.addEventListener('click', (e) => {
+          if (!state.modeMenuOpen) return;
+          if (e.target.closest && e.target.closest('.hx-mode-switch-wrap')) return;
+          state.modeMenuOpen = false;
+          renderAfterPhone();
+        });
+        root.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && state.modeMenuOpen) {
+            state.modeMenuOpen = false;
+            renderAfterPhone();
+          }
+        });
+      }
       root.querySelectorAll('[data-hx-profile]').forEach(b => b.addEventListener('click', () => {
-        if (hxAccountModes().length) { state.modeMenuOpen = !state.modeMenuOpen; renderAfterPhone(); }
+        state.modeMenuOpen = false;
+        if (state.screen === 'account' && currentAccount()) {
+          state.profileOpen = !state.profileOpen;
+          renderAfterPhone();
+        }
         else if (currentAccount() || state.screen === 'admin-review') setScreen('account');
         else { state.authIntent = 'explorer'; setScreen('auth'); }
       }));
@@ -942,7 +1006,14 @@
       const stateBadge = mode === 'owner'
         ? `<span class="svc-state ${card.status === 'ACTIVE' ? '' : card.status === 'PENDING_REVIEW' ? 'review' : 'paused'}">${card.status === 'ACTIVE' ? 'Activo' : card.status === 'PENDING_REVIEW' ? 'En revisión' : card.status === 'SUSPENDED' ? 'Pausado' : 'Borrador'}</span>`
         : '';
-      const meta = [...new Set([card.schedule, card.cap ? 'Hasta ' + card.cap : '', card.zone, card.detail].filter(Boolean))].map(m => `<span class="lg-pill px-2.5 py-1 rounded-full font-semibold">${escHtml(m)}</span>`).join('');
+      const boardingPoints = card.categoryId === 'mar-tours'
+        ? (mode === 'owner' ? H.migrateBoardingPoints(card) : H.completeBoardingPoints(card)) : [];
+      const meta = [...new Set([card.schedule, card.cap ? 'Hasta ' + card.cap : '',
+        boardingPoints.length ? '' : card.zone, boardingPoints.length ? '' : card.detail].filter(Boolean))]
+        .map(m => `<span class="lg-pill px-2.5 py-1 rounded-full font-semibold">${escHtml(m)}</span>`).join('');
+      const boardingHtml = boardingPointsListHtml(boardingPoints)
+        + (mode === 'owner' && card.categoryId === 'mar-tours' && !H.hasTwoBoardingPoints(card)
+          ? '<div class="hx-boarding-warning" role="alert">Falta completar las dos ubicaciones de abordaje con nombre y pin distinto. Toca Editar para terminarlas.</div>' : '');
       const actions = mode === 'owner'
         ? (card.legacy
           ? `<div class="flex gap-1.5 flex-wrap pt-1">
@@ -972,6 +1043,7 @@
           ${card.desc ? `<div class="lg-muted">${escHtml(card.desc)}</div>` : ''}
           ${card.ownerName ? `<div class="lg-muted">Por ${escHtml(card.ownerName)} · verificado por One By Pro</div>` : ''}
           <div class="flex flex-wrap gap-1.5">${meta}</div>
+          ${boardingHtml}
           ${priceHtml}
           ${mode === 'explorer' && card.menuItems && card.menuItems.length ? `<div class="space-y-1 pt-1">
             <div class="font-bold inline-flex items-center gap-1.5">${ic('utensils', 'w-4 h-4')}Menú</div>
@@ -989,6 +1061,7 @@
       return `<article class="lg-float-card rounded-3xl p-4 text-center space-y-1.5">
         <div class="font-bold text-sm">${escHtml(pass.name)}</div>
         <div class="lg-muted">${escHtml(pass.type)} · ${escHtml(pass.schedule || '')}<br>${moneyMXN(pass.finalPrice != null ? pass.finalPrice : pass.price)}${pass.unit ? ' ' + escHtml(pass.unit) : ''} · Pago: ${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'}</div>
+        ${pass.boardingPointLabel ? `<div class="hx-pass-boarding">${ic('anchor', 'w-4 h-4')}<span><strong>Punto de abordaje:</strong> ${escHtml(pass.boardingPointLabel)}${pass.boardingPointZone ? ' · ' + escHtml(pass.boardingPointZone) : ''}</span></div>` : ''}
         ${pass.categoryId === 'movilidad' ? fareBreakdownHtml(pass.reportPrice, true) : ''}
         <div class="pass-qr-box"><div class="pass-qr-code" data-qr-payload="${escHtml(H.passQrPayload(pass))}"></div></div>
         <div class="font-bold tracking-[0.14em]">${escHtml(pass.folio)}</div>
@@ -1032,7 +1105,7 @@
       if (window.QRCode) paint();
       else loadQrCode().then(paint);
     }
-    function reserveCardById(cardId) {
+    function reserveCardById(cardId, boardingPointId) {
       const acc = currentAccount();
       const card = H.publicServiceCards(state.partnerRegistry).find(c => c.id === cardId);
       if (!card) return;
@@ -1042,8 +1115,10 @@
         setScreen('auth');
         return;
       }
-      // Primero elige cómo pagar; el pase QR se crea al confirmar.
+      // Primero elige abordaje y cómo pagar; el pase QR se crea al confirmar.
       trackFunnel('busca', { categoryId: card.categoryId, serviceId: card.id, resultCount: 1 });
+      const selectedPoint = H.selectBoardingPoint(card, boardingPointId || '');
+      state.pendingBoardingPointId = selectedPoint ? selectedPoint.id : '';
       state.pendingReserveCardId = cardId;
       state.hxDrawerOpen = false; state.quickTaxiSheet = false; state.walletOpen = false;
       if (state.screen !== 'home') setScreen('home'); else renderAfterPhone();
@@ -1052,14 +1127,18 @@
       const acc = currentAccount();
       const card = H.publicServiceCards(state.partnerRegistry).find(c => c.id === state.pendingReserveCardId);
       if (!acc || !card) { state.pendingReserveCardId = ''; renderAfterPhone(); return; }
-      const res = H.createPass(state.partnerRegistry, acc.id, card, { paymentMethod: state.payMethod });
-      if (!res.ok) { state.searchFeedback = res.error; state.pendingReserveCardId = ''; renderAfterPhone(); return; }
+      const res = H.createPass(state.partnerRegistry, acc.id, card, {
+        paymentMethod: state.payMethod,
+        boardingPointId: state.pendingBoardingPointId
+      });
+      if (!res.ok) { state.searchFeedback = res.error; renderAfterPhone(); return; }
       savePartnerRegistry();
       trackFunnel('reserva', { categoryId: card.categoryId, serviceId: card.id });
       trackFunnel('paga', { categoryId: card.categoryId, serviceId: card.id, paymentMethod: state.payMethod });
       if (state.repeatPending) trackFunnel('repite', { categoryId: card.categoryId, serviceId: card.id });
       state.repeatPending = false;
       state.pendingReserveCardId = '';
+      state.pendingBoardingPointId = '';
       state.walletOpen = true; state.homeNav = 'HYPE WALLET';
       state.searchFeedback = 'Reserva enviada para ' + card.name + ' · ' + res.pass.folio + ' en tu HYPE WALLET · Pago: ' + (state.payMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta') + ' · Pendiente de aceptación del colaborador.';
       renderAfterPhone();
@@ -1072,6 +1151,19 @@
           ${ic(icon, 'w-5 h-5')}<span class="flex-1"><span class="font-bold block">${label}</span><span class="opacity-75 block">${desc}</span></span>
           ${state.payMethod === id ? ic('check', 'w-5 h-5') : ''}
         </button>`;
+      const boardingPoints = H.completeBoardingPoints(card);
+      const boardingHtml = boardingPoints.length ? `
+            <div class="space-y-2" role="group" aria-label="Elige tu punto de abordaje">
+              <div class="font-bold inline-flex items-center gap-1.5">${ic('anchor', 'w-4 h-4')}Elige tu punto de abordaje</div>
+              ${boardingPoints.map((point, i) => `
+                <button type="button" data-boarding-choice="${point.id}"
+                  aria-pressed="${state.pendingBoardingPointId === point.id}"
+                  class="hx-boarding-choice w-full p-3 rounded-2xl flex items-center gap-2.5 text-left ${state.pendingBoardingPointId === point.id ? 'lg-pill-active' : 'lg-float-card'}">
+                  <span class="hx-boarding-number">${i + 1}</span>
+                  <span class="flex-1 min-w-0"><span class="font-bold block">${escHtml(point.label)}</span>${point.zone ? `<span class="opacity-75 block">${escHtml(point.zone)}</span>` : ''}</span>
+                  ${state.pendingBoardingPointId === point.id ? ic('check', 'w-5 h-5') : ''}
+                </button>`).join('')}
+            </div>` : '';
       return `
         <div class="absolute inset-0 bg-slate-950/40 z-[700] flex flex-col justify-end p-2.5 pointer-events-auto">
           <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs">
@@ -1084,6 +1176,7 @@
               <span><span class="font-bold block">${escHtml(card.name)}</span><span class="lg-muted">${escHtml(card.type)}${card.schedule ? ' · ' + escHtml(card.schedule) : ''}</span></span>
               <span class="font-bold text-sm shrink-0">${moneyMXN(card.finalPrice != null ? card.finalPrice : card.price)}${card.unit ? ' ' + escHtml(card.unit) : ''}</span>
             </div>
+            ${boardingHtml}
             ${methodBtn('efectivo', 'wallet', 'Efectivo', 'Pagas al colaborador al llegar.')}
             ${methodBtn('tarjeta', 'card', 'Tarjeta', 'Pago simulado en el prototipo, sin datos reales.')}
             <button id="pay-confirm" class="w-full py-3 rounded-full lg-pill-active font-bold">Confirmar reserva · pase QR</button>
@@ -1119,7 +1212,7 @@
           const card = pass && H.publicServiceCards(state.partnerRegistry).find(c => c.id === pass.serviceId);
           if (!card) { state.searchFeedback = 'Ese servicio ya no está activo; no se creó una nueva reserva.'; renderAfterPhone(); return; }
           state.repeatPending = true;
-          reserveCardById(card.id);
+          reserveCardById(card.id, pass.boardingPointId || '');
         });
       });
       (root || document).querySelectorAll('[data-cloud-retry]').forEach(b => {
@@ -1704,22 +1797,75 @@
       }
       if (provider.name === 'mapbox') provider.gl.accessToken = provider.token;
       const isNight = state.glassTheme === 'night';
+      const rawPoints = Array.isArray(opts.points) ? opts.points : null;
+      const points = rawPoints ? rawPoints.map((point, i) => ({
+        ...point,
+        id: point.id || ('boarding-' + (i + 1)),
+        index: i + 1,
+        lat: point.lat != null && point.lat !== '' ? Number(point.lat) : null,
+        lng: point.lng != null && point.lng !== '' ? Number(point.lng) : null
+      })) : null;
+      const validPoint = (point) => point && Number.isFinite(point.lat) && Number.isFinite(point.lng)
+        && point.lat !== 0 && point.lng !== 0;
+      let selectedPointId = opts.selectedPointId || (points && points[0] && points[0].id) || '';
+      const selectedPoint = points && points.find(p => p.id === selectedPointId && validPoint(p));
+      const firstValid = points && points.find(validPoint);
       const hasPin = Number.isFinite(opts.lat) && Number.isFinite(opts.lng) && opts.lat && opts.lng;
+      const centerPoint = selectedPoint || firstValid;
       const map = new provider.gl.Map({
         container: el, style: mapStyleUrl(provider, isNight),
-        center: hasPin ? [opts.lng, opts.lat] : [-99.839, 16.804],
-        zoom: hasPin ? 14 : 12, attributionControl: { compact: true }
+        center: centerPoint ? [centerPoint.lng, centerPoint.lat]
+          : hasPin ? [opts.lng, opts.lat] : [-99.839, 16.804],
+        zoom: centerPoint || hasPin ? 14 : 12, attributionControl: { compact: true }
       });
       miniMaps.push(map);
       let marker = null;
+      const markers = new Map();
       const place = (lng, lat) => {
         if (marker) marker.remove();
         const pinEl = document.createElement('div');
         pinEl.innerHTML = `<span class="w-10 h-10 rounded-full lg-pill-active flex items-center justify-center shadow-xl">${ic(opts.icon || 'pin', 'w-5 h-5')}</span>`;
         marker = new provider.gl.Marker({ element: pinEl, anchor: 'center' }).setLngLat([lng, lat]).addTo(map);
       };
-      if (hasPin) place(opts.lng, opts.lat);
-      if (opts.editable) map.on('click', (e) => { place(e.lngLat.lng, e.lngLat.lat); opts.onPick(e.lngLat.lat, e.lngLat.lng); });
+      const renderPointMarkers = () => {
+        for (const existing of markers.values()) existing.remove();
+        markers.clear();
+        if (!points) return;
+        for (const point of points) {
+          if (!validPoint(point)) continue;
+          const pinEl = document.createElement('div');
+          pinEl.className = 'hx-mini-boarding-marker' + (point.id === selectedPointId ? ' is-selected' : '');
+          pinEl.setAttribute('aria-label', 'Punto de abordaje ' + point.index + (point.label ? ': ' + point.label : ''));
+          pinEl.innerHTML = `<span>${point.index}</span>`;
+          const pointMarker = new provider.gl.Marker({ element: pinEl, anchor: 'center' })
+            .setLngLat([point.lng, point.lat]).addTo(map);
+          markers.set(point.id, pointMarker);
+        }
+      };
+      if (points) {
+        renderPointMarkers();
+        const validPoints = points.filter(validPoint);
+        if (validPoints.length > 1 && provider.gl.LngLatBounds) {
+          try {
+            const bounds = new provider.gl.LngLatBounds();
+            validPoints.forEach(p => bounds.extend([p.lng, p.lat]));
+            map.fitBounds(bounds, { padding: 46, maxZoom: 14, duration: 0 });
+          } catch (_) {}
+        }
+      } else if (hasPin) place(opts.lng, opts.lat);
+      if (opts.editable) map.on('click', (e) => {
+        if (points) {
+          const point = points.find(p => p.id === selectedPointId) || points[0];
+          if (!point) return;
+          point.lat = e.lngLat.lat;
+          point.lng = e.lngLat.lng;
+          renderPointMarkers();
+          opts.onPick(e.lngLat.lat, e.lngLat.lng, point.id);
+        } else {
+          place(e.lngLat.lng, e.lngLat.lat);
+          opts.onPick(e.lngLat.lat, e.lngLat.lng);
+        }
+      });
       setTimeout(() => { try { map.resize(); } catch (_) {} }, 80);
       return true;
     }
@@ -1882,7 +2028,7 @@
           ${pins.map(pin => {
             const pos = proj(pin.lat, pin.lng);
             const isSel = pin.id === state.selectedMapPinId;
-            return `<button data-map-pin="${escHtml(pin.id)}" style="left:${pos.x}%; top:${pos.y}%;" class="fb-pin-btn pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110' : 'lg-float-island'}">${ic(pinIcon(pin), 'w-3.5 h-3.5')}<span>${escHtml(pin.name)}</span></button>`;
+            return `<button data-map-pin="${escHtml(pin.id)}" style="left:${pos.x}%; top:${pos.y}%;" aria-label="${escHtml(pin.name)}${pin.boardingPointLabel ? ', punto de abordaje ' + pin.boardingPointIndex + ': ' + escHtml(pin.boardingPointLabel) : ''}" class="fb-pin-btn pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110' : 'lg-float-island'}">${ic(pinIcon(pin), 'w-3.5 h-3.5')}<span>${escHtml(pin.name)}${pin.boardingPointIndex ? ' · ' + pin.boardingPointIndex : ''}</span></button>`;
           }).join('')}
         `;
         canvasEl.onclick = (e) => {
@@ -2017,9 +2163,9 @@
         pinEl.style.zIndex = isSel ? '400' : '300';
         pinEl.innerHTML = `
           <div class="flex justify-center">
-            <button type="button" class="px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110' : 'lg-float-island'}">
+            <button type="button" aria-label="${escHtml(pin.name)}${pin.boardingPointLabel ? ', punto de abordaje ' + pin.boardingPointIndex + ': ' + escHtml(pin.boardingPointLabel) : ''}" class="px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 inline-flex items-center gap-1.5 whitespace-nowrap shadow-lg ${isSel ? 'lg-pill-active scale-110' : 'lg-float-island'}">
               ${ic(pinIcon(pin), 'w-3.5 h-3.5')}
-              <span>${escHtml(pin.name)}</span>
+              <span>${escHtml(pin.name)}${pin.boardingPointIndex ? ' · ' + pin.boardingPointIndex : ''}</span>
             </button>
           </div>
         `;
@@ -2291,15 +2437,19 @@
             ${modeHintHtml()}
             ${liveStatusHtml()}
             ${cloudStatusHtml()}
-            <div class="lg-float-card rounded-3xl p-4 space-y-3.5">
+            <div class="lg-float-card rounded-3xl p-4 space-y-3.5 hx-account-card">
+              ${hxAccountModes().length ? `<div class="hx-account-topbar">
+                <span class="hx-account-topbar-spacer"></span>
+                ${hxModeSwitchHtml('right')}
+              </div>` : ''}
               <div class="flex items-center gap-3.5">
                 <span class="hx-account-avatar-wrap">
-                  ${hxProfileHtml('avatar-cam-btn', 'left')}
+                  ${hxProfileHtml('avatar-cam-btn')}
                   <button type="button" id="profile-photo-btn" class="cam-badge" aria-label="${photo ? 'Cambiar foto de perfil desde tu dispositivo' : 'Subir foto de perfil desde tu dispositivo'}">${ic('camera', 'w-4 h-4')}</button>
                 </span>
                 <input id="profile-photo-input" type="file" accept="image/*" class="hidden" />
                 <div class="min-w-0 flex-1">
-                  <div class="font-bold text-base truncate">${acc ? escHtml(acc.name) : 'Invitado'}</div>
+                  <div class="font-bold text-base break-words">${acc ? escHtml(acc.name) : 'Invitado'}</div>
                   ${acc ? '' : '<div class="lg-muted">Explora sin cuenta. Regístrate cuando quieras.</div>'}
                 </div>
               </div>
@@ -2490,8 +2640,12 @@
         const catTitle = (id) => H.SERVICE_CATEGORIES.find(c => c.id === id)?.title || id;
         const statusChip = (st) => `<span class="hx-status ${st === 'ACTIVE' || st === 'Activo' ? 'is-active' : st === 'PENDING_REVIEW' || st === 'En revisión' ? 'is-review' : ''}">${hxStatusLabel(st)}</span>`;
         const adminHeader = () => `
-          <div class="px-3 pt-3 pb-1 shrink-0 z-10">
-            <div class="hx-admin-title lg-float-island" aria-hidden="true"><strong>HYPE</strong> <span>XPERIENCE</span></div>
+          <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header">
+            <div class="hx-admin-title-row">
+              <span class="hx-header-mode-slot">${hxModeSwitchHtml('left')}</span>
+              <div class="hx-admin-title lg-float-island" aria-hidden="true"><strong>HYPE</strong> <span>XPERIENCE</span></div>
+              <span class="hx-header-mode-spacer" aria-hidden="true"></span>
+            </div>
             <div class="hx-topbar">
               <label class="hx-search">${ic('search', 'w-4 h-4')}<input id="admin-search" type="search" value="${escHtml(state.adminQuery)}" placeholder="Buscar colaborador, negocio, categoría o zona" autocomplete="off" aria-label="Buscar en administrador" />
               ${state.adminQuery ? `<button type="button" id="admin-search-clear" class="hx-search-clear" aria-label="Limpiar búsqueda">${ic('close', 'w-3.5 h-3.5')}</button>` : ''}</label>
@@ -2499,21 +2653,36 @@
               ${hxProfileHtml('hx-avatar')}
             </div>
           </div>`;
-        const header = (title, sub, showTitle) => `
-          <div class="px-3 pt-3 pb-1 shrink-0 z-10">
+        const header = (title, sub, showTitle) => {
+          const modeSwitch = hxModeSwitchHtml('left');
+          if (modeSwitch) return `
+          <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header">
+            <div class="hx-topbar hx-topbar-context">
+              ${modeSwitch}
+              <span class="flex-1"></span>
+              ${hxThemeButtonHtml()}
+              ${hxProfileHtml('hx-avatar')}
+            </div>
+            <div class="min-w-0 pt-1">${showTitle ? `<div class="font-bold truncate">${title}</div>` : ''}<div class="lg-muted text-xs truncate">${sub}</div></div>
+          </div>`;
+          return `
+          <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header">
             <div class="hx-topbar hx-topbar-context">
               <div class="min-w-0 flex-1">${showTitle ? `<div class="font-bold truncate">${title}</div>` : ''}<div class="lg-muted text-xs truncate">${sub}</div></div>
               ${hxThemeButtonHtml()}
               ${hxProfileHtml('hx-avatar')}
             </div>
           </div>`;
+        };
 
         if (state.screen === 'auth' || ((state.screen === 'partner-interview' || state.screen === 'partner-dashboard') && !myAccount)) {
           const isRegister = state.authTab === 'register';
           if (!state.authIntent) state.authIntent = (state.screen === 'partner-interview' || state.screen === 'partner-dashboard') ? 'ally' : 'explorer';
           const allyMode = state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard';
           box.innerHTML = `
-            <div class="px-3 pt-3 pb-1 shrink-0 z-10"><div class="hx-topbar hx-topbar-context"><span class="flex-1"></span>
+            <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header"><div class="hx-topbar hx-topbar-context">
+              ${hxModeSwitchHtml('left')}
+              <span class="flex-1"></span>
               ${hxThemeButtonHtml()}
               ${hxProfileHtml('hx-avatar')}
             </div></div>
@@ -2771,10 +2940,48 @@
             return `
               <div class="relative rounded-3xl overflow-hidden h-52">
                 <div data-int-pinmap="${line.categoryId}" class="absolute inset-0" role="application"
-                  aria-label="Mapa real de Acapulco. Toca para marcar ${line.categoryId === 'mar-tours' ? 'el punto de abordaje' : 'tu ubicación'}"></div>
+                  aria-label="Mapa real de Acapulco. Toca para marcar tu ubicación"></div>
                 <span class="absolute left-3 top-2.5 lg-pill px-2.5 py-1 rounded-full font-bold text-[11px] pointer-events-none z-10">Acapulco</span>
               </div>
               <div class="lg-muted font-semibold">${hasPin ? 'Pin guardado. Toca el mapa para moverlo.' : 'Toca el mapa para poner tu pin donde te verán los exploradores.'}</div>`;
+          };
+          const boardingHtml = (line) => {
+            const slots = H.migrateBoardingPoints(line.answers);
+            const activeId = slots.some(p => p.id === state.interviewBoardingActive)
+              ? state.interviewBoardingActive : 'boarding-1';
+            return `
+              <div class="space-y-3">
+                <div class="font-bold">Ubicaciones de abordaje</div>
+                <div class="lg-muted">Escribe el nombre de cada punto y marca su pin. Deben ser dos ubicaciones distintas.</div>
+                ${slots.map((point, i) => `
+                  <div class="hx-boarding-editor ${activeId === point.id ? 'is-active' : ''}">
+                    <div class="flex items-center gap-2">
+                      <span class="hx-boarding-number">${i + 1}</span>
+                      <strong class="flex-1">Punto de abordaje ${i + 1}</strong>
+                      <span data-boarding-status="${point.id}" class="lg-muted font-semibold">${H.isCompleteBoardingPoint(point) ? 'Completo' : point.lat != null ? 'Pin marcado' : 'Sin pin'}</span>
+                    </div>
+                    <label class="block space-y-1"><span class="font-semibold">Nombre o lugar</span>
+                      <input data-int-boarding-label="${line.categoryId}:${point.id}" value="${escHtml(point.label)}"
+                        placeholder="${i === 0 ? 'Ej. Puerto Marqués' : 'Ej. Malecón del Zócalo'}"
+                        class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+                    <label class="block space-y-1"><span class="font-semibold">Zona (opcional)</span>
+                      <input data-int-boarding-zone="${line.categoryId}:${point.id}" value="${escHtml(point.zone)}"
+                        placeholder="Ej. Diamante o Tradicional"
+                        class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+                    <div class="grid grid-cols-2 gap-2">
+                      <button type="button" data-int-boarding-select="${point.id}" aria-pressed="${activeId === point.id}"
+                        class="py-2.5 rounded-full font-bold ${activeId === point.id ? 'lg-pill-active' : 'lg-pill'}">Marcar punto ${i + 1}</button>
+                      <button type="button" data-int-boarding-remove="${line.categoryId}:${point.id}"
+                        class="py-2.5 rounded-full lg-pill font-bold" ${point.lat == null ? 'disabled' : ''}>Quitar pin ${i + 1}</button>
+                    </div>
+                  </div>`).join('')}
+                <div class="relative rounded-3xl overflow-hidden h-56">
+                  <div data-int-boarding-map="${line.categoryId}" class="absolute inset-0" role="application"
+                    aria-label="Mapa real de Acapulco con dos puntos de abordaje numerados. Toca para marcar el punto seleccionado"></div>
+                  <span class="absolute left-3 top-2.5 lg-pill px-2.5 py-1 rounded-full font-bold text-[11px] pointer-events-none z-10">Acapulco · 1 y 2</span>
+                </div>
+                <div class="lg-muted font-semibold">Estás marcando el punto ${activeId === 'boarding-2' ? '2' : '1'}. Toca el mapa para poner o mover solo ese pin.</div>
+              </div>`;
           };
           // Pasos del chat en orden.
           const steps = [];
@@ -2785,6 +2992,7 @@
           for (const line of draftLines) {
             const req = H.CATEGORY_REQUIREMENTS[line.categoryId];
             for (const [field, prompt] of req.questions) {
+              if (line.categoryId === 'mar-tours' && field === 'dock') continue;
               if (field === 'schedule') steps.push({ kind: 'schedule', cat: line.categoryId, prompt: `¿Qué días das servicio en ${catTitle(line.categoryId)} y en qué horario?`,
                 summary: () => H.lineScheduleText(line.answers) });
               else steps.push({ kind: 'answer', cat: line.categoryId, field, prompt,
@@ -2793,9 +3001,12 @@
             if (PIN_CATEGORIES.includes(line.categoryId)) {
               steps.push({ kind: 'pin', cat: line.categoryId,
                 prompt: line.categoryId === 'mar-tours'
-                  ? '¿Dónde es el abordaje? Marca el pin en el mapa real; así te verán los exploradores al abrir la app.'
+                  ? '¿Cuáles son tus dos puntos de abordaje? Nómbralos y marca cada pin en el mapa real; el explorador elegirá uno al reservar.'
                   : `Marca la ubicación de ${catTitle(line.categoryId)} en el mapa real; así te verán los exploradores al abrir la app.`,
-                summary: () => (Number(line.answers.pinLat) && Number(line.answers.pinLng)) ? 'Ubicación marcada en el mapa' : '' });
+                summary: () => line.categoryId === 'mar-tours'
+                  ? (H.hasTwoBoardingPoints(line.answers)
+                    ? H.completeBoardingPoints(line.answers).map(p => p.label).join(' · ') : '')
+                  : ((Number(line.answers.pinLat) && Number(line.answers.pinLng)) ? 'Ubicación marcada en el mapa' : '') });
             }
             for (const [field, prompt] of req.evidence) {
               steps.push({ kind: 'evidence', cat: line.categoryId, field, prompt: `Adjunta tu evidencia: ${prompt}.`,
@@ -2832,7 +3043,7 @@
             const line = myAccount.lines[st.cat];
             if (!line) return '';
             if (st.kind === 'schedule') return scheduleHtml(line);
-            if (st.kind === 'pin') return pinHtml(line);
+            if (st.kind === 'pin') return st.cat === 'mar-tours' ? boardingHtml(line) : pinHtml(line);
             if (st.kind === 'evidence') return `
                     <label class="flex items-center gap-2.5 cursor-pointer">
                       <span class="px-4 py-2.5 rounded-full lg-pill-active font-bold inline-flex items-center gap-1.5 shrink-0">${ic('plus', 'w-4 h-4')}Adjuntar</span>
@@ -2894,6 +3105,14 @@
               state.interviewMessage = 'Elige al menos una categoría para continuar.';
               savePartnerRegistry(); renderAfterPhone(); return;
             }
+            if (st.kind === 'pin' && st.cat === 'mar-tours') {
+              const line = myAccount.lines[st.cat];
+              const errors = H.boardingPointErrors(H.migrateBoardingPoints(line && line.answers));
+              if (errors.length) {
+                state.interviewMessage = errors[0] + '.';
+                savePartnerRegistry(); renderAfterPhone(); return;
+              }
+            }
             state.interviewMessage = '';
             if (state.interviewEditReturn != null) {
               state.interviewStep = state.interviewEditReturn;
@@ -2922,6 +3141,37 @@
           box.querySelectorAll('.int-answer').forEach(input => input.addEventListener('input', () => {
             const [cat, field] = input.dataset.intAnswer.split(':');
             H.setLineAnswer(myAccount, cat, field, input.value); savePartnerRegistry();
+          }));
+          const updateInterviewBoarding = (cat, pointId, patch) => {
+            const line = myAccount.lines[cat];
+            if (!line) return;
+            const slots = H.migrateBoardingPoints(line.answers);
+            const point = slots.find(p => p.id === pointId);
+            if (!point) return;
+            Object.assign(point, patch);
+            point.name = point.label;
+            H.setLineBoardingPoints(myAccount, cat, slots);
+            savePartnerRegistry();
+          };
+          box.querySelectorAll('[data-int-boarding-label]').forEach(input => input.addEventListener('input', () => {
+            const [cat, pointId] = input.dataset.intBoardingLabel.split(':');
+            updateInterviewBoarding(cat, pointId, { label: input.value });
+          }));
+          box.querySelectorAll('[data-int-boarding-zone]').forEach(input => input.addEventListener('input', () => {
+            const [cat, pointId] = input.dataset.intBoardingZone.split(':');
+            updateInterviewBoarding(cat, pointId, { zone: input.value });
+          }));
+          box.querySelectorAll('[data-int-boarding-select]').forEach(b => b.addEventListener('click', () => {
+            syncIdentity();
+            state.interviewBoardingActive = b.dataset.intBoardingSelect;
+            savePartnerRegistry(); renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-int-boarding-remove]').forEach(b => b.addEventListener('click', () => {
+            syncIdentity();
+            const [cat, pointId] = b.dataset.intBoardingRemove.split(':');
+            state.interviewBoardingActive = pointId;
+            updateInterviewBoarding(cat, pointId, { lat: null, lng: null });
+            renderAfterPhone();
           }));
           box.querySelectorAll('.int-day-btn').forEach(b => b.addEventListener('click', () => {
             syncIdentity();
@@ -2968,6 +3218,24 @@
                 H.setLineAnswer(myAccount, cat, 'pinLat', lat.toFixed(6));
                 H.setLineAnswer(myAccount, cat, 'pinLng', lng.toFixed(6));
                 savePartnerRegistry();
+              }
+            });
+            if (!ok) el.innerHTML = '<div class="h-full flex items-center justify-center p-4 text-center font-semibold lg-fab">Mapa no disponible. Revisa tu conexión y vuelve a entrar.</div>';
+          });
+          box.querySelectorAll('[data-int-boarding-map]').forEach(el => {
+            const cat = el.dataset.intBoardingMap;
+            const line = myAccount.lines[cat];
+            if (!line) return;
+            const ok = initMiniMap(el, {
+              points: H.migrateBoardingPoints(line.answers),
+              selectedPointId: state.interviewBoardingActive,
+              icon: 'anchor', editable: line.status === 'DRAFT',
+              onPick: (lat, lng, pointId) => {
+                syncIdentity();
+                updateInterviewBoarding(cat, pointId, { lat, lng });
+                const point = H.migrateBoardingPoints(line.answers).find(p => p.id === pointId);
+                const status = box.querySelector('[data-boarding-status="' + pointId + '"]');
+                if (status && point) status.textContent = H.isCompleteBoardingPoint(point) ? 'Completo' : 'Pin marcado';
               }
             });
             if (!ok) el.innerHTML = '<div class="h-full flex items-center justify-center p-4 text-center font-semibold lg-fab">Mapa no disponible. Revisa tu conexión y vuelve a entrar.</div>';
@@ -3112,10 +3380,20 @@
               const phoneHref = phoneRaw ? 'tel:+' + (phoneRaw.length === 10 ? '52' + phoneRaw : phoneRaw) : '';
               const waHref = phoneRaw ? 'https://wa.me/' + (phoneRaw.length === 10 ? '52' + phoneRaw : phoneRaw) : '';
               const labels = { businessName: 'Negocio', serviceName: 'Servicio / embarcación', brand: 'Marca', tier: 'Gama', model: 'Unidad', plates: 'Placas', dock: 'Muelle de salida', venue: 'Recinto', zone: 'Zona', capacity: 'Capacidad', inventory: 'Inventario', schedule: 'Horario', rules: 'Reglas' };
+              const boardingSlots = entry.categoryId === 'mar-tours'
+                ? H.migrateBoardingPoints(entry.kind === 'service' ? entry.service : answers) : [];
+              const boardingRows = boardingSlots.map((point, i) => [
+                'Punto de abordaje ' + (i + 1),
+                point.label
+                  ? point.label + (point.zone ? ' · ' + point.zone : '')
+                    + (point.lat != null ? ' · ' + point.lat.toFixed(5) + ', ' + point.lng.toFixed(5) : ' · sin pin')
+                  : 'Falta nombre y pin'
+              ]);
               const dataRows = entry.kind === 'service'
-                ? [['Servicio', entry.service.name], ['Tipo', entry.service.type], ['Precio a reportar', entry.service.reportPrice != null ? money(entry.service.reportPrice) : 'Sin precio'], ['Horario', H.scheduleText(entry.service)], ['Zona', entry.zone], ['Capacidad', entry.service.capacity || '—']]
-                : Object.entries(answers).filter(([k, v]) => !['pinLat','pinLng','photo','scheduleDays','scheduleFrom','scheduleTo','schedule24Confirmed'].includes(k) && String(v || '').trim())
-                    .map(([k, v]) => [labels[k] || k, k === 'schedule' ? H.lineScheduleText(answers) : v]);
+                ? [['Servicio', entry.service.name], ['Tipo', entry.service.type], ['Precio a reportar', entry.service.reportPrice != null ? money(entry.service.reportPrice) : 'Sin precio'], ['Horario', H.scheduleText(entry.service)], ['Zona', entry.zone], ['Capacidad', entry.service.cap || entry.service.capacity || '—'], ...boardingRows]
+                : Object.entries(answers).filter(([k, v]) => !['pinLat','pinLng','boardingPoints','photo','scheduleDays','scheduleFrom','scheduleTo','schedule24Confirmed'].includes(k) && String(v || '').trim())
+                    .map(([k, v]) => [labels[k] || k, k === 'schedule' ? H.lineScheduleText(answers) : v])
+                    .concat(boardingRows);
               const req = H.CATEGORY_REQUIREMENTS[entry.categoryId] || { evidence: [] };
               const gallery = H.mediaList ? H.mediaList(acc, entry.categoryId) : ((acc.media || {})[entry.categoryId] || []);
               const evidenceRows = entry.kind === 'line'
@@ -3161,7 +3439,9 @@
                     <div class="hx-card-head"><strong>Datos</strong><span>${entry.kind === 'line' ? 'línea de servicio' : 'servicio'}</span></div>
                     <dl class="hx-data-list">${dataRows.length ? dataRows.map(([k,v]) => `<div><dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd></div>`).join('') : '<p class="lg-muted">Sin datos capturados todavía.</p>'}
                       <div><dt>Zona derivada</dt><dd>${escHtml(entry.zone)}</dd></div>
-                      <div><dt>Pin</dt><dd>${entry.lat != null ? entry.lat.toFixed(5) + ', ' + entry.lng.toFixed(5) : 'Sin pin registrado'}</dd></div>
+                      <div><dt>${boardingSlots.length ? 'Pines de abordaje' : 'Pin'}</dt><dd>${boardingSlots.length
+                        ? boardingSlots.map((point, i) => (i + 1) + ': ' + (point.lat != null ? point.lat.toFixed(5) + ', ' + point.lng.toFixed(5) : 'sin pin')).join(' · ')
+                        : (entry.lat != null ? entry.lat.toFixed(5) + ', ' + entry.lng.toFixed(5) : 'Sin pin registrado')}</dd></div>
                     </dl>
                   </div>
                   <div class="hx-card">
@@ -3467,7 +3747,8 @@
               </div>` : ''}
               <div class="lg-float-card rounded-2xl p-3.5 space-y-2">
                 <div class="font-bold text-sm">${escHtml(a.serviceName || a.businessName || a.brand || (acc && acc.name) || '')}</div>
-                ${Object.entries(a).filter(([k]) => !['pinLat','pinLng','scheduleDays','scheduleFrom','scheduleTo','schedule24Confirmed'].includes(k)).map(([k, v]) => `<div><span class="lg-muted">${escHtml(k)}:</span> <strong>${escHtml(k === 'schedule' ? H.lineScheduleText(a) : v)}</strong></div>`).join('')}
+                ${Object.entries(a).filter(([k]) => !['pinLat','pinLng','boardingPoints','scheduleDays','scheduleFrom','scheduleTo','schedule24Confirmed'].includes(k)).map(([k, v]) => `<div><span class="lg-muted">${escHtml(k)}:</span> <strong>${escHtml(k === 'schedule' ? H.lineScheduleText(a) : v)}</strong></div>`).join('')}
+                ${line && line.categoryId === 'mar-tours' ? boardingPointsListHtml(H.completeBoardingPoints(a)) : ''}
                 <div class="lg-muted">Operado por ${acc ? escHtml(acc.name) : ''} · verificado por One By Pro</div>
               </div>
               <button id="ally-reserve" class="w-full py-3 rounded-full lg-pill-active font-bold">Reservar este servicio</button>
@@ -3507,6 +3788,8 @@
                 desc: '', price: null, reportPrice: null, commissionPct: H.commissionPctFor(line),
                 commissionAmount: null, finalPrice: null, unit: '', schedule: a.schedule || '',
                 detail: a.dock || a.zone || a.venue || '', cap: a.capacity || '', zone: a.zone || '',
+                boardingPoints: line.categoryId === 'mar-tours' ? H.migrateBoardingPoints(a) : [],
+                lat: a.pinLat ? Number(a.pinLat) : null, lng: a.pinLng ? Number(a.pinLng) : null,
                 media: cover ? [{ kind: 'image', src: cover.dataUrl, name: cover.name }] : [],
                 cover: cover ? { kind: 'image', src: cover.dataUrl, name: cover.name } : null,
                 status: line.status, legacy: true };
@@ -3549,6 +3832,42 @@
           }).join('');
           const draftCat = H.SERVICE_CATEGORIES.find(c => c.id === state.draftCategory) || H.SERVICE_CATEGORIES[1];
           const draftCfg = H.COLLAB_SERVICE_CATEGORIES[state.draftCategory] || {};
+          const draftBoardingSlots = H.migrateBoardingPoints(state.draftBoardingPoints);
+          const draftBoardingHtml = `
+              <div class="space-y-3">
+                <div>
+                  <div class="font-bold inline-flex items-center gap-1.5">${ic('anchor', 'w-4 h-4')}Ubicaciones de abordaje</div>
+                  <div class="lg-muted">Mar y Tours necesita dos puntos distintos. Nombra cada uno y marca su pin; el explorador elegirá dónde abordar.</div>
+                </div>
+                ${draftBoardingSlots.map((point, i) => `
+                  <div class="hx-boarding-editor ${state.draftBoardingActive === point.id ? 'is-active' : ''}">
+                    <div class="flex items-center gap-2">
+                      <span class="hx-boarding-number">${i + 1}</span>
+                      <strong class="flex-1">Punto de abordaje ${i + 1}</strong>
+                      <span data-boarding-status="${point.id}" class="lg-muted font-semibold">${H.isCompleteBoardingPoint(point) ? 'Completo' : point.lat != null ? 'Pin marcado' : 'Sin pin'}</span>
+                    </div>
+                    <label class="block space-y-1"><span class="font-semibold">Nombre o lugar</span>
+                      <input data-draft-boarding-label="${point.id}" value="${escHtml(point.label)}"
+                        placeholder="${i === 0 ? 'Ej. Puerto Marqués' : 'Ej. Malecón del Zócalo'}"
+                        class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+                    <label class="block space-y-1"><span class="font-semibold">Zona (opcional)</span>
+                      <input data-draft-boarding-zone="${point.id}" value="${escHtml(point.zone)}"
+                        placeholder="Ej. Diamante o Tradicional"
+                        class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+                    <div class="grid grid-cols-2 gap-2">
+                      <button type="button" data-draft-boarding-select="${point.id}" aria-pressed="${state.draftBoardingActive === point.id}"
+                        class="py-2.5 rounded-full font-bold ${state.draftBoardingActive === point.id ? 'lg-pill-active' : 'lg-pill'}">Marcar punto ${i + 1}</button>
+                      <button type="button" data-draft-boarding-remove="${point.id}"
+                        class="py-2.5 rounded-full lg-pill font-bold" ${point.lat == null ? 'disabled' : ''}>Quitar pin ${i + 1}</button>
+                    </div>
+                  </div>`).join('')}
+                <div class="space-y-1">
+                  <span class="font-semibold">Mapa de abordaje</span>
+                  <div data-draft-boarding-map class="w-full h-52 rounded-2xl overflow-hidden lg-fab" role="application"
+                    aria-label="Mapa real de Acapulco con dos puntos de abordaje numerados. Toca para marcar el punto seleccionado"></div>
+                  <div class="lg-muted">Estás marcando el punto ${state.draftBoardingActive === 'boarding-2' ? '2' : '1'}. Toca el mapa para poner o mover solo ese pin.</div>
+                </div>
+              </div>`;
           const serviceFormHtml = state.showServiceForm ? `
             <div class="lg-float-card rounded-3xl p-4 space-y-3">
               <div class="font-bold text-sm">${state.editingServiceId ? 'Editar servicio' : 'Agregar servicio'}</div>
@@ -3588,6 +3907,10 @@
                   <button type="button" id="draft-fix-schedule" class="py-2.5 rounded-full lg-pill font-bold">Corregir horario</button>
                 </div>
               </div>` : ''}
+              ${state.draftCategory === 'mar-tours' ? `
+              <label class="block space-y-1"><span class="font-semibold">${escHtml(draftCfg.capLabel || 'Capacidad')}</span>
+                <input id="draft-cap" value="${escHtml(state.draftFields.cap)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              ${draftBoardingHtml}` : `
               <label class="block space-y-1"><span class="font-semibold">${escHtml(draftCfg.detailLabel || 'Detalle clave')}</span>
                 <input id="draft-detail" value="${escHtml(state.draftFields.detail)}" placeholder="${escHtml(draftCfg.detailPlaceholder || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
               <div class="grid grid-cols-2 gap-2">
@@ -3601,7 +3924,7 @@
                 <div data-draft-pinmap class="w-full h-44 rounded-2xl overflow-hidden lg-fab" role="application"
                   aria-label="Mapa real de Acapulco. Toca para marcar la ubicación del servicio"></div>
                 <div class="lg-muted">${state.draftFields.lat && state.draftFields.lng ? 'Ubicación marcada en el mapa.' : 'Toca el mapa para marcar dónde está tu servicio.'}</div>
-              </div>
+              </div>`}
               ${state.draftMedia.length ? `<div class="grid grid-cols-3 gap-2">
                 ${state.draftMedia.map((m, i) => `<div class="relative">
                   ${m.kind === 'video' ? `<video src="${escHtml(mediaSrc(m))}" muted playsinline class="w-full h-20 object-cover rounded-2xl"></video>` : `<img src="${escHtml(mediaSrc(m))}" alt="" class="w-full h-20 object-cover rounded-2xl" />`}
@@ -3645,6 +3968,7 @@
                       <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${escHtml(F.passStatusLabel(pass))}</span>
                     </div>
                     <div class="lg-muted">${escHtml(pass.type)} · ${escHtml(pass.schedule || '')}</div>
+                    ${pass.boardingPointLabel ? `<div class="hx-pass-boarding">${ic('anchor', 'w-4 h-4')}<span><strong>Punto de abordaje:</strong> ${escHtml(pass.boardingPointLabel)}${pass.boardingPointZone ? ' · ' + escHtml(pass.boardingPointZone) : ''}</span></div>` : ''}
                     <div class="lg-muted">Folio <strong>${escHtml(pass.folio)}</strong> · ${escHtml(pass.explorerName || 'Explorador')} · Pago: ${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'} · ${moneyMXN(pass.reportPrice != null ? pass.reportPrice : pass.price)}</div>
                     ${pass.decisionStatus === 'pendiente' ? `<div class="grid grid-cols-2 gap-2 pt-1">
                       <button type="button" data-reservation-decision="${escHtml(pass.folio)}:rechazada" class="py-2.5 rounded-full lg-pill font-bold">Rechazar</button>
@@ -4019,10 +4343,19 @@
             const cat = H.SERVICE_CATEGORIES.find(c => c.id === b.dataset.completeLine);
             state.draftCategory = b.dataset.completeLine;
             state.draftType = cat ? cat.items[0] : state.draftType;
+            state.draftBoardingPoints = line && state.draftCategory === 'mar-tours'
+              ? H.migrateBoardingPoints(line.answers)
+              : H.migrateBoardingPoints([]);
+            state.draftBoardingActive = H.isCompleteBoardingPoint(state.draftBoardingPoints[0])
+              && !H.isCompleteBoardingPoint(state.draftBoardingPoints[1]) ? 'boarding-2' : 'boarding-1';
             state.draftFields = { name: (line && (line.answers.serviceName || line.answers.businessName || line.answers.brand)) || myAccount.name,
               desc: '', price: '', unit: state.draftCategory === 'mar-tours' ? 'por hora' : (H.COLLAB_SERVICE_CATEGORIES[state.draftCategory] || {}).unit || 'por persona',
-              from: '09:00', to: '18:00', detail: (line && (line.answers.dock || line.answers.zone)) || '',
-              cap: (line && line.answers.capacity) || '', zone: (line && line.answers.zone) || '' };
+              from: '09:00', to: '18:00', open24: false,
+              detail: state.draftBoardingPoints[0].label || (line && (line.answers.dock || line.answers.zone)) || '',
+              cap: (line && line.answers.capacity) || '',
+              zone: state.draftBoardingPoints[0].zone || (line && line.answers.zone) || '',
+              lat: state.draftBoardingPoints[0].lat != null ? String(state.draftBoardingPoints[0].lat) : '',
+              lng: state.draftBoardingPoints[0].lng != null ? String(state.draftBoardingPoints[0].lng) : '' };
             state.draftDays = H.WEEK_DAYS.slice();
             const cover = H.coverMedia(myAccount, state.draftCategory);
             state.draftMedia = cover ? [{ kind: 'image', src: cover.dataUrl, name: cover.name }] : [];
@@ -4314,11 +4647,27 @@
 
           const syncDraftFields = () => {
             const get = (id) => document.getElementById(id)?.value ?? state.draftFields[id.replace('draft-', '')];
+            const slots = H.migrateBoardingPoints(state.draftBoardingPoints);
+            box.querySelectorAll('[data-draft-boarding-label]').forEach(input => {
+              const point = slots.find(p => p.id === input.dataset.draftBoardingLabel);
+              if (point) point.label = point.name = input.value;
+            });
+            box.querySelectorAll('[data-draft-boarding-zone]').forEach(input => {
+              const point = slots.find(p => p.id === input.dataset.draftBoardingZone);
+              if (point) point.zone = input.value;
+            });
+            state.draftBoardingPoints = H.migrateBoardingPoints(slots);
+            const first = state.draftBoardingPoints[0];
             state.draftFields = {
               name: get('draft-name'), desc: get('draft-desc'), price: get('draft-price'),
               unit: get('draft-unit'), from: get('draft-from'), to: get('draft-to'),
-              detail: get('draft-detail'), cap: get('draft-cap'), zone: get('draft-zone'),
-              lat: state.draftFields.lat || '', lng: state.draftFields.lng || '',
+              detail: state.draftCategory === 'mar-tours' ? first.label : get('draft-detail'),
+              cap: get('draft-cap'),
+              zone: state.draftCategory === 'mar-tours' ? (first.zone || state.draftFields.zone || '') : get('draft-zone'),
+              lat: state.draftCategory === 'mar-tours'
+                ? (first.lat != null ? String(first.lat) : '') : (state.draftFields.lat || ''),
+              lng: state.draftCategory === 'mar-tours'
+                ? (first.lng != null ? String(first.lng) : '') : (state.draftFields.lng || ''),
               open24: state.draftFields.from === get('draft-from') && state.draftFields.to === get('draft-to') ? !!state.draftFields.open24 : false
             };
           };
@@ -4334,14 +4683,69 @@
             });
             if (!ok) el.innerHTML = '<div class="h-full flex items-center justify-center p-4 text-center font-semibold lg-fab">Mapa no disponible. Revisa tu conexión y vuelve a entrar.</div>';
           });
+          box.querySelectorAll('[data-draft-boarding-map]').forEach(el => {
+            const ok = initMiniMap(el, {
+              points: H.migrateBoardingPoints(state.draftBoardingPoints),
+              selectedPointId: state.draftBoardingActive,
+              icon: 'anchor', editable: true,
+              onPick: (lat, lng, pointId) => {
+                syncDraftFields();
+                const slots = H.migrateBoardingPoints(state.draftBoardingPoints);
+                const point = slots.find(p => p.id === pointId);
+                if (!point) return;
+                point.lat = lat;
+                point.lng = lng;
+                state.draftBoardingPoints = slots;
+                syncDraftFields();
+                const status = box.querySelector('[data-boarding-status="' + pointId + '"]');
+                if (status) status.textContent = H.isCompleteBoardingPoint(point) ? 'Completo' : 'Pin marcado';
+              }
+            });
+            if (!ok) el.innerHTML = '<div class="h-full flex items-center justify-center p-4 text-center font-semibold lg-fab">Mapa no disponible. Revisa tu conexión y vuelve a entrar.</div>';
+          });
           ['draft-name','draft-desc','draft-price','draft-unit','draft-from','draft-to','draft-detail','draft-cap','draft-zone']
             .forEach(id => document.getElementById(id)?.addEventListener('input', syncDraftFields));
+          box.querySelectorAll('[data-draft-boarding-label], [data-draft-boarding-zone]')
+            .forEach(input => input.addEventListener('input', syncDraftFields));
+          box.querySelectorAll('[data-draft-boarding-select]').forEach(b => b.addEventListener('click', () => {
+            syncDraftFields();
+            state.draftBoardingActive = b.dataset.draftBoardingSelect;
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-draft-boarding-remove]').forEach(b => b.addEventListener('click', () => {
+            syncDraftFields();
+            const slots = H.migrateBoardingPoints(state.draftBoardingPoints);
+            const point = slots.find(p => p.id === b.dataset.draftBoardingRemove);
+            if (point) { point.lat = null; point.lng = null; }
+            state.draftBoardingPoints = slots;
+            state.draftBoardingActive = b.dataset.draftBoardingRemove;
+            syncDraftFields();
+            renderAfterPhone();
+          }));
           box.querySelectorAll('.draft-cat-btn').forEach(b => b.addEventListener('click', () => {
             syncDraftFields();
+            const previousCategory = state.draftCategory;
             state.draftCategory = b.dataset.draftCat;
             const cat = H.SERVICE_CATEGORIES.find(c => c.id === state.draftCategory);
             state.draftType = cat.items[0];
             state.draftFields.unit = H.COLLAB_SERVICE_CATEGORIES[state.draftCategory].unit;
+            if (state.draftCategory === 'mar-tours' && previousCategory !== 'mar-tours'
+                && !state.draftBoardingPoints.some(p => p.label || p.lat != null)) {
+              state.draftBoardingPoints = H.migrateBoardingPoints({
+                detail: state.draftFields.detail, zone: state.draftFields.zone,
+                lat: state.draftFields.lat, lng: state.draftFields.lng
+              });
+              state.draftBoardingActive = 'boarding-1';
+            }
+            if (previousCategory === 'mar-tours' && state.draftCategory !== 'mar-tours') {
+              const first = state.draftBoardingPoints[0];
+              if (first && first.label) state.draftFields.detail = first.label;
+              if (first && first.zone) state.draftFields.zone = first.zone;
+              if (first && first.lat != null) {
+                state.draftFields.lat = String(first.lat);
+                state.draftFields.lng = String(first.lng);
+              }
+            }
             renderAfterPhone();
           }));
           box.querySelectorAll('.draft-type-btn').forEach(b => b.addEventListener('click', () => {
@@ -4382,6 +4786,8 @@
           }));
           const resetDraft = () => {
             state.draftFields = { name: '', desc: '', price: '', unit: H.COLLAB_SERVICE_CATEGORIES[state.draftCategory].unit, from: '09:00', to: '18:00', open24: false, detail: '', cap: '', zone: '', lat: '', lng: '' };
+            state.draftBoardingPoints = H.migrateBoardingPoints([]);
+            state.draftBoardingActive = 'boarding-1';
             state.draftDays = H.WEEK_DAYS.slice();
             state.draftMedia = [];
             state.editingServiceId = '';
@@ -4397,6 +4803,8 @@
               detail: state.draftFields.detail, cap: state.draftFields.cap, zone: state.draftFields.zone,
               lat: state.draftFields.lat ? Number(state.draftFields.lat) : null,
               lng: state.draftFields.lng ? Number(state.draftFields.lng) : null,
+              boardingPoints: state.draftCategory === 'mar-tours'
+                ? H.migrateBoardingPoints(state.draftBoardingPoints) : [],
               media: state.draftMedia.slice()
             };
             const wasEditing = !!state.editingServiceId;
@@ -4404,6 +4812,9 @@
               ? H.updateService(myAccount, state.editingServiceId, input)
               : H.addService(myAccount, input);
             if (!res.ok) { state.draftError = res.errors.join('. '); renderAfterPhone(); return; }
+            if (res.service.categoryId === 'mar-tours' && myAccount.lines['mar-tours']) {
+              H.setLineBoardingPoints(myAccount, 'mar-tours', res.service.boardingPoints);
+            }
             savePartnerRegistry();
             state.dashNotice = (wasEditing ? 'Servicio actualizado: ' : 'Servicio publicado: ') + res.service.name +
               (res.service.status === 'ACTIVE'
@@ -4420,6 +4831,10 @@
             if (!svc) return;
             state.draftCategory = svc.categoryId;
             state.draftType = svc.type;
+            state.draftBoardingPoints = svc.categoryId === 'mar-tours'
+              ? H.migrateBoardingPoints(svc) : H.migrateBoardingPoints([]);
+            state.draftBoardingActive = H.isCompleteBoardingPoint(state.draftBoardingPoints[0])
+              && !H.isCompleteBoardingPoint(state.draftBoardingPoints[1]) ? 'boarding-2' : 'boarding-1';
             state.draftFields = {
               name: svc.name, desc: svc.desc || '', price: String(svc.price), unit: svc.unit,
               from: svc.from || '09:00', to: svc.to || '18:00', open24: !!svc.open24,
@@ -5316,6 +5731,7 @@
                 return `<article class="lg-float-card rounded-2xl p-3.5 space-y-2">
                   <div class="font-bold">${escHtml(c.name)}</div>
                   <div class="lg-muted">${escHtml(c.type)} · ${escHtml(c.categoryTitle)}${c.zone ? ' · ' + escHtml(c.zone) : ''}${c.schedule ? '<br>' + escHtml(c.schedule) : ''}</div>
+                  ${boardingPointsListHtml(H.completeBoardingPoints(c))}
                   <div class="font-bold">${c.finalPrice != null ? moneyMXN(c.finalPrice) + (c.unit ? ' ' + escHtml(c.unit) : '') : 'Precio por confirmar'}</div>
                   ${r.reasons && r.reasons.length ? `<div class="lg-muted">${escHtml(r.reasons.join(' · '))}</div>` : ''}
                   <div class="grid grid-cols-[1fr_auto] gap-2">
@@ -5564,14 +5980,18 @@
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0 flex-1">
                   <div class="font-bold text-sm truncate">${escHtml(selectedPin.name)}</div>
-                  <div class="lg-muted truncate mt-0.5">${escHtml(selectedPin.categoryTitle)}${selectedPin.detail ? ' · ' + escHtml(selectedPin.detail) : ''}</div>
+                  <div class="lg-muted truncate mt-0.5">${escHtml(selectedPin.categoryTitle)}${selectedPin.boardingPoints && selectedPin.boardingPoints.length ? '' : (selectedPin.detail ? ' · ' + escHtml(selectedPin.detail) : '')}</div>
                   ${selectedPin.schedule ? `<div class="lg-muted truncate">${escHtml(selectedPin.schedule)}</div>` : ''}
                   ${selectedPin.finalPrice != null ? `<div class="font-bold mt-0.5">$${Number(selectedPin.finalPrice).toLocaleString('es-MX')} MXN ${escHtml(selectedPin.unit || '')}</div>` : ''}
                 </div>
                 <button id="minimize-pin-card" class="w-7 h-7 rounded-full lg-fab flex items-center justify-center shrink-0" title="Despejar vista del mapa">${ic('chevDown', 'w-3.5 h-3.5')}</button>
               </div>
+              ${boardingPointsListHtml(selectedPin.boardingPoints || [], { selectedId: selectedPin.boardingPointId })}
               ${hasSession
-                ? `<button id="pin-open-services" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Ver en Servicios</button>`
+                ? `<div class="grid grid-cols-2 gap-2">
+                     <button id="pin-reserve" class="py-2.5 rounded-full lg-pill-active font-bold">Reservar</button>
+                     <button id="pin-open-services" class="py-2.5 rounded-full lg-fab font-bold">Ver en Servicios</button>
+                   </div>`
                 : `<button id="pin-go-register" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Crear Cuenta para reservar</button>`}
             </div>`) : '';
 
@@ -5593,6 +6013,7 @@
             <span class="pointer-events-auto">${hxThemeButtonHtml()}</span>
             <span class="pointer-events-auto">${hxProfileHtml('hx-home-avatar')}</span>
           </div>
+          ${hxAccountModes().length ? `<div class="hx-home-mode-row pointer-events-auto">${hxModeSwitchHtml('left')}</div>` : ''}
         </div>
         <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
@@ -5681,6 +6102,9 @@
       q('#minimize-pin-card')?.addEventListener('click', () => { state.pinCardMinimized = true; renderAfterPhone(); });
       q('#expand-pin-card')?.addEventListener('click', () => { state.pinCardMinimized = false; renderAfterPhone(); });
       q('#open-detail-from-card')?.addEventListener('click', () => setScreen('detail'));
+      q('#pin-reserve')?.addEventListener('click', () => {
+        if (selectedPin) reserveCardById(selectedPin.cardId || selectedPin.id, selectedPin.boardingPointId || '');
+      });
       q('#pin-open-services')?.addEventListener('click', () => {
         if (selectedPin) {
           state.selectedCategory = selectedPin.categoryId === 'movilidad' ? 'mesas-clubes' : selectedPin.categoryId;
@@ -5772,7 +6196,15 @@
       q('#close-wallet')?.addEventListener('click', () => { state.walletOpen = false; renderAfterPhone(); });
       // Pago de la reserva: efectivo o tarjeta antes de crear el pase QR.
       qa('.pay-method-btn').forEach(b => b.addEventListener('click', () => { state.payMethod = b.dataset.payMethod; renderAfterPhone(); }));
-      q('#pay-cancel')?.addEventListener('click', () => { state.pendingReserveCardId = ''; renderAfterPhone(); });
+      qa('[data-boarding-choice]').forEach(b => b.addEventListener('click', () => {
+        state.pendingBoardingPointId = b.dataset.boardingChoice;
+        renderAfterPhone();
+      }));
+      q('#pay-cancel')?.addEventListener('click', () => {
+        state.pendingReserveCardId = '';
+        state.pendingBoardingPointId = '';
+        renderAfterPhone();
+      });
       q('#pay-confirm')?.addEventListener('click', confirmReserveWithPayment);
 
       // Hoja HYPE TAXI

@@ -1,6 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('../public/hype-services.js');
+const BOARDING_POINTS = [
+    { id: 'boarding-1', label: 'Puerto Marqués', zone: 'Diamante', lat: 16.815, lng: -99.835 },
+    { id: 'boarding-2', label: 'Malecón del Zócalo', zone: 'Tradicional', lat: 16.845, lng: -99.902 }
+  ];
 
 function ownerWithYacht(activatedAt) {
   const acc = H.createPartnerAccount({ id: 'owner1', name: 'Rebeca Concierge', email: 'r@x.mx' });
@@ -9,7 +13,7 @@ function ownerWithYacht(activatedAt) {
   acc.lines['mar-tours'].activatedAt = activatedAt || '';
   const { service } = H.addService(acc, {
     categoryId: 'mar-tours', type: 'Yates', name: 'Yate Rebeca',
-    price: 3000, unit: 'por hora'
+    price: 3000, unit: 'por hora', boardingPoints: BOARDING_POINTS
   });
   return { acc, service };
 }

@@ -97,7 +97,7 @@ test('rediseño: píldora negra, activo expandido, sin títulos duplicados ni ma
   assert.match(app, /flex-1 flex justify-center[^>]*><div class="hx-home-title lg-float-island/);
   assert.match(app, /hx-admin-title lg-float-island[\s\S]{0,400}id="admin-search"/);
   assert.equal((app.match(/hx-home-title/g) || []).length, 1);
-  assert.equal((app.match(/hx-admin-title/g) || []).length, 1);
+  assert.equal((app.match(/class="hx-admin-title lg-float-island"/g) || []).length, 1);
   assert.match(css, /\.hx-bottom-nav \{[^}]*rgba\(0,0,0/);
   assert.match(css, /\.hx-bottom-nav-btn\.is-active \{[^}]*rgba\(255,255,255/);
   assert.match(css, /\.hx-nav-label \{[^}]*max-width: 0/);
@@ -123,8 +123,8 @@ test('rediseño: aceptar y declinar comparten diseño, solo cambia verde/rojo', 
 });
 
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20261220a/);
-  assert.match(index, /app\.js\?v=20261220a/);
+  assert.match(index, /styles\.css\?v=20261220b/);
+  assert.match(index, /app\.js\?v=20261220b/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
 });

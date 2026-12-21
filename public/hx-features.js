@@ -125,6 +125,31 @@
     return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
   }
 
+  function boardingPointsOf(record) {
+    const r = record || {};
+    const raw = Array.isArray(r.boardingPoints) ? r.boardingPoints
+      : Array.isArray((r.answers || {}).boardingPoints) ? r.answers.boardingPoints : [];
+    return raw.slice(0, 2).map((p, i) => ({
+      id: i === 0 ? 'boarding-1' : 'boarding-2',
+      label: String((p && (p.label || p.name)) || '').trim(),
+      name: String((p && (p.label || p.name)) || '').trim(),
+      zone: String((p && p.zone) || '').trim(),
+      lat: p && p.lat != null && p.lat !== '' ? Number(p.lat) : null,
+      lng: p && p.lng != null && p.lng !== '' ? Number(p.lng) : null
+    }));
+  }
+  function completeBoardingPointsOf(record) {
+    return boardingPointsOf(record).filter(p => p.label.length >= 2
+      && Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.lat !== 0 && p.lng !== 0
+      && p.lat >= -90 && p.lat <= 90 && p.lng >= -180 && p.lng <= 180);
+  }
+  function hasTwoBoardingPointsOf(record) {
+    const points = completeBoardingPointsOf(record);
+    return points.length === 2
+      && !(Math.abs(points[0].lat - points[1].lat) < 0.000001
+        && Math.abs(points[0].lng - points[1].lng) < 0.000001);
+  }
+
   function auraRecommendations(cards, query, opts) {
     const o = opts || {};
     const max = Math.max(1, Math.min(3, Number(o.max) || 3));
@@ -141,9 +166,11 @@
       const name = normalizeText(card.name);
       const type = normalizeText(card.type);
       const category = normalizeText(card.categoryTitle || card.categoryId);
+      const boardingPoints = completeBoardingPointsOf(card);
       const hay = normalizeText([
         card.name, card.type, card.categoryTitle, card.categoryId, card.desc,
         card.detail, card.zone, card.schedule, card.ownerName,
+        ...boardingPoints.map(p => [p.label, p.zone].join(' ')),
         ...(card.menuItems || []).map(m => [m.name, m.desc, m.category].join(' '))
       ].filter(Boolean).join(' '));
       if (intent.categories.includes(card.categoryId)) { score += 45; reasons.push('categoría buscada'); }
@@ -164,7 +191,13 @@
       if ((card.menuItems || []).length) score += 3;
       if (favoriteIds.has(card.id)) { score += 14; reasons.push('favorito'); }
       if (repeatIds.has(card.id)) { score += 10; reasons.push('ya lo reservaste'); }
-      const km = haversineKm(o.userCoords, card);
+      if (boardingPoints.length && intent.zones.some(zone => boardingPoints.some(p =>
+        normalizeText(p.label + ' ' + p.zone).includes(normalizeText(zone))))) {
+        reasons.push('punto de abordaje buscado');
+      }
+      const distances = [haversineKm(o.userCoords, card),
+        ...boardingPoints.map(p => haversineKm(o.userCoords, p))].filter(v => v != null);
+      const km = distances.length ? Math.min(...distances) : null;
       if (km != null) score += Math.max(0, 12 - Math.min(12, km));
       // Sin intención ni coincidencia textual no se recomienda al azar.
       const hasSignal = intent.categories.length || intent.types.length || intent.zones.length || queryTokens.some(t => hay.includes(t));
@@ -336,14 +369,21 @@
       const add = (key, label, ok, module) => checks.push({ key, label, ok: !!ok, module: module || 'servicios' });
       add('identidad', 'Nombre y contacto', acc.name && (acc.email || acc.whatsapp), 'panel');
       for (const [field, prompt] of req.questions || []) {
-        add('pregunta:' + field, String(prompt || field).replace(/^¿|\?$/g, ''), String((line.answers || {})[field] || '').trim(), 'aura');
+        if (line.categoryId === 'mar-tours' && field === 'dock') continue;
+        add('pregunta:' + field, String(prompt || field).replace(/^¿|\?$/g, ''),
+          String((line.answers || {})[field] || '').trim(), 'aura');
       }
       for (const [field, label] of req.evidence || []) {
         add('evidencia:' + field, label, String((line.evidence || {})[field] || '').trim(), 'aura');
       }
-      add('pin', 'Pin en el mapa', Number((line.answers || {}).pinLat) && Number((line.answers || {}).pinLng), 'aura');
-      add('fotos', 'Fotos del servicio', ((acc.media || {})[line.categoryId] || []).length > 0, 'servicios');
       const services = (acc.services || []).filter(s => s.categoryId === line.categoryId);
+      if (line.categoryId === 'mar-tours') {
+        add('boarding-points', 'Dos ubicaciones de abordaje con pin',
+          hasTwoBoardingPointsOf(line.answers || {}) || services.some(hasTwoBoardingPointsOf), 'servicios');
+      } else {
+        add('pin', 'Pin en el mapa', Number((line.answers || {}).pinLat) && Number((line.answers || {}).pinLng), 'aura');
+      }
+      add('fotos', 'Fotos del servicio', ((acc.media || {})[line.categoryId] || []).length > 0, 'servicios');
       add('servicio', 'Servicio publicado con precio', services.some(s => Number(s.price) > 0), 'servicios');
       add('horario', 'Horario confirmado', services.some(s => s.from && s.to && (s.from !== s.to || s.open24))
         || ((line.answers || {}).schedule && !/por confirmar/i.test(String(line.answers.schedule))), 'servicios');
@@ -400,6 +440,7 @@
       if (/fotos 0\/12|sin fotos/i.test(alert.title + alert.detail)) { score += 15; reasons.push('sin fotos'); }
       if (/horario por confirmar/i.test(alert.title + alert.detail)) { score += 18; reasons.push('horario por confirmar'); }
       if (/precio.*(cero|sin|faltante|por definir)/i.test(alert.title + alert.detail)) { score += 30; reasons.push('precio no válido'); }
+      if (/abordaje/i.test(alert.title + alert.detail)) { score += 24; reasons.push('abordaje incompleto'); }
       if (/evidencia.*(no visible|sin vista|no se ve)/i.test(alert.title + alert.detail)) { score += 22; reasons.push('evidencia no visible'); }
       score += Math.min(40, Math.floor(ageHours / 6) * 5);
       if (ageHours >= 24) reasons.push(Math.floor(ageHours / 24) + ' día(s) esperando');
@@ -423,6 +464,12 @@
         if (svc.from && svc.from === svc.to && !svc.open24) {
           push('horario-por-confirmar', svc.name + ' · horario por confirmar', 'Apertura igual a cierre sin confirmación de 24 horas.', acc.id, svc.categoryId, key);
         }
+        if (svc.categoryId === 'mar-tours' && !hasTwoBoardingPointsOf(svc)) {
+          const count = completeBoardingPointsOf(svc).length;
+          push('abordaje-incompleto', svc.name + ' · abordaje incompleto',
+            'Mar y Tours necesita dos ubicaciones de abordaje con nombre y pin distinto; completas: ' + count + '/2.',
+            acc.id, svc.categoryId, key);
+        }
       }
       for (const line of Object.values(acc.lines || {})) {
         const key = 'line:' + acc.id + ':' + line.categoryId;
@@ -435,6 +482,14 @@
         }
         if (!((acc.media || {})[line.categoryId] || []).length && line.status !== 'DRAFT') {
           push('fotos-faltantes', (acc.name || 'Colaborador') + ' · fotos 0/12', 'Todavía no hay fotos en la galería.', acc.id, line.categoryId, key);
+        }
+        if (line.categoryId === 'mar-tours' && line.status !== 'DRAFT'
+            && !hasTwoBoardingPointsOf(line.answers || {})
+            && !(acc.services || []).some(s => s.categoryId === 'mar-tours' && hasTwoBoardingPointsOf(s))) {
+          const count = completeBoardingPointsOf(line.answers || {}).length;
+          push('abordaje-incompleto', (acc.name || 'Colaborador') + ' · abordaje incompleto',
+            'Mar y Tours necesita dos ubicaciones de abordaje con nombre y pin distinto; completas: ' + count + '/2.',
+            acc.id, line.categoryId, key);
         }
       }
     }
@@ -565,6 +620,7 @@
     TAXI_COMMISSION_PCT, FUNNEL_EVENTS, STATUS_LABELS, TRIP_LABELS,
     normalizeText, statusLabel, tripStatusLabel, passStatusLabel, connectionLabel,
     auraIntent, auraRecommendations, haversineKm,
+    boardingPointsOf, completeBoardingPointsOf, hasTwoBoardingPointsOf,
     taxiFareBreakdown, tripFareFields, requestSecondsLeft, waitingSeconds,
     parseQrPayload, checkTripQr, checkPassQr,
     driverStep, canFleetAction, ratingSummary, driverEarnings,

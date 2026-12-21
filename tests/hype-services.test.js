@@ -95,6 +95,10 @@ test('interruptor admin acepta, declina y pausa por línea con auditoría', () =
     const req = H.CATEGORY_REQUIREMENTS[cat];
     for (const [f] of req.questions) H.setLineAnswer(acc, cat, f, 'dato');
     for (const [f] of req.evidence) H.addLineEvidence(acc, cat, f, f + '.jpg');
+    if (cat === 'mar-tours') H.setLineBoardingPoints(acc, cat, [
+    { id: 'boarding-1', label: 'Puerto Marqués', zone: 'Diamante', lat: 16.815, lng: -99.835 },
+    { id: 'boarding-2', label: 'Malecón del Zócalo', zone: 'Tradicional', lat: 16.845, lng: -99.902 }
+  ]);
     H.submitServiceLine(acc, cat);
   }
   assert.equal(H.adminReviewLine(acc, 'movilidad', 'accept', { admin:'One By Pro', now:'2026-12-13T01:40:00Z' }).ok, true);

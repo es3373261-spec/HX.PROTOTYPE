@@ -1,6 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('../public/hype-services.js');
+const BOARDING_POINTS = [
+    { id: 'boarding-1', label: 'Puerto Marqués', zone: 'Diamante', lat: 16.815, lng: -99.835 },
+    { id: 'boarding-2', label: 'Malecón del Zócalo', zone: 'Tradicional', lat: 16.845, lng: -99.902 }
+  ];
 
 function accountWithActiveLine(categoryId) {
   const acc = H.createPartnerAccount({ id: 'owner1', name: 'Grupo Mar', email: 'g@x.mx' });
@@ -14,7 +18,7 @@ test('colaborador multiservicio: una cuenta, servicios separados por categoría'
   const yacht = H.addService(acc, {
     categoryId: 'mar-tours', type: 'Yates', name: 'Yate Fondo de Cristal',
     price: 550, unit: 'por persona', from: '07:00', to: '19:00',
-    days: ['L', 'M', 'X', 'J', 'V', 'S', 'D'], detail: 'Malecón', cap: '15', zone: 'Centro',
+    days: ['L', 'M', 'X', 'J', 'V', 'S', 'D'], detail: 'Malecón', cap: '15', zone: 'Centro', boardingPoints: BOARDING_POINTS,
     media: [{ kind: 'image', src: 'data:image/jpeg;base64,x', name: 'yate.jpg' }]
   });
   assert.equal(yacht.ok, true);
@@ -52,7 +56,7 @@ test('validación de servicio: categoría, tipo, nombre, precio y media', () => 
 test('admin acepta/pausa servicio en revisión; pausar y reactivar por el dueño', () => {
   const acc = H.createPartnerAccount({ id: 'o3', name: 'Luis' });
   const { service } = H.addService(acc, {
-    categoryId: 'mar-tours', type: 'Jet ski', name: 'Jet ski Caleta', price: 900, unit: 'por hora'
+    categoryId: 'mar-tours', type: 'Jet ski', name: 'Jet ski Caleta', price: 900, unit: 'por hora', boardingPoints: BOARDING_POINTS
   });
   assert.equal(H.publicServiceCards([acc]).length, 0);
   assert.equal(H.adminReviewService(acc, service.id, 'accept', { admin: 'One By Pro' }).ok, true);
@@ -71,10 +75,10 @@ test('admin acepta/pausa servicio en revisión; pausar y reactivar por el dueño
 test('editar servicio conserva estado; cambiar de categoría re-revisa', () => {
   const acc = accountWithActiveLine('mar-tours');
   const { service } = H.addService(acc, {
-    categoryId: 'mar-tours', type: 'Banana', name: 'Banana Caleta', price: 250
+    categoryId: 'mar-tours', type: 'Banana', name: 'Banana Caleta', price: 250, boardingPoints: BOARDING_POINTS
   });
   const edited = H.updateService(acc, service.id, {
-    categoryId: 'mar-tours', type: 'Banana', name: 'Banana Caleta Plus', price: 300
+    categoryId: 'mar-tours', type: 'Banana', name: 'Banana Caleta Plus', price: 300, boardingPoints: BOARDING_POINTS
   });
   assert.equal(edited.service.status, 'ACTIVE');
   assert.equal(edited.service.price, 300);
@@ -95,7 +99,7 @@ test('línea ACTIVE heredada se muestra sin precio inventado y sin duplicar', ()
   assert.equal(cards[0].price, null);
   assert.equal(cards[0].name, 'Yate Fondo de Cristal');
   // Al cargar un servicio real de la categoría, la tarjeta heredada desaparece.
-  H.addService(acc, { categoryId: 'mar-tours', type: 'Yates', name: 'Yate Fondo de Cristal', price: 550 });
+  H.addService(acc, { categoryId: 'mar-tours', type: 'Yates', name: 'Yate Fondo de Cristal', price: 550, boardingPoints: BOARDING_POINTS });
   cards = H.publicServiceCards([acc]);
   assert.equal(cards.length, 1);
   assert.equal(cards[0].legacy, false);
@@ -103,7 +107,7 @@ test('línea ACTIVE heredada se muestra sin precio inventado y sin duplicar', ()
 
 test('reserva crea pase QR en HYPE WALLET y el escaneo verifica una sola vez', () => {
   const owner = accountWithActiveLine('mar-tours');
-  H.addService(owner, { categoryId: 'mar-tours', type: 'Yates', name: 'Yate Fondo de Cristal', price: 550, unit: 'por persona' });
+  H.addService(owner, { categoryId: 'mar-tours', type: 'Yates', name: 'Yate Fondo de Cristal', price: 550, unit: 'por persona', boardingPoints: BOARDING_POINTS });
   const explorer = H.createPartnerAccount({ id: 'exp1', name: 'Pedro', email: 'p@x.mx' });
   const registry = [owner, explorer];
   const card = H.publicServiceCards(registry)[0];
