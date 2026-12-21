@@ -16,7 +16,7 @@
     },
     { id: 'mesas-clubes', title: 'Mesas y Clubes', icon: 'utensils',
       desc: 'Reserva tu mesa según el plan y la zona.',
-      items: ['Restaurantes', 'Bares'] },
+      items: ['Restaurantes', 'Bares', 'Antros'] },
     { id: 'mar-tours', title: 'Mar y Tours', icon: 'waves',
       desc: 'Sal a la bahía con servicios verificados.',
       items: ['Yates', 'La Roqueta', 'Jet ski', 'Paracaídas', 'Banana', 'Buceo', 'Paseo en lancha', 'Esquiar', 'Snorkel', 'Kayak', 'Paddle'] },
@@ -24,8 +24,8 @@
       desc: 'Acceso por día para disfrutar la playa.',
       items: ['Camastros', 'Acceso por día', 'Club de playa'] },
     { id: 'eventos', title: 'Eventos', icon: 'ticket',
-      desc: 'Boletos digitales con código QR.',
-      items: ['Boletos QR', 'Conciertos', 'Fiestas'] },
+      desc: 'Conciertos y fiestas; tu pase QR vive en HYPE Wallet.',
+      items: ['Conciertos', 'Fiestas'] },
     { id: 'estancias-villa', title: 'Estancias y Villa', icon: 'bed',
       desc: 'Dónde quedarte en Acapulco.',
       items: ['Hoteles', 'Villas', 'Casas', 'Departamentos'] }
@@ -37,6 +37,7 @@
   const SERVICE_OPTION_META = Object.freeze({
     'Restaurantes': 'Mesas en restaurantes colaboradores activos.',
     'Bares': 'Barra y mesas para la noche.',
+    'Antros': 'Pista, barra y mesas VIP para la noche.',
     'Yates': 'Salidas en yate por la bahía.',
     'La Roqueta': 'Cruces y tours a la isla.',
     'Jet ski': 'Renta por tiempo en zonas autorizadas.',
@@ -51,7 +52,6 @@
     'Camastros': 'Tu lugar reservado frente al mar.',
     'Acceso por día': 'Day pass con acceso a instalaciones.',
     'Club de playa': 'Camastros, alberca y mesa junto al mar, con alimentos y bebidas.',
-    'Boletos QR': 'Acceso digital con código QR.',
     'Conciertos': 'Boletos y mesas para conciertos.',
     'Fiestas': 'Fiestas y eventos de productores.',
     'Hoteles': 'Habitaciones de hoteles colaboradores.',
@@ -361,7 +361,7 @@
     'mar-tours': {
       questions: [['serviceName','¿Nombre de la embarcación o servicio?'],['dock','¿Cuáles son tus dos puntos de abordaje?'],['capacity','¿Capacidad de pasajeros?'],['schedule','¿Horarios de salida?']],
       evidence: [['boatPhotos','Fotos reales de la embarcación'],['registration','Matrícula'],['insurance','Seguro vigente']],
-      modules: ['Salidas y muelle','Cupo por horario','Boletos QR']
+      modules: ['Salidas y muelle','Cupo por horario','Pases QR']
     },
     'playa-day-pass': {
       questions: [['businessName','¿Nombre del hotel o club de playa?'],['inventory','¿Cuántos camastros / accesos por día?'],['schedule','¿Horario del day pass?']],
@@ -371,7 +371,7 @@
     'eventos': {
       questions: [['brand','¿Marca o nombre del evento?'],['venue','¿Recinto y zona?'],['capacity','¿Aforo total?'],['schedule','¿Fecha y horario?']],
       evidence: [['venuePermit','Permiso del recinto'],['flyer','Flyer / arte del evento']],
-      modules: ['Boletos QR','Aforo en vivo','Escáner de acceso']
+      modules: ['Pases QR','Aforo en vivo','Escáner de acceso']
     },
     'estancias-villa': {
       questions: [['businessName','¿Nombre de la propiedad?'],['capacity','¿Capacidad de huéspedes y recámaras?'],['zone','¿Zona de la propiedad?'],['rules','¿Reglas de la casa y check-in/out?']],
@@ -715,6 +715,7 @@
       } else if (!Array.isArray(svc.boardingPoints)) {
         svc.boardingPoints = [];
       }
+      Object.assign(svc, normalizeTableConfig(svc), normalizeUnitConfig(svc));
       svc.activities = normalizeActivities(svc.activities);
       svc.seatOffers = normalizeSeatOffers(svc.seatOffers);
     }
@@ -784,6 +785,8 @@
       commissionPct: existing && existing.commissionPct != null ? existing.commissionPct
         : (data.commissionPct != null ? Number(data.commissionPct) : null),
       vesselName: String(data.vesselName || (existing && existing.vesselName) || (data.categoryId === 'mar-tours' ? data.name : '') || '').trim(),
+      ...normalizeTableConfig(data, existing),
+      ...normalizeUnitConfig(data, existing),
       activities: normalizeActivities(data.activities != null ? data.activities : (existing && existing.activities)),
       seatOffers: normalizeSeatOffers(data.seatOffers != null ? data.seatOffers : (existing && existing.seatOffers)),
       activatedAt: (existing && existing.activatedAt) || '',
@@ -1141,7 +1144,7 @@
           categoryTitle: cat ? cat.title : svc.categoryId,
           schedule: scheduleText(svc),
           cover: (svc.media && svc.media[0]) || null,
-          menuItems: svc.categoryId === 'mesas-clubes' ? publicMenuItems(account) : [],
+          menuItems: ['mesas-clubes','playa-day-pass'].includes(svc.categoryId) ? publicMenuItems(account) : [],
           legacy: false
         });
       }
@@ -1178,7 +1181,7 @@
           media: cover ? [{ kind: cover.kind || 'image', src: cover.url || cover.src || cover.dataUrl, url: cover.url || '', path: cover.path || '', name: cover.name }] : [],
           cover: cover ? { kind: cover.kind || 'image', src: cover.url || cover.src || cover.dataUrl, url: cover.url || '', path: cover.path || '', name: cover.name } : null,
           status: VERIFICATION_STATUS.ACTIVE,
-          menuItems: line.categoryId === 'mesas-clubes' ? publicMenuItems(account) : [],
+          menuItems: ['mesas-clubes','playa-day-pass'].includes(line.categoryId) ? publicMenuItems(account) : [],
           legacy: true
         });
       }
@@ -1336,6 +1339,208 @@
 
   // Reserva → pase QR automático en la HYPE WALLET del explorador. El pase
   // vive en la cuenta del explorador y se refleja en los emitidos del dueño.
+
+  // ===== Servicios Cover Flow v15: mesas, camastros, carta y ubicación =====
+  // Modelo mínimo del colaborador: el negocio declara si habilita reserva
+  // por mesa y cuántas mesas/unidades tiene por zona/tipo. Las posiciones
+  // del plano se derivan de forma determinista; nunca se inventa una mesa,
+  // camastro, platillo o precio que el negocio no haya cargado.
+  const TABLE_ZONES = Object.freeze({
+    'Restaurantes': ['Terraza', 'Interior', 'Barra'],
+    'Bares': ['Terraza', 'Interior', 'Barra'],
+    'Antros': ['VIP', 'Pista', 'Barra'],
+    'Club de playa': ['Playa', 'Alberca', 'Cabañas']
+  });
+  const CAMASTRO_TYPES = Object.freeze(['Silla sola', 'Sombrilla + mesa', 'Toldo']);
+  const MENU_TYPES = Object.freeze(['Restaurantes', 'Bares', 'Antros', 'Club de playa']);
+  const ACAPULCO_ZONES = Object.freeze(['Pie de la Cuesta', 'Tradicional', 'Dorada', 'Diamante']);
+  function clampCount(v, max) {
+    const n = Math.floor(Number(v) || 0);
+    return Math.max(0, Math.min(max || 60, n));
+  }
+  function normalizeTableConfig(input, existing) {
+    const d = input || {};
+    const e = existing || {};
+    const counts = {};
+    for (const z of ['Terraza','Interior','Barra','VIP','Pista','Playa','Alberca','Cabañas']) {
+      const raw = d.tableCounts && d.tableCounts[z] != null ? d.tableCounts[z]
+        : (e.tableCounts ? e.tableCounts[z] : 0);
+      if (clampCount(raw)) counts[z] = clampCount(raw);
+    }
+    return {
+      tableBookingEnabled: d.tableBookingEnabled != null ? !!d.tableBookingEnabled : !!e.tableBookingEnabled,
+      tableCounts: counts,
+      tableCapacity: clampCount(d.tableCapacity != null ? d.tableCapacity : e.tableCapacity, 20) || 4
+    };
+  }
+  function normalizeUnitConfig(input, existing) {
+    const d = input || {};
+    const e = existing || {};
+    const counts = {};
+    for (const t of CAMASTRO_TYPES) {
+      const raw = d.unitCounts && d.unitCounts[t] != null ? d.unitCounts[t]
+        : (e.unitCounts ? e.unitCounts[t] : 0);
+      if (clampCount(raw)) counts[t] = clampCount(raw);
+    }
+    // Unidades explícitas marcadas por el proveedor (posición relativa
+    // 0-100 sobre el plano de playa). Si no hay, se derivan de los conteos.
+    const units = (Array.isArray(d.units) ? d.units : (Array.isArray(e.units) ? e.units : []))
+      .filter(u => u && CAMASTRO_TYPES.includes(u.type))
+      .slice(0, 120)
+      .map((u, i) => ({
+        id: String(u.id || ('U' + (i + 1))),
+        type: u.type,
+        x: Math.max(4, Math.min(96, Number(u.x) || 50)),
+        y: Math.max(44, Math.min(94, Number(u.y) || 70)),
+        cap: clampCount(u.cap, 12) || (u.type === 'Silla sola' ? 1 : u.type === 'Toldo' ? 6 : 2),
+        lat: validBoardingCoords(u.lat, u.lng) ? Number(u.lat) : null,
+        lng: validBoardingCoords(u.lat, u.lng) ? Number(u.lng) : null
+      }));
+    return { unitCounts: counts, units };
+  }
+  function tablePlanFor(card, occupiedIds) {
+    const zones = TABLE_ZONES[card && card.type] || null;
+    if (!zones) return { eligible: false, enabled: false, zones: [], tables: [] };
+    const cfg = normalizeTableConfig(card || {});
+    const occupied = new Set(occupiedIds || []);
+    const tables = [];
+    if (cfg.tableBookingEnabled) {
+      let n = 0;
+      zones.forEach((zone, zi) => {
+        const count = cfg.tableCounts[zone] || 0;
+        for (let i = 0; i < count; i++) {
+          n++;
+          const col = count === 1 ? 50 : 16 + (68 * i) / Math.max(1, count - 1);
+          tables.push({ id: 'M' + n, zone, cap: cfg.tableCapacity,
+            x: Math.round(col), y: 20 + zi * 32, occupied: occupied.has('M' + n) });
+        }
+      });
+    }
+    return { eligible: true, enabled: cfg.tableBookingEnabled && tables.length > 0,
+      configured: cfg.tableBookingEnabled, zones, tables };
+  }
+  function camastroUnitsFor(card, occupiedIds) {
+    if (!card || card.type !== 'Camastros') return { eligible: false, units: [] };
+    const cfg = normalizeUnitConfig(card);
+    const occupied = new Set(occupiedIds || []);
+    let units = cfg.units.slice();
+    if (!units.length) {
+      const prefix = { 'Silla sola': 'S', 'Sombrilla + mesa': 'U', 'Toldo': 'T' };
+      const rowY = { 'Silla sola': 56, 'Sombrilla + mesa': 74, 'Toldo': 88 };
+      for (const type of CAMASTRO_TYPES) {
+        const count = cfg.unitCounts[type] || 0;
+        for (let i = 0; i < count; i++) {
+          units.push({ id: prefix[type] + (i + 1), type,
+            x: count === 1 ? 50 : Math.round(14 + (72 * i) / Math.max(1, count - 1)),
+            y: rowY[type], cap: type === 'Silla sola' ? 1 : type === 'Toldo' ? 6 : 2,
+            lat: null, lng: null });
+        }
+      }
+    }
+    return { eligible: true, types: CAMASTRO_TYPES.slice(),
+      units: units.map(u => ({ ...u, occupied: occupied.has(u.id) })) };
+  }
+  function occupiedSpotIds(registry, serviceId, dateLabel) {
+    const ids = [];
+    for (const acc of registry || []) {
+      for (const pass of acc.passes || []) {
+        if (pass.serviceId !== serviceId) continue;
+        if (pass.decisionStatus === 'rechazada' || /cancel|rechaz/i.test(String(pass.status || ''))) continue;
+        const b = pass.booking || {};
+        if (dateLabel && b.date && b.date !== dateLabel) continue;
+        if (b.tableId) ids.push(b.tableId);
+        if (b.unitId) ids.push(b.unitId);
+      }
+    }
+    return ids;
+  }
+  function menuSectionsFor(card) {
+    if (!card || !MENU_TYPES.includes(card.type)) return { eligible: false, sections: [] };
+    const items = (card.menuItems || []).filter(x => x && x.available !== false && String(x.name || '').trim());
+    const bySection = new Map();
+    for (const item of items) {
+      const sec = MENU_CATEGORIES.includes(item.category) ? item.category : 'Otros';
+      if (!bySection.has(sec)) bySection.set(sec, []);
+      // Precio del negocio, sin comisión: la comisión en platillos sigue
+      // sin decidirse (Pedro), no se suma nada aquí.
+      bySection.get(sec).push({ name: String(item.name).trim(),
+        desc: String(item.desc || '').trim(),
+        price: Number(item.price) > 0 ? Number(item.price) : null });
+    }
+    return { eligible: true, hasMenu: items.length > 0,
+      sections: [...bySection.entries()].map(([title, list]) => ({ title, items: list })) };
+  }
+  function serviceLocationFor(card) {
+    if (!card) return { eligible: false };
+    const boat = card.categoryId === 'mar-tours';
+    const eligible = boat || ['eventos', 'estancias-villa'].includes(card.categoryId)
+      || card.type === 'Acceso por día' || card.type === 'Club de playa';
+    if (!eligible) return { eligible: false };
+    const point = boat ? completeBoardingPoints(card)[0] : null;
+    const lat = point ? point.lat : (validBoardingCoords(card.lat, card.lng) ? Number(card.lat) : null);
+    const lng = point ? point.lng : (validBoardingCoords(card.lat, card.lng) ? Number(card.lng) : null);
+    return { eligible: true, hasPin: lat != null,
+      kind: boat ? 'abordaje' : card.categoryId === 'eventos' ? 'venue'
+        : card.categoryId === 'estancias-villa' ? 'alojamiento' : 'servicio',
+      label: point ? point.label : (card.detail || card.zone || ''),
+      zone: point ? point.zone : (card.zone || ''), lat, lng };
+  }
+  function nextExplorerCategory(currentId, dir) {
+    const list = EXPLORER_CATEGORIES;
+    const idx = Math.max(0, list.findIndex(c => c.id === currentId));
+    return list[(idx + (dir < 0 ? -1 : 1) + list.length) % list.length];
+  }
+  function bookingFieldsFor(categoryId, type) {
+    const people = categoryId === 'mesas-clubes' ? 'Comensales'
+      : categoryId === 'eventos' ? 'Boletos'
+      : categoryId === 'estancias-villa' ? 'Huéspedes' : 'Personas';
+    const fields = ['fecha', categoryId === 'estancias-villa' ? 'llegada' : 'hora', 'personas'];
+    if (categoryId === 'mesas-clubes') fields.push('alergias');
+    if (categoryId === 'mar-tours') fields.push(['Yates','La Roqueta','Paseo en lancha'].includes(type) ? 'abordaje' : 'nivel');
+    if (categoryId === 'playa-day-pass') fields.push(type === 'Camastros' ? 'unidad' : 'camastros');
+    if (categoryId === 'eventos') fields.push('zona');
+    if (categoryId === 'estancias-villa') fields.push('noches');
+    if (MENU_TYPES.includes(type)) fields.push('carta');
+    if (TABLE_ZONES[type]) fields.push('mesas');
+    return { peopleLabel: people, fields };
+  }
+  function normalizeBooking(card, input, registry) {
+    const b = input || {};
+    const booking = {
+      date: String(b.date || '').trim(), time: String(b.time || '').trim(),
+      people: clampCount(b.people, 60) || 0,
+      allergies: Array.isArray(b.allergies) ? b.allergies.map(String).slice(0, 8) : [],
+      level: String(b.level || '').trim(), zone: String(b.zone || '').trim(),
+      camastros: clampCount(b.camastros, 30), nights: clampCount(b.nights, 90),
+      tableId: String(b.tableId || '').trim(), tableZone: '',
+      unitId: String(b.unitId || '').trim(), unitType: ''
+    };
+    if (booking.tableId) {
+      const plan = tablePlanFor(card, occupiedSpotIds(registry, card.id, booking.date));
+      const table = plan.tables.find(t => t.id === booking.tableId);
+      if (!plan.enabled || !table) return { ok: false, error: 'Esa mesa no está disponible para reservar' };
+      if (table.occupied) return { ok: false, error: 'Esa mesa ya está ocupada en esa fecha' };
+      booking.tableZone = table.zone;
+    }
+    if (booking.unitId) {
+      const plan = camastroUnitsFor(card, occupiedSpotIds(registry, card.id, booking.date));
+      const unit = plan.units.find(u => u.id === booking.unitId);
+      if (!unit) return { ok: false, error: 'Esa unidad no está marcada por el proveedor' };
+      if (unit.occupied) return { ok: false, error: 'Esa unidad ya está ocupada en esa fecha' };
+      booking.unitType = unit.type;
+    }
+    const parts = [booking.date, booking.time,
+      booking.people ? booking.people + ' persona(s)' : '',
+      booking.allergies.length ? 'Alergias: ' + booking.allergies.join(', ') : '',
+      booking.level, booking.zone ? 'Zona ' + booking.zone : '',
+      booking.camastros ? booking.camastros + ' camastro(s)' : '',
+      booking.nights ? booking.nights + ' noche(s)' : '',
+      booking.tableId ? 'Mesa ' + booking.tableId + (booking.tableZone ? ' · ' + booking.tableZone : '') : '',
+      booking.unitId ? booking.unitId + ' · ' + booking.unitType : ''].filter(Boolean);
+    booking.summary = parts.join(' · ');
+    return { ok: true, booking };
+  }
+
   function createPass(registry, explorerId, card, opts) {
     const o = opts || {};
     const explorer = (registry || []).find(a => a.id === explorerId);
@@ -1352,6 +1557,8 @@
     if (card.categoryId === 'mar-tours' && completeBoardingPoints(card).length > 1 && !boardingPoint) {
       return { ok: false, error: 'Elige tu punto de abordaje' };
     }
+    const bookingRes = normalizeBooking(card, o.booking || {}, registry);
+    if (!bookingRes.ok) return { ok: false, error: bookingRes.error };
     ensureAccountShape(explorer);
     let folio = o.folio || makeFolio(o.random);
     const taken = new Set((registry || []).flatMap(a => (a.passes || []).map(p => p.folio)));
@@ -1387,6 +1594,8 @@
       decisionStatus: o.decisionStatus || (card.categoryId === 'movilidad' ? 'aceptada' : 'pendiente'),
       decisionAt: '', decisionReason: '',
       tripId: o.tripId || card.tripId || '',
+      booking: bookingRes.booking,
+      bookingSummary: bookingRes.booking.summary,
       createdAt: o.now || new Date().toISOString(),
       usedAt: ''
     };
@@ -1497,7 +1706,7 @@
 
 
   // ===== Menú del restaurante: platillos separados del registro del local =====
-  const MENU_CATEGORIES = ['Entradas','Platos fuertes','Mariscos','Postres','Bebidas','Otros'];
+  const MENU_CATEGORIES = ['Entradas','Platos fuertes','Mariscos','Postres','Bebidas','Coctelería','Cervezas','Botellas','Paquetes VIP','Cover','Day pass','Otros'];
   function normalizeMenuItem(input, existing) {
     const d = input || {};
     return {
@@ -1614,8 +1823,9 @@
   // Platillos visibles al explorador solo con línea Mesas y Clubes ACTIVE.
   function publicMenuItems(account) {
     if (!account) return [];
-    const line = account.lines && account.lines['mesas-clubes'];
-    if (!line || line.status !== VERIFICATION_STATUS.ACTIVE) return [];
+    const lines = account.lines || {};
+    const active = ['mesas-clubes', 'playa-day-pass'].some(id => lines[id] && lines[id].status === VERIFICATION_STATUS.ACTIVE);
+    if (!active) return [];
     return (account.menuItems || []).filter(x => x.available !== false);
   }
 
@@ -2039,6 +2249,10 @@
     ADMIN_ZONES, adminStatusLabel, adminZoneFor, adminEntries, adminCollaborators,
     adminAnalytics, adminAlerts, adminCsv,
     verifyPass,
+    TABLE_ZONES, CAMASTRO_TYPES, MENU_TYPES, ACAPULCO_ZONES,
+    normalizeTableConfig, normalizeUnitConfig, tablePlanFor, camastroUnitsFor,
+    occupiedSpotIds, menuSectionsFor, serviceLocationFor, nextExplorerCategory,
+    bookingFieldsFor, normalizeBooking,
     homeAccessRules
   };
 });

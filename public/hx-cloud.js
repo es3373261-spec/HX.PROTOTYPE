@@ -221,7 +221,7 @@
       ally: {
         ownerUid: uid, name: acc.name || '', whatsapp: acc.whatsapp || '',
         tieneLineaActiva,
-        menuItems: (lines['mesas-clubes'] && lines['mesas-clubes'].status === ACTIVE) ? (acc.menuItems || []) : [],
+        menuItems: (['mesas-clubes','playa-day-pass'].some(id => lines[id] && lines[id].status === ACTIVE)) ? (acc.menuItems || []) : [],
         staffEmails: [...staffEmailSet],
         scanStaffEmails: [...scanStaffEmailSet],
         updatedAt: o.now || new Date().toISOString()

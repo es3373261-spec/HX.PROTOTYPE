@@ -8,7 +8,8 @@ test('catálogo Hype: 5 categorías en Servicios + HYPE TAXI aparte (2026-12-15)
     ['Mesas y Clubes','Mar y Tours','Playa y Day Pass','Eventos','Estancias y Villa']);
   const byId = Object.fromEntries(H.SERVICE_CATEGORIES.map(c => [c.id, c]));
   assert.deepEqual(byId['movilidad'].items, ['HYPE GO','HYPE CONFORT','HYPE BY PRO']);
-  assert.deepEqual(byId['mesas-clubes'].items, ['Restaurantes','Bares']);
+  assert.deepEqual(byId['mesas-clubes'].items, ['Restaurantes','Bares','Antros']);
+  assert.deepEqual(byId['eventos'].items, ['Conciertos','Fiestas']);
   assert.equal(byId['mar-tours'].items.length, 11);
   assert.deepEqual(byId['playa-day-pass'].items, ['Camastros','Acceso por día','Club de playa']);
   assert.deepEqual(byId['estancias-villa'].items, ['Hoteles','Villas','Casas','Departamentos']);

@@ -20,10 +20,10 @@
 
   const CATEGORIES = Object.freeze([
     { id: 'movilidad', title: 'HYPE TAXI', items: ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO'] },
-    { id: 'mesas-clubes', title: 'Mesas y Clubes', items: ['Restaurantes', 'Bares'] },
+    { id: 'mesas-clubes', title: 'Mesas y Clubes', items: ['Restaurantes', 'Bares', 'Antros'] },
     { id: 'mar-tours', title: 'Mar y Tours', items: ['Yates', 'La Roqueta', 'Jet ski', 'Paracaídas', 'Banana', 'Buceo', 'Paseo en lancha', 'Esquiar', 'Snorkel', 'Kayak', 'Paddle'] },
     { id: 'playa-day-pass', title: 'Playa y Day Pass', items: ['Camastros', 'Acceso por día', 'Club de playa'] },
-    { id: 'eventos', title: 'Eventos', items: ['Boletos QR', 'Conciertos', 'Fiestas'] },
+    { id: 'eventos', title: 'Eventos', items: ['Conciertos', 'Fiestas'] },
     { id: 'estancias-villa', title: 'Estancias y Villa', items: ['Hoteles', 'Villas', 'Casas', 'Departamentos'] }
   ]);
 
