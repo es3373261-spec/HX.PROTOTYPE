@@ -268,9 +268,13 @@
       return F.connectionLabel(state.cloudStatus);
     }
     function cloudStatusHtml() {
+      const isError = state.cloudStatus === 'error-guardado' || (typeof navigator !== 'undefined' && navigator.onLine === false);
+      if (isError && state.cloudBannerDismissed) return '';
       const retry = state.cloudStatus === 'error-guardado'
-        ? '<button type="button" data-cloud-retry class="px-4 py-2 rounded-full lg-pill-active font-bold shrink-0">Reintentar</button>' : '';
-      return `<div class="hx-connection-status lg-float-card" role="status"><span class="flex-1">${escHtml(cloudStatusText())}${state.cloudNotice ? ' ' + escHtml(state.cloudNotice) : ''}</span>${retry}</div>`;
+        ? '<button type="button" data-cloud-retry class="hx-notice-btn lg-pill-active">Reintentar</button>' : '';
+      const dismiss = isError
+        ? '<button type="button" data-cloud-dismiss class="hx-notice-x lg-fab" aria-label="Ocultar aviso">×</button>' : '';
+      return `<div class="hx-notice-compact lg-float-island" role="status"><span class="hx-notice-text">${escHtml(cloudStatusText())}${state.cloudNotice ? ' ' + escHtml(state.cloudNotice) : ''}</span>${retry}${dismiss}</div>`;
     }
     async function retryCloudSave() {
       if (window.HXCloud && window.HXCloud.cloud.retrySave) {
@@ -596,6 +600,8 @@
       cloudUser: null,
       cloudIsAdmin: false,
       cloudStatus: window.HX_CLOUD_ENABLED ? 'conectando' : 'local',
+      cloudBannerDismissed: false,
+      liveDismissedFolio: '',
       cloudReady: false, // true solo tras cargar la nube: sin eso no se sube nada
       cloudNotice: '',
       modeMenuOpen: false,
@@ -1965,6 +1971,16 @@
         b.dataset.boundRetry = '1';
         b.addEventListener('click', retryCloudSave);
       });
+      (root || document).querySelectorAll('[data-cloud-dismiss]').forEach(b => {
+        if (b.dataset.boundCloudDismiss) return;
+        b.dataset.boundCloudDismiss = '1';
+        b.addEventListener('click', () => { state.cloudBannerDismissed = true; renderAfterPhone(); });
+      });
+      (root || document).querySelectorAll('[data-live-dismiss]').forEach(b => {
+        if (b.dataset.boundLiveDismiss) return;
+        b.dataset.boundLiveDismiss = '1';
+        b.addEventListener('click', () => { state.liveDismissedFolio = b.dataset.liveDismiss || ''; renderAfterPhone(); });
+      });
       (root || document).querySelectorAll('[data-mode-hint-dismiss]').forEach(b => {
         if (b.dataset.boundHint) return;
         b.dataset.boundHint = '1';
@@ -2070,10 +2086,11 @@
       }
       if (live && live.kind === 'reserva') {
         const pass = live.pass;
-        return `<div class="lg-float-card rounded-3xl p-3.5 space-y-2 pointer-events-auto" role="status">
-          <div class="font-bold">${escHtml(pass.name)} · ${escHtml(F.passStatusLabel(pass))}</div>
-          <div class="lg-muted">Folio ${escHtml(pass.folio)} · ${escHtml(pass.schedule || '')}</div>
-          <button type="button" data-live-open="wallet" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Ver en HYPE WALLET</button>
+        if (state.liveDismissedFolio === pass.folio) return '';
+        return `<div class="hx-live-compact lg-float-island" role="status">
+          <span class="hx-notice-text"><strong>${escHtml(pass.name)}</strong> · ${escHtml(F.passStatusLabel(pass))} · ${escHtml(pass.folio)}</span>
+          <button type="button" data-live-open="wallet" class="hx-notice-btn lg-pill-active">Ver pase</button>
+          <button type="button" data-live-dismiss="${escHtml(pass.folio)}" class="hx-notice-x lg-fab" aria-label="Ocultar aviso">×</button>
         </div>`;
       }
       return `<div class="lg-float-card rounded-3xl p-3.5 space-y-2 pointer-events-auto" role="status">

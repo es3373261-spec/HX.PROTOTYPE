@@ -1435,6 +1435,7 @@ button,
 }
 @media (prefers-reduced-motion: reduce) {
   .hx-pass-tearing .hx-pass-stub, .hx-pass-tearing .hx-pass-scissors, .hx-wallet-expanded { animation: none !important; }
+}
 /* ===== Servicios Cover Flow v15 + Explorar (Pedro 2026-12-21) ===== */
 /* Taxi: fila propia a la derecha, encima de Aura y en flujo (nunca
    se encima a Aura, a la barra de navegación ni al avatar). Misma
@@ -1692,3 +1693,11 @@ button,
 .hx-collab-aura { width: min(640px, calc(100vw - 20px)); margin: 0 auto 8px; display: grid; gap: 8px; }
 .hx-collab-aura-card { position: relative; max-height: 46vh; overflow-y: auto; text-align: left; }
 .hx-collab-aura .aura-search-input { font-size: 13px; }
+
+/* Avisos compactos en línea (Pedro 2026-12-21): no tapan el mapa. */
+.hx-notice-compact { display:flex; align-items:center; gap:8px; padding:8px 10px 8px 14px; border-radius:999px; font-size:12px; font-weight:600; pointer-events:auto; }
+.hx-notice-compact .hx-notice-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hx-notice-btn { flex-shrink:0; padding:6px 12px; border-radius:999px; font-weight:800; font-size:12px; }
+.hx-notice-x { flex-shrink:0; width:28px; height:28px; border-radius:999px; display:inline-flex; align-items:center; justify-content:center; font-weight:800; }
+.hx-live-compact { display:flex; align-items:center; gap:8px; padding:8px 10px 8px 14px; border-radius:999px; font-size:12px; pointer-events:auto; }
+.hx-live-compact .hx-notice-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
