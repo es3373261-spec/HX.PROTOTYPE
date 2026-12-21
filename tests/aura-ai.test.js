@@ -5,16 +5,16 @@ const config = require('../public/aura-config.js');
 
 const READY = { enabled: true, model: 'gemini-2.5-flash', appCheckSiteKey: 'site-key-publica', timeoutMs: 1000 };
 
-test('config por defecto: apagada, sin secretos, modelo Flash configurable', () => {
-  assert.equal(config.enabled, false);
+test('config activada: encendida con site key pública, sin secretos, modelo Flash', () => {
+  assert.equal(config.enabled, true);
   assert.match(config.model, /flash/i);
-  assert.equal(config.appCheckSiteKey, '');
+  assert.match(config.appCheckSiteKey, /^6L[\w-]{38}$/);
   const serialized = JSON.stringify(config);
   assert.doesNotMatch(serialized, /AIza|sk-|api[_-]?key/i);
 });
 
 test('sin enabled o sin App Check no arranca: respaldo al guion', () => {
-  assert.deepEqual(Aura.conversationalStatus(config), { ready: false, reason: 'disabled' });
+  assert.equal(Aura.conversationalStatus(config).ready, true);
   assert.equal(Aura.conversationalStatus({ enabled: true, model: 'm', appCheckSiteKey: '' }).reason,
     'missing-app-check-key');
   assert.equal(Aura.conversationalStatus(READY).ready, true);
@@ -80,7 +80,7 @@ test('fusión: no pisa datos confirmados salvo corrección explícita', () => {
 test('askAura apagada: fallback inmediato sin transporte', async () => {
   let called = false;
   const res = await Aura.askAura({
-    config, message: 'hola',
+    config: { ...READY, enabled: false }, message: 'hola',
     transport: async () => { called = true; return '{}'; }
   });
   assert.equal(res.ok, false);

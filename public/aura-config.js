@@ -17,14 +17,15 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
   return Object.freeze({
-    // Interruptor principal. false = Aura guionada actual, sin red ni SDK.
-    enabled: false,
+    // Interruptor principal. Activado 2026-12-20 tras habilitar AI Logic y
+    // App Check en consola. false = Aura guionada, sin red ni SDK.
+    enabled: true,
     // Modelo Gemini Flash (configurable; verifica disponibilidad en AI Logic).
     model: 'gemini-2.5-flash',
     // Site key PÚBLICA de reCAPTCHA v3 para Firebase App Check. Vacía hasta
     // registrar la app en consola. Sin ella, Aura conversacional no arranca
     // y cae al guion (App Check es obligatorio en Firebase AI Logic).
-    appCheckSiteKey: '',
+    appCheckSiteKey: '6LedH00uAAAAACDyZ97Mwqi_vmFERdi8i7ZXJQar',
     // Versión del SDK modular de Firebase que se carga de forma diferida
     // solo cuando Aura conversacional se usa por primera vez.
     sdkVersion: '12.4.0',
