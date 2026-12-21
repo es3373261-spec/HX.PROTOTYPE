@@ -29,15 +29,149 @@ service cloud.firestore {
     function fleetWorkerPath(ownerUid) {
       return /databases/$(database)/documents/allies/$(ownerUid)/fleetWorkers/$(authEmail());
     }
-    function fleetDriverEligible(ownerUid, serviceType) {
+    function staffAccessPath(ownerUid, staffUid) {
+      return /databases/$(database)/documents/allies/$(ownerUid)/staffAccess/$(staffUid);
+    }
+    function staffSummaryCanPass(ownerUid, passData) {
       return signedIn()
+        && ownerUid is string && ownerUid.size() > 0
+        && exists(staffAccessPath(ownerUid, request.auth.uid))
+        && get(staffAccessPath(ownerUid, request.auth.uid)).data.get('status', '') == 'active'
+        && get(staffAccessPath(ownerUid, request.auth.uid)).data.get('active', false) == true
+        && 'staff-escaneo' in get(staffAccessPath(ownerUid, request.auth.uid)).data.get('roles', [])
+        && (get(staffAccessPath(ownerUid, request.auth.uid)).data.get('scanAll', false) == true
+            || passData.get('categoryId', '') in get(staffAccessPath(ownerUid, request.auth.uid)).data.get('scanCategoryIds', [])
+            || passData.get('serviceId', '') in get(staffAccessPath(ownerUid, request.auth.uid)).data.get('scanServiceIds', []));
+    }
+    function staffCanPass(ownerUid, passData) {
+      return staffSummaryCanPass(ownerUid, passData)
+        || (authEmail().size() > 0 && authEmail() in staffEmailsOf(ownerUid));
+    }
+    function staffSummaryDriverEligible(ownerUid, serviceType) {
+      return signedIn()
+        && ownerUid is string && ownerUid.size() > 0
+        && exists(staffAccessPath(ownerUid, request.auth.uid))
+        && get(staffAccessPath(ownerUid, request.auth.uid)).data.get('status', '') == 'active'
+        && get(staffAccessPath(ownerUid, request.auth.uid)).data.get('active', false) == true
+        && 'conductor-flotilla' in get(staffAccessPath(ownerUid, request.auth.uid)).data.get('roles', [])
+        && serviceType in get(staffAccessPath(ownerUid, request.auth.uid)).data.get('driverServiceTypes', [])
+        && lineActive(ownerUid, 'movilidad');
+    }
+    function fleetDriverEligible(ownerUid, serviceType) {
+      return staffSummaryDriverEligible(ownerUid, serviceType)
+        || (signedIn()
         && ownerUid is string && ownerUid.size() > 0
         && authEmail().size() > 0
         && exists(fleetWorkerPath(ownerUid))
         && get(fleetWorkerPath(ownerUid)).data.get('active', false) == true
+        && get(fleetWorkerPath(ownerUid)).data.get('status', 'active') == 'active'
         && get(fleetWorkerPath(ownerUid)).data.get('role', '') == 'conductor-flotilla'
         && get(fleetWorkerPath(ownerUid)).data.get('serviceType', '') == serviceType
-        && lineActive(ownerUid, 'movilidad');
+        && lineActive(ownerUid, 'movilidad'));
+    }
+    function validStaffScope(data) {
+      return data.get('scopeType', '') in ['all', 'category', 'service']
+        && data.get('categoryId', '').size() <= 64
+        && data.get('categoryTitle', '').size() <= 120
+        && data.get('serviceId', '').size() <= 128
+        && data.get('serviceName', '').size() <= 160
+        && (data.scopeType == 'all'
+            || (data.scopeType == 'category' && data.categoryId.size() > 0 && data.serviceId == '')
+            || (data.scopeType == 'service' && data.categoryId.size() > 0 && data.serviceId.size() > 0));
+    }
+    function validStaffRoleFields(data) {
+      return data.get('role', '') in ['staff-escaneo', 'conductor-flotilla']
+        && data.get('serviceType', 'HYPE GO') in ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO']
+        && data.get('unitId', '').size() <= 80
+        && data.get('vehicle', '').size() <= 120
+        && data.get('plates', '').size() <= 32
+        && (data.role != 'conductor-flotilla'
+            || data.get('unitId', '').size() > 0 || data.get('vehicle', '').size() > 0);
+    }
+    function staffInvitePath(inviteId) {
+      return /databases/$(database)/documents/staffInvites/$(inviteId);
+    }
+    function staffSecretPath(inviteId) {
+      return /databases/$(database)/documents/staffInvites/$(inviteId)/private/secret;
+    }
+    function staffMembershipPath(membershipId) {
+      return /databases/$(database)/documents/staffMemberships/$(membershipId);
+    }
+    function membershipMatchesInvite(membership, invite) {
+      return membership.ownerUid == invite.ownerUid
+        && membership.role == invite.role
+        && membership.scopeType == invite.scopeType
+        && membership.categoryId == invite.categoryId
+        && membership.categoryTitle == invite.categoryTitle
+        && membership.serviceId == invite.serviceId
+        && membership.serviceName == invite.serviceName
+        && membership.serviceType == invite.serviceType
+        && membership.unitId == invite.unitId
+        && membership.vehicle == invite.vehicle
+        && membership.plates == invite.plates;
+    }
+    function validAccessSummaryShape(data, ownerUid, staffUid) {
+      return data.keys().hasOnly(['ownerUid', 'staffUid', 'staffEmail', 'status', 'active',
+             'roles', 'scanAll', 'scanCategoryIds', 'scanServiceIds', 'driverServiceTypes',
+             'membershipIds', 'lastMembershipId', 'lastAccessAt', 'updatedAt'])
+        && data.ownerUid == ownerUid && data.staffUid == staffUid
+        && data.staffEmail is string && data.staffEmail.size() <= 254
+        && data.status in ['active', 'paused', 'revoked'] && data.active is bool
+        && (data.status != 'active' || data.active == true)
+        && (data.status == 'active' || data.active == false)
+        && data.roles is list && data.roles.size() <= 2
+        && data.scanAll is bool
+        && data.scanCategoryIds is list && data.scanCategoryIds.size() <= 20
+        && data.scanServiceIds is list && data.scanServiceIds.size() <= 50
+        && data.driverServiceTypes is list && data.driverServiceTypes.size() <= 3
+        && data.membershipIds is list && data.membershipIds.size() <= 50
+        && data.lastMembershipId is string && data.lastMembershipId.size() <= 200
+        && data.lastAccessAt is number && data.updatedAt is number;
+    }
+    function listAddedOnly(oldList, newList, value) {
+      return newList.hasAll(oldList)
+        && ((value in oldList && newList.size() == oldList.size())
+            || (!(value in oldList) && value in newList
+                && newList.size() == oldList.size() + 1));
+    }
+    function summaryAcceptanceWrite(ownerUid, staffUid) {
+      return signedIn() && staffUid == request.auth.uid
+        && validAccessSummaryShape(request.resource.data, ownerUid, staffUid)
+        && request.resource.data.status == 'active' && request.resource.data.active == true
+        && request.resource.data.staffEmail == authEmail()
+        && request.resource.data.lastMembershipId.size() > 0
+        && existsAfter(staffMembershipPath(request.resource.data.lastMembershipId))
+        && getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.staffUid == request.auth.uid
+        && getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.ownerUid == ownerUid
+        && getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.status == 'active'
+        && listAddedOnly(resource == null ? [] : resource.data.get('roles', []),
+             request.resource.data.roles,
+             getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.role)
+        && listAddedOnly(resource == null ? [] : resource.data.get('membershipIds', []),
+             request.resource.data.membershipIds, request.resource.data.lastMembershipId)
+        && (getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.role != 'staff-escaneo'
+            || getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.scopeType != 'all'
+            || request.resource.data.scanAll == true)
+        && (getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.role == 'staff-escaneo'
+            && getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.scopeType == 'all'
+            || request.resource.data.scanAll == (resource == null ? false : resource.data.get('scanAll', false)))
+        && (getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.role == 'staff-escaneo'
+            && getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.scopeType == 'category'
+            ? listAddedOnly(resource == null ? [] : resource.data.get('scanCategoryIds', []),
+                request.resource.data.scanCategoryIds,
+                getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.categoryId)
+            : request.resource.data.scanCategoryIds == (resource == null ? [] : resource.data.get('scanCategoryIds', [])))
+        && (getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.role == 'staff-escaneo'
+            && getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.scopeType == 'service'
+            ? listAddedOnly(resource == null ? [] : resource.data.get('scanServiceIds', []),
+                request.resource.data.scanServiceIds,
+                getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.serviceId)
+            : request.resource.data.scanServiceIds == (resource == null ? [] : resource.data.get('scanServiceIds', [])))
+        && (getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.role == 'conductor-flotilla'
+            ? listAddedOnly(resource == null ? [] : resource.data.get('driverServiceTypes', []),
+                request.resource.data.driverServiceTypes,
+                getAfter(staffMembershipPath(request.resource.data.lastMembershipId)).data.serviceType)
+            : request.resource.data.driverServiceTypes == (resource == null ? [] : resource.data.get('driverServiceTypes', [])));
     }
     function validTaxiFare(data) {
       return data.get('commissionPct', 5) == 5
@@ -154,24 +288,269 @@ service cloud.firestore {
         allow delete: if isOwner(uid) || isAdmin();
       }
 
-      // Trabajador de flotilla/staff: lo administra el dueño de la línea.
-      // El trabajador solo lee su asignación; no ve ingresos de flotilla,
-      // precios ni datos de otros trabajadores.
+      // Trabajador legacy/compatibilidad: lo administra el dueño. Al
+      // aceptar una invitación o reclamar una asignación legacy por correo,
+      // el propio staff crea/actualiza solo su documento si la membresía
+      // resultante coincide; no puede autoasignarse rol ni alcance.
       match /fleetWorkers/{email} {
+        function fleetMatchesMembership() {
+          return signedIn() && authEmail() == email
+            && request.resource.data.get('membershipId', '').size() > 0
+            && existsAfter(staffMembershipPath(request.resource.data.membershipId))
+            && getAfter(staffMembershipPath(request.resource.data.membershipId)).data.ownerUid == uid
+            && getAfter(staffMembershipPath(request.resource.data.membershipId)).data.staffUid == request.auth.uid
+            && getAfter(staffMembershipPath(request.resource.data.membershipId)).data.staffEmail == email
+            && getAfter(staffMembershipPath(request.resource.data.membershipId)).data.status == 'active'
+            && request.resource.data.role == getAfter(staffMembershipPath(request.resource.data.membershipId)).data.role
+            && request.resource.data.scopeType == getAfter(staffMembershipPath(request.resource.data.membershipId)).data.scopeType
+            && request.resource.data.categoryId == getAfter(staffMembershipPath(request.resource.data.membershipId)).data.categoryId
+            && request.resource.data.serviceId == getAfter(staffMembershipPath(request.resource.data.membershipId)).data.serviceId
+            && request.resource.data.serviceType == getAfter(staffMembershipPath(request.resource.data.membershipId)).data.serviceType
+            && request.resource.data.unitId == getAfter(staffMembershipPath(request.resource.data.membershipId)).data.unitId
+            && request.resource.data.vehicle == getAfter(staffMembershipPath(request.resource.data.membershipId)).data.vehicle
+            && request.resource.data.plates == getAfter(staffMembershipPath(request.resource.data.membershipId)).data.plates
+            && request.resource.data.active == true
+            && request.resource.data.status == 'active'
+            && request.resource.data.staffUid == request.auth.uid;
+        }
         allow read: if isOwner(uid) || isAdmin() || authEmail() == email;
-        allow create, update: if (isOwner(uid) || isAdmin())
+        allow create, update: if ((isOwner(uid) || isAdmin()) || fleetMatchesMembership()
+            || (signedIn() && authEmail() == email && resource != null
+                && resource.data.get('staffUid', '') == request.auth.uid
+                && request.resource.data.diff(resource.data).affectedKeys()
+                     .hasOnly(['lastAccessAt', 'updatedAt'])))
           && request.resource.data.ownerUid == uid
           && request.resource.data.email == email
-          && request.resource.data.role in ['staff-escaneo', 'conductor-flotilla']
-          && request.resource.data.get('serviceType', 'HYPE GO')
-             in ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO']
+          && validStaffRoleFields(request.resource.data)
+          && validStaffScope(request.resource.data)
           && request.resource.data.get('active', true) is bool
+          && request.resource.data.get('status', 'active') in ['active', 'paused', 'revoked']
           && request.resource.data.get('name', '').size() <= 100
-          && request.resource.data.get('unitId', '').size() <= 80
-          && request.resource.data.get('vehicle', '').size() <= 120
-          && request.resource.data.get('plates', '').size() <= 32;
+          && request.resource.data.get('ownerName', '').size() <= 120
+          && request.resource.data.get('businessName', '').size() <= 160
+          && request.resource.data.get('categoryTitle', '').size() <= 120
+          && request.resource.data.get('serviceName', '').size() <= 160;
         allow delete: if isOwner(uid) || isAdmin();
       }
+
+      // Resumen determinista de acceso staff: las reglas de pases/viajes lo
+      // leen por ruta exacta. El dueño lo recomputa al pausar/revocar; el
+      // staff solo puede crearlo/ampliarlo aceptando una membresía válida,
+      // sin agregar roles ni alcances ajenos a esa membresía.
+      match /staffAccess/{staffUid} {
+        allow get: if isOwner(uid) || isAdmin() || isOwner(staffUid);
+        allow list: if isOwner(uid) || isAdmin();
+        allow create, update: if isAdmin()
+          || (isOwner(uid) && validAccessSummaryShape(request.resource.data, uid, staffUid))
+          || summaryAcceptanceWrite(uid, staffUid)
+          || (isOwner(staffUid)
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['lastAccessAt', 'updatedAt']));
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Invitación staff compartible. El id es SHA-256(token del enlace):
+    // conocer el enlace permite ver la ficha; sin enlace/código no se puede
+    // localizar. Listar solo dueño/admin/aceptado. El contacto exacto y el
+    // hash del código corto viven en private/secret, solo dueño/admin.
+    match /staffInvites/{inviteId} {
+      function validInviteCreate() {
+        return signedIn()
+          && inviteId.size() == 64
+          && request.resource.data.keys().hasOnly(['ownerUid', 'ownerName', 'businessName',
+               'role', 'scopeType', 'categoryId', 'categoryTitle', 'serviceId', 'serviceName',
+               'serviceType', 'unitId', 'vehicle', 'plates', 'status', 'emailRequired',
+               'invitedEmailMasked', 'createdAt', 'updatedAt', 'expiresAt', 'acceptedUid',
+               'acceptedEmail', 'acceptedAt', 'lastAccessAt', 'legacyStaffId', 'audit'])
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.ownerName.size() <= 120
+          && request.resource.data.businessName.size() <= 160
+          && validStaffRoleFields(request.resource.data)
+          && validStaffScope(request.resource.data)
+          && request.resource.data.status == 'pending'
+          && request.resource.data.emailRequired is bool
+          && request.resource.data.invitedEmailMasked.size() <= 254
+          && request.resource.data.createdAt is number
+          && request.resource.data.updatedAt is number
+          && request.resource.data.expiresAt is number
+          && request.resource.data.expiresAt > request.time.toMillis()
+          && request.resource.data.expiresAt <= request.time.toMillis() + 604800000 + 300000
+          && request.resource.data.acceptedUid == ''
+          && request.resource.data.acceptedEmail == ''
+          && request.resource.data.acceptedAt == 0
+          && request.resource.data.lastAccessAt == 0
+          && request.resource.data.legacyStaffId.size() <= 128
+          && request.resource.data.audit is list
+          && request.resource.data.audit.size() == 1;
+      }
+      allow get: if true;
+      allow list: if isAdmin()
+        || (signedIn() && (resource.data.ownerUid == request.auth.uid
+                           || resource.data.acceptedUid == request.auth.uid));
+      allow create: if validInviteCreate() || isAdmin();
+      allow update: if isAdmin()
+        // Dueño pausa/reactiva/revoca una invitación aún no aceptada.
+        || (isOwner(resource.data.ownerUid)
+            && resource.data.status in ['pending', 'paused']
+            && request.resource.data.status in ['pending', 'paused', 'revoked']
+            && !(resource.data.status == 'paused' && request.resource.data.status == 'pending'
+                 && resource.data.expiresAt <= request.time.toMillis())
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'updatedAt']))
+        // Staff acepta una sola vez, identificado con su propia cuenta.
+        || (signedIn()
+            && request.auth.uid != resource.data.ownerUid
+            && resource.data.status == 'pending'
+            && resource.data.expiresAt > request.time.toMillis()
+            && request.resource.data.status == 'accepted'
+            && request.resource.data.acceptedUid == request.auth.uid
+            && request.resource.data.acceptedEmail == authEmail()
+            && authEmail().size() > 0
+            && (resource.data.emailRequired == false
+                || (exists(staffSecretPath(inviteId))
+                    && hashing.sha256(authEmail().toUtf8()).toHexString()
+                       == get(staffSecretPath(inviteId)).data.get('invitedEmailHash', '')))
+            && existsAfter(staffMembershipPath(inviteId))
+            && getAfter(staffMembershipPath(inviteId)).data.staffUid == request.auth.uid
+            && getAfter(staffMembershipPath(inviteId)).data.staffEmail == authEmail()
+            && membershipMatchesInvite(getAfter(staffMembershipPath(inviteId)).data, resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'acceptedUid', 'acceptedEmail', 'acceptedAt',
+                           'lastAccessAt', 'updatedAt']))
+        // Último acceso del staff ya aceptado.
+        || (signedIn()
+            && resource.data.status == 'accepted'
+            && resource.data.acceptedUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['lastAccessAt', 'updatedAt']));
+      allow delete: if isAdmin();
+
+      match /private/{docId} {
+        allow get, list: if isAdmin()
+          || (signedIn() && exists(staffInvitePath(inviteId))
+              && get(staffInvitePath(inviteId)).data.ownerUid == request.auth.uid);
+        allow create, update: if docId == 'secret'
+          && signedIn()
+          && existsAfter(staffInvitePath(inviteId))
+          && getAfter(staffInvitePath(inviteId)).data.ownerUid == request.auth.uid
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'email', 'whatsapp',
+               'createdAt', 'updatedAt', 'audit', 'codeHash', 'invitedEmailHash'])
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.email.size() <= 254
+          && request.resource.data.whatsapp.size() <= 15
+          && request.resource.data.codeHash.size() == 64
+          && (request.resource.data.invitedEmailHash == ''
+              || request.resource.data.invitedEmailHash.size() == 64)
+          && request.resource.data.audit is list
+          && request.resource.data.audit.size() <= 20;
+        allow delete: if isAdmin()
+          || (signedIn() && exists(staffInvitePath(inviteId))
+              && get(staffInvitePath(inviteId)).data.ownerUid == request.auth.uid);
+      }
+    }
+
+    // Alias del código corto: id = SHA-256(código normalizado). Conocer el
+    // código permite llegar a la invitación; el código no se guarda en claro.
+    match /staffInviteCodes/{codeHash} {
+      allow get: if true;
+      allow list: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if signedIn()
+        && codeHash.size() == 64
+        && request.resource.data.keys().hasOnly(['inviteId', 'ownerUid', 'status',
+             'expiresAt', 'createdAt', 'updatedAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.inviteId.size() == 64
+        && request.resource.data.status == 'pending'
+        && request.resource.data.expiresAt > request.time.toMillis()
+        && existsAfter(staffInvitePath(request.resource.data.inviteId))
+        && getAfter(staffInvitePath(request.resource.data.inviteId)).data.ownerUid == request.auth.uid;
+      allow update: if isAdmin()
+        || (isOwner(resource.data.ownerUid)
+            && request.resource.data.status in ['pending', 'paused', 'revoked']
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'updatedAt']));
+      allow delete: if isAdmin() || isOwner(resource.data.ownerUid);
+    }
+
+    // Membresía staff aceptada o legacy reclamada por correo. El staff no
+    // puede crearla sin invitación pendiente válida ni cambiar rol/alcance.
+    match /staffMemberships/{membershipId} {
+      function validMembershipShape() {
+        return request.resource.data.keys().hasOnly(['inviteId', 'ownerUid', 'ownerName',
+               'businessName', 'staffUid', 'staffEmail', 'staffName', 'role', 'scopeType',
+               'categoryId', 'categoryTitle', 'serviceId', 'serviceName', 'serviceType',
+               'unitId', 'vehicle', 'plates', 'status', 'active', 'acceptedAt',
+               'lastAccessAt', 'createdAt', 'updatedAt', 'legacyStaffId', 'audit'])
+          && request.resource.data.inviteId == membershipId
+          && request.resource.data.ownerName.size() <= 120
+          && request.resource.data.businessName.size() <= 160
+          && request.resource.data.staffName.size() <= 100
+          && validStaffRoleFields(request.resource.data)
+          && validStaffScope(request.resource.data)
+          && request.resource.data.status == 'active'
+          && request.resource.data.active == true
+          && request.resource.data.audit is list
+          && request.resource.data.audit.size() == 1;
+      }
+      function validInviteAcceptance() {
+        return signedIn()
+          && validMembershipShape()
+          && request.resource.data.staffUid == request.auth.uid
+          && request.resource.data.staffEmail == authEmail()
+          && authEmail().size() > 0
+          && exists(staffInvitePath(membershipId))
+          && get(staffInvitePath(membershipId)).data.status == 'pending'
+          && get(staffInvitePath(membershipId)).data.expiresAt > request.time.toMillis()
+          && get(staffInvitePath(membershipId)).data.ownerUid != request.auth.uid
+          && membershipMatchesInvite(request.resource.data,
+               get(staffInvitePath(membershipId)).data)
+          && (get(staffInvitePath(membershipId)).data.emailRequired == false
+              || (exists(staffSecretPath(membershipId))
+                  && hashing.sha256(authEmail().toUtf8()).toHexString()
+                     == get(staffSecretPath(membershipId)).data.get('invitedEmailHash', '')))
+          && existsAfter(staffInvitePath(membershipId))
+          && getAfter(staffInvitePath(membershipId)).data.status == 'accepted'
+          && getAfter(staffInvitePath(membershipId)).data.acceptedUid == request.auth.uid
+          && getAfter(staffInvitePath(membershipId)).data.acceptedEmail == authEmail();
+      }
+      function validLegacyClaim() {
+        return signedIn()
+          && validMembershipShape()
+          && membershipId == 'legacy-' + request.resource.data.ownerUid + '-' + request.auth.uid
+          && request.resource.data.staffUid == request.auth.uid
+          && request.resource.data.staffEmail == authEmail()
+          && authEmail().size() > 0
+          && exists(fleetWorkerPath(request.resource.data.ownerUid))
+          && get(fleetWorkerPath(request.resource.data.ownerUid)).data.email == authEmail()
+          && get(fleetWorkerPath(request.resource.data.ownerUid)).data.active == true
+          && get(fleetWorkerPath(request.resource.data.ownerUid)).data.get('status', 'active') == 'active'
+          && request.resource.data.role == get(fleetWorkerPath(request.resource.data.ownerUid)).data.role
+          && request.resource.data.scopeType == get(fleetWorkerPath(request.resource.data.ownerUid)).data.get('scopeType', 'all')
+          && request.resource.data.categoryId == get(fleetWorkerPath(request.resource.data.ownerUid)).data.get('categoryId', '')
+          && request.resource.data.serviceId == get(fleetWorkerPath(request.resource.data.ownerUid)).data.get('serviceId', '')
+          && request.resource.data.serviceType == get(fleetWorkerPath(request.resource.data.ownerUid)).data.get('serviceType', 'HYPE GO')
+          && request.resource.data.unitId == get(fleetWorkerPath(request.resource.data.ownerUid)).data.get('unitId', '')
+          && request.resource.data.vehicle == get(fleetWorkerPath(request.resource.data.ownerUid)).data.get('vehicle', '')
+          && request.resource.data.plates == get(fleetWorkerPath(request.resource.data.ownerUid)).data.get('plates', '');
+      }
+      allow get, list: if isAdmin()
+        || (signedIn() && (resource.data.ownerUid == request.auth.uid
+                           || resource.data.staffUid == request.auth.uid));
+      allow create: if validInviteAcceptance() || validLegacyClaim() || isAdmin();
+      allow update: if isAdmin()
+        || (isOwner(resource.data.ownerUid)
+            && request.resource.data.status in ['active', 'paused', 'revoked']
+            && request.resource.data.active == (request.resource.data.status == 'active')
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'active', 'updatedAt']))
+        || (signedIn() && resource.data.staffUid == request.auth.uid
+            && resource.data.status == 'active'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['lastAccessAt', 'updatedAt']));
+      allow delete: if isAdmin();
     }
 
     // Pase QR: el explorador crea los suyos; lo leen explorador, colaborador
@@ -181,7 +560,7 @@ service cloud.firestore {
       allow read: if isAdmin()
                   || (signedIn() && (request.auth.uid == resource.data.explorerUid
                                      || request.auth.uid == resource.data.ownerId
-                                     || authEmail() in staffEmailsOf(resource.data.ownerId)));
+                                     || staffCanPass(resource.data.ownerId, resource.data)));
       allow create: if signedIn()
                     && request.resource.data.explorerUid == request.auth.uid
                     && request.resource.data.status == 'Activo'
@@ -191,7 +570,7 @@ service cloud.firestore {
                     // Aceptar/rechazar reserva: dueño o staff de escaneo.
                     || (signedIn()
                         && (request.auth.uid == resource.data.ownerId
-                            || authEmail() in staffEmailsOf(resource.data.ownerId))
+                            || staffCanPass(resource.data.ownerId, resource.data))
                         && resource.data.get('decisionStatus', 'pendiente') == 'pendiente'
                         && ((request.resource.data.decisionStatus == 'aceptada'
                              && request.resource.data.status == 'Activo')
@@ -202,7 +581,7 @@ service cloud.firestore {
                     // Marcar usado una sola vez, solo si fue aceptada.
                     || (signedIn()
                         && (request.auth.uid == resource.data.ownerId
-                            || authEmail() in staffEmailsOf(resource.data.ownerId))
+                            || staffCanPass(resource.data.ownerId, resource.data))
                         && resource.data.get('decisionStatus', 'aceptada') == 'aceptada'
                         && resource.data.status == 'Activo'
                         && request.resource.data.status == 'Usado'

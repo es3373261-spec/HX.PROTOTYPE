@@ -182,6 +182,9 @@
 
     const inviteParams = window.HypeServices.parseInvite(window.location.search);
     const urlParams = new URLSearchParams(window.location.search);
+    const staffInviteParams = window.HXStaff
+      ? window.HXStaff.parseInviteLocation(window.location.search, window.location.hash)
+      : { token: '', code: '' };
     // URL única de la app: toda la navegación es interna; solo admin conserva su acceso separado.
     // Pantalla completa siempre (2026-12-15): laboratorio solo con ?lab=1.
     const IS_LAB = urlParams.get('lab') === '1';
@@ -190,10 +193,11 @@
       const qs = IS_LAB
         ? '?lab=1' + (urlParams.get('admin') === '1' ? '&admin=1' : '')
         : '?native=1' + (urlParams.get('admin') === '1' ? '&admin=1' : '');
-      window.history.replaceState(null, '', window.location.pathname + qs);
+      window.history.replaceState(null, '', window.location.pathname + qs + window.location.hash);
     }
     const escHtml = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     const F = window.HXFeatures;
+    const S = window.HXStaff;
     function loadJson(key, fallback) {
       try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
       catch (_) { return fallback; }
@@ -278,6 +282,9 @@
       await stopDriverMode();
       if (state.cloudEnabled && window.HXCloud) { try { await window.HXCloud.cloud.signOut(); } catch (_) {} }
       state.cloudUser = null; state.cloudIsAdmin = false;
+      state.staffMemberships = []; state.staffShell = false;
+      state.staffInvites = []; state.staffOwnerMemberships = [];
+      state.staffAccessLoaded = false; state.fleetAssignment = null;
     }
     // Modo conductor HYPE TAXI: en línea comparte ubicación en tiempo real
     // (watchPosition). Pública solo con línea movilidad ACTIVE; en revisión
@@ -297,10 +304,15 @@
     }
     function hasDriverAccess(acc) {
       return !!(acc && (driverLineOf(acc)
-        || (state.fleetAssignment && state.fleetAssignment.role === 'conductor-flotilla' && state.fleetAssignment.active !== false)));
+        || (typeof driverStaffMembership === 'function' && driverStaffMembership())
+        || (state.fleetAssignment && state.fleetAssignment.role === 'conductor-flotilla'
+            && state.fleetAssignment.active !== false && state.fleetAssignment.status !== 'paused'
+            && state.fleetAssignment.status !== 'revoked')));
     }
     function isFleetWorkerOnly(acc) {
-      return !!(state.fleetAssignment && state.fleetAssignment.role === 'conductor-flotilla'
+      return !!(((typeof driverStaffMembership === 'function' && driverStaffMembership())
+          || (state.fleetAssignment && state.fleetAssignment.role === 'conductor-flotilla'
+              && state.fleetAssignment.active !== false))
         && !(acc && (Object.keys(acc.lines || {}).length || (acc.services || []).length)));
     }
     function driverFareFor(acc, serviceType) {
@@ -559,7 +571,8 @@
       return (Object.keys(acc.lines).length || state.accountMode === 'aliado') ? 'maleta-aliado' : '';
     }
     const state = {
-      screen: urlParams.get('admin') === '1' ? 'admin-review'
+      screen: (staffInviteParams.token || staffInviteParams.code) ? 'staff-invite'
+        : urlParams.get('admin') === '1' ? 'admin-review'
         : ['auth','partner-interview','partner-dashboard'].includes(urlParams.get('screen')) ? urlParams.get('screen')
         : ['aliado', 'staff'].includes(inviteParams.role) ? 'onboarding' : 'home',
       partnerRegistry: loadPartnerRegistry(),
@@ -600,6 +613,13 @@
       completedTripId: '', auraResults: [], auraQuery: '',
       modeHintDismissed: (() => { try { return localStorage.getItem('hx_mode_hint_dismissed') === '1'; } catch (_) { return false; } })(),
       staffRole: 'staff-escaneo', staffServiceType: 'HYPE GO',
+      staffScopeKey: 'all',
+      staffDraft: { name: '', contact: '', unitId: '', vehicle: '', plates: '' },
+      staffInvites: [], staffOwnerMemberships: [], staffAccessLoaded: false,
+      staffAccessLoading: false, staffBusy: false, staffConfirmAction: '',
+      staffInviteToken: staffInviteParams.token || '', staffInviteCode: staffInviteParams.code || '',
+      staffInvitePreview: null, staffInviteLoading: false, staffInviteMessage: '',
+      staffMemberships: [], staffShell: false, activeStaffMembershipId: '',
       notificationNotice: '', funnelCloudEvents: [], repeatPending: false,
       picker: null,
       authPrefill: null,
@@ -739,6 +759,378 @@
         <button type="button" data-mode-hint-dismiss class="lg-pill-active">Entendido</button>
       </div>`;
     }
+    // ===== Staff: invitaciones compartibles, membresías y espacio propio =====
+    function staffSecrets() { return loadJson('hx_staff_invite_secrets_v1', {}); }
+    function saveStaffSecret(inviteId, secret) {
+      const all = staffSecrets();
+      if (secret) all[inviteId] = secret; else delete all[inviteId];
+      saveJson('hx_staff_invite_secrets_v1', all);
+    }
+    function activeStaffMemberships() {
+      return (state.staffMemberships || []).filter(m => m.status === 'active' && m.active !== false);
+    }
+    function scanStaffMembership() {
+      return activeStaffMemberships().find(m => m.role === 'staff-escaneo') || null;
+    }
+    function driverStaffMembership() {
+      return activeStaffMemberships().find(m => m.role === 'conductor-flotilla') || null;
+    }
+    function blockedStaffMembership() {
+      return (state.staffMemberships || []).find(m => m.status === 'paused' || m.status === 'revoked') || null;
+    }
+    function staffBusinessName(acc) {
+      if (!acc) return 'Colaborador Hype';
+      for (const line of Object.values(acc.lines || {})) {
+        const a = line.answers || {};
+        if (a.serviceName || a.businessName || a.brand) return a.serviceName || a.businessName || a.brand;
+      }
+      const svc = (acc.services || [])[0];
+      return (svc && svc.name) || acc.name || 'Colaborador Hype';
+    }
+    function staffScopeOptions(acc) {
+      const options = [{ key: 'all', label: 'Todos mis servicios', scopeType: 'all', categoryId: '', categoryTitle: '', serviceId: '', serviceName: '' }];
+      const seenCategories = new Set();
+      for (const line of Object.values((acc && acc.lines) || {})) {
+        const cat = H.SERVICE_CATEGORIES.find(c => c.id === line.categoryId);
+        if (!cat || seenCategories.has(cat.id)) continue;
+        seenCategories.add(cat.id);
+        options.push({ key: 'category:' + cat.id, label: 'Línea: ' + cat.title,
+          scopeType: 'category', categoryId: cat.id, categoryTitle: cat.title, serviceId: '', serviceName: '' });
+      }
+      for (const svc of (acc && acc.services) || []) {
+        const cat = H.SERVICE_CATEGORIES.find(c => c.id === svc.categoryId);
+        if (!seenCategories.has(svc.categoryId) && cat) {
+          seenCategories.add(svc.categoryId);
+          options.push({ key: 'category:' + cat.id, label: 'Línea: ' + cat.title,
+            scopeType: 'category', categoryId: cat.id, categoryTitle: cat.title, serviceId: '', serviceName: '' });
+        }
+        options.push({ key: 'service:' + svc.id, label: 'Servicio: ' + svc.name,
+          scopeType: 'service', categoryId: svc.categoryId,
+          categoryTitle: cat ? cat.title : svc.categoryId,
+          serviceId: svc.id, serviceName: svc.name });
+      }
+      return options;
+    }
+    function selectedStaffScope(acc) {
+      const options = staffScopeOptions(acc);
+      return options.find(o => o.key === state.staffScopeKey) || options[0];
+    }
+    function staffDateLabel(value) {
+      const ms = typeof value === 'number' ? value : Date.parse(value || '');
+      if (!ms || !Number.isFinite(ms)) return '';
+      return new Date(ms).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    }
+    function staffStatusChip(status) {
+      const label = S.statusLabel(status);
+      const cls = status === 'active' || status === 'accepted' ? 'is-active'
+        : status === 'pending' ? 'is-review' : 'is-paused';
+      return `<span class="hx-status ${cls}">${label}</span>`;
+    }
+    async function loadOwnerStaffAccess(force) {
+      if (!state.cloudEnabled || !state.cloudUser || !window.HXCloud) return;
+      if (state.staffAccessLoading || (state.staffAccessLoaded && !force)) return;
+      state.staffAccessLoading = true;
+      try {
+        const data = await window.HXCloud.cloud.loadOwnerStaffAccess(state.cloudUser.uid);
+        state.staffInvites = data.invites || [];
+        state.staffOwnerMemberships = data.memberships || [];
+        const acc = currentAccount();
+        if (acc) {
+          acc.staffMemberships = state.staffOwnerMemberships;
+          acc._staffMembershipsLoaded = true;
+        }
+        state.staffAccessLoaded = true;
+      } catch (_) {
+        state.staffNotice = 'No se pudieron cargar las invitaciones staff. Revisa tu conexión y toca Actualizar.';
+      } finally {
+        state.staffAccessLoading = false;
+        if (state.screen === 'partner-dashboard' && state.dashModule === 'staff') renderAfterPhone();
+      }
+    }
+    async function loadMyStaffAccess(account) {
+      state.staffMemberships = [];
+      if (!state.cloudEnabled || !state.cloudUser || !window.HXCloud) return;
+      const cloud = window.HXCloud.cloud;
+      try { state.staffMemberships = await cloud.loadMyStaffMemberships(); } catch (_) {}
+      let assignment = null;
+      try { assignment = await cloud.loadFleetAssignment((account && account.email) || state.cloudUser.email); } catch (_) {}
+      // Compatibilidad: staff agregado antes por correo reclama su acceso
+      // con su propia cuenta; queda vinculado a uid sin perder el registro.
+      if (assignment && assignment.active !== false && assignment.status !== 'paused' && assignment.status !== 'revoked'
+          && !state.staffMemberships.some(m => m.ownerUid === assignment.ownerUid && m.status === 'active')) {
+        try {
+          const claimed = await cloud.claimLegacyStaffAssignment(assignment);
+          if (claimed && claimed.ok && claimed.membership) {
+            state.staffMemberships = [claimed.membership, ...state.staffMemberships];
+          }
+        } catch (_) {}
+      }
+      const driver = driverStaffMembership();
+      if (driver) {
+        state.fleetAssignment = {
+          id: driver.staffEmail, ownerUid: driver.ownerUid, ownerName: driver.ownerName,
+          businessName: driver.businessName, email: driver.staffEmail,
+          name: driver.staffName, role: driver.role, scopeType: driver.scopeType,
+          categoryId: driver.categoryId, serviceId: driver.serviceId,
+          serviceType: driver.serviceType, unitId: driver.unitId,
+          vehicle: driver.vehicle, plates: driver.plates,
+          active: true, status: 'active', membershipId: driver.id
+        };
+      } else if (assignment && assignment.role === 'conductor-flotilla') {
+        state.fleetAssignment = assignment;
+      } else {
+        state.fleetAssignment = assignment && assignment.role === 'conductor-flotilla' ? assignment : null;
+      }
+    }
+    function openStaffSpace(membership) {
+      const target = membership || scanStaffMembership() || blockedStaffMembership();
+      state.staffShell = true;
+      state.driverShell = false;
+      state.activeStaffMembershipId = target ? target.id : '';
+      state.accountMode = 'staff';
+      if (target && target.status === 'active') {
+        window.HXCloud && window.HXCloud.cloud.touchStaffAccess(target);
+      }
+      setScreen('staff-space');
+    }
+    function openDriverStaffSpace() {
+      const driver = driverStaffMembership();
+      if (driver) {
+        state.fleetAssignment = {
+          id: driver.staffEmail, ownerUid: driver.ownerUid, email: driver.staffEmail,
+          name: driver.staffName, role: driver.role, serviceType: driver.serviceType,
+          unitId: driver.unitId, vehicle: driver.vehicle, plates: driver.plates,
+          active: true, status: 'active', membershipId: driver.id
+        };
+        window.HXCloud && window.HXCloud.cloud.touchStaffAccess(driver);
+      }
+      state.staffShell = false;
+      state.driverShell = true;
+      state.driverSection = 'conductor';
+      state.dashModule = 'conductor';
+      state.accountMode = 'aliado';
+      setupTripSubscriptions(currentAccount());
+      setScreen('partner-dashboard');
+    }
+    async function loadStaffInvitePreview() {
+      if (!state.cloudEnabled || !window.HXCloud || state.staffInviteLoading) return;
+      if (!state.staffInviteToken && !state.staffInviteCode) return;
+      state.staffInviteLoading = true;
+      try {
+        state.staffInvitePreview = state.staffInviteToken
+          ? await window.HXCloud.cloud.loadStaffInviteByToken(state.staffInviteToken)
+          : await window.HXCloud.cloud.loadStaffInviteByCode(state.staffInviteCode);
+        if (!state.staffInvitePreview) {
+          state.staffInviteMessage = 'No encontramos esa invitación. Revisa el enlace o el código, o pide uno nuevo al dueño.';
+        }
+      } catch (_) {
+        state.staffInviteMessage = 'No se pudo cargar la invitación. Revisa tu conexión e inténtalo de nuevo.';
+      } finally {
+        state.staffInviteLoading = false;
+        if (state.screen === 'staff-invite') renderAfterPhone();
+      }
+    }
+    async function acceptStaffInviteUi() {
+      const invite = state.staffInvitePreview;
+      if (!invite || state.staffBusy) return;
+      if (!state.cloudUser) {
+        state.authIntent = 'staff-invite';
+        state.authTab = 'register';
+        state.authMessage = 'Identifícate con tu propia cuenta. Al terminar volverás a esta invitación.';
+        setScreen('auth');
+        return;
+      }
+      state.staffBusy = true;
+      state.staffInviteMessage = 'Vinculando la invitación a tu cuenta…';
+      renderAfterPhone();
+      try {
+        const acc = currentAccount();
+        const res = await window.HXCloud.cloud.acceptStaffInvite(invite.id, {
+          staffName: (acc && acc.name) || state.cloudUser.displayName || ''
+        });
+        if (!res.ok) {
+          state.staffInviteMessage = res.error || 'No se pudo aceptar la invitación.';
+          await loadStaffInvitePreview();
+          return;
+        }
+        state.staffMemberships = [res.membership,
+          ...(state.staffMemberships || []).filter(m => m.id !== res.membership.id)];
+        state.staffInvitePreview = { ...invite, status: 'accepted', acceptedUid: state.cloudUser.uid };
+        state.staffInviteToken = '';
+        state.staffInviteCode = '';
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, '', window.location.pathname + '?native=1');
+        }
+        state.staffInviteMessage = 'Invitación aceptada. Tu acceso quedó vinculado a tu cuenta.';
+        if (res.membership.role === 'conductor-flotilla') openDriverStaffSpace();
+        else openStaffSpace(res.membership);
+      } catch (_) {
+        state.staffInviteMessage = 'No se pudo aceptar. Si la invitación es para otro correo, entra con esa cuenta; si venció o fue revocada, pide un enlace nuevo.';
+      } finally {
+        state.staffBusy = false;
+        if (state.screen === 'staff-invite') renderAfterPhone();
+      }
+    }
+    function staffInviteShareData(invite) {
+      const secret = staffSecrets()[invite.id] || {};
+      const link = secret.token
+        ? S.inviteLink(window.location.origin + window.location.pathname + '?native=1', secret.token)
+        : '';
+      const code = secret.code || '';
+      const contact = invite.privateData || {};
+      const text = link && code ? S.shareText(invite, link, code) : '';
+      return { secret, link, code, contact, text };
+    }
+    async function copyText(text, successMessage) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          document.body.appendChild(area);
+          area.select();
+          document.execCommand('copy');
+          area.remove();
+        }
+        state.staffNotice = successMessage;
+      } catch (_) {
+        state.staffNotice = 'No se pudo copiar automáticamente. Mantén presionado el enlace para copiarlo.';
+      }
+      renderAfterPhone();
+    }
+    async function shareStaffInvite(invite) {
+      const data = staffInviteShareData(invite);
+      if (!data.link) {
+        state.staffNotice = 'Este enlace se creó en otro dispositivo. Toca Regenerar para crear uno nuevo aquí.';
+        renderAfterPhone(); return;
+      }
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Invitación staff HYPE XPERIENCE', text: data.text, url: data.link });
+          state.staffNotice = 'Invitación compartida.';
+        } catch (_) {
+          state.staffNotice = 'Compartir se canceló. Puedes copiar el enlace o enviarlo por WhatsApp.';
+        }
+        renderAfterPhone();
+      } else {
+        await copyText(data.text, 'Enlace copiado. Pégalo donde quieras compartirlo.');
+      }
+    }
+    function staffScanCardHtml(context) {
+      const membership = context === 'staff' ? scanStaffMembership() : null;
+      const blocked = context === 'staff' && !membership;
+      return `<div class="lg-float-card rounded-3xl p-4 space-y-3 hx-staff-scan-card">
+        <div class="font-bold text-sm inline-flex items-center gap-2">${ic('scan', 'w-5 h-5')}Escanear pase QR</div>
+        ${membership ? `<div class="lg-muted">Alcance: <strong>${escHtml(S.scopeLabel(membership))}</strong> · ${escHtml(membership.businessName || membership.ownerName || 'Colaborador Hype')}</div>` : ''}
+        ${state.scanResult ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.scanResult.text)}</div>` : ''}
+        <video id="scan-video" class="hidden w-full rounded-2xl" playsinline muted></video>
+        <button type="button" id="scan-camera" ${blocked ? 'disabled' : ''} class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold inline-flex items-center justify-center gap-2">${ic('camera', 'w-4 h-4')}Abrir cámara</button>
+        <div class="flex gap-2">
+          <input id="scan-code" ${blocked ? 'disabled' : ''} class="flex-1 min-w-0 lg-fab rounded-full px-4 py-3 outline-none font-semibold" placeholder="O escribe el folio HX-XXXXXX" autocomplete="off" />
+          <button type="button" id="scan-verify" ${blocked ? 'disabled' : ''} class="hx-staff-action px-5 py-3 rounded-full lg-fab font-bold shrink-0">Verificar</button>
+        </div>
+        <div class="lg-muted">Un pase usado no puede volver a entrar. No verás precios ni ingresos.</div>
+      </div>`;
+    }
+    function bindStaffScan(box) {
+      if (!box) return;
+      // El contenedor persiste y su innerHTML se reemplaza en cada render:
+      // se marca cada control actual, no el contenedor, para que los
+      // botones nuevos siempre queden enlazados.
+      let scanStream = box._hxScanStream || null;
+      const stopScan = () => {
+        if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; box._hxScanStream = null; }
+        const v = document.getElementById('scan-video');
+        if (v) { v.classList.add('hidden'); v.srcObject = null; }
+      };
+      const verifyScan = async (code) => {
+        const cleanCode = String(code || '').trim();
+        if (!cleanCode) {
+          state.scanResult = { ok: false, text: 'Escribe o escanea el folio del pase.' };
+          renderAfterPhone(); return;
+        }
+        if (state.cloudEnabled && state.cloudUser && window.HXCloud) {
+          try {
+            const res = await window.HXCloud.cloud.fetchAndMarkPassUsed(cleanCode);
+            if (res.ok) {
+              H.verifyPass(state.partnerRegistry, cleanCode);
+              savePartnerRegistry();
+              state.scanResult = { ok: true, text: 'Acceso verificado. ' + res.pass.name + ' · ' + res.pass.type + ' · ' + res.pass.folio + '. El pase quedó marcado como usado.' };
+            } else if (res.reason === 'used') {
+              state.scanResult = { ok: false, text: 'Este pase ya fue usado. ' + res.pass.name + ' · ' + res.pass.folio + '. No se permite un segundo acceso.' };
+            } else if (res.reason === 'pending') {
+              state.scanResult = { ok: false, text: 'Reserva pendiente de aceptación. Todavía no da acceso.' };
+            } else if (res.reason === 'cancelled') {
+              state.scanResult = { ok: false, text: 'Pase cancelado o rechazado. No da acceso.' };
+            } else {
+              state.scanResult = { ok: false, text: 'Pase no válido para tu alcance o folio inexistente.' };
+            }
+            stopScan(); renderAfterPhone(); return;
+          } catch (_) {
+            state.scanResult = { ok: false, text: 'No se pudo verificar en la nube. Puede estar fuera de tu alcance, tu acceso puede estar pausado o no hay conexión.' };
+            stopScan(); renderAfterPhone(); return;
+          }
+        }
+        const res = H.verifyPass(state.partnerRegistry, cleanCode);
+        state.scanResult = res.ok
+          ? { ok: true, text: 'Acceso verificado. ' + res.pass.name + ' · ' + res.pass.type + ' · ' + res.pass.folio + '. El pase quedó marcado como usado.' }
+          : res.reason === 'used'
+            ? { ok: false, text: 'Este pase ya fue usado. No se permite un segundo acceso.' }
+            : { ok: false, text: 'Pase no válido. Ese folio no existe en HYPE WALLET.' };
+        if (res.ok) savePartnerRegistry();
+        stopScan(); renderAfterPhone();
+      };
+      const verifyBtn = box.querySelector('#scan-verify');
+      if (verifyBtn && !verifyBtn.dataset.hxStaffScanBound) {
+        verifyBtn.dataset.hxStaffScanBound = '1';
+        verifyBtn.addEventListener('click', () => verifyScan(box.querySelector('#scan-code')?.value || ''));
+      }
+      const codeInput = box.querySelector('#scan-code');
+      if (codeInput && !codeInput.dataset.hxStaffScanBound) {
+        codeInput.dataset.hxStaffScanBound = '1';
+        codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') verifyScan(e.target.value); });
+      }
+      const cameraBtn = box.querySelector('#scan-camera');
+      if (cameraBtn && !cameraBtn.dataset.hxStaffScanBound) {
+        cameraBtn.dataset.hxStaffScanBound = '1';
+        cameraBtn.addEventListener('click', async () => {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          state.scanResult = { ok: false, text: 'Cámara no disponible aquí. Escribe el folio del pase para verificar el acceso.' };
+          renderAfterPhone(); return;
+        }
+        try {
+          scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          box._hxScanStream = scanStream;
+          const v = document.getElementById('scan-video');
+          if (!v) return;
+          v.classList.remove('hidden');
+          v.srcObject = scanStream;
+          await v.play();
+          state.scanResult = { ok: true, text: 'Cámara abierta. Apunta al QR del HYPE WALLET del explorador.' };
+          const resultEl = box.querySelector('.hx-staff-scan-card [role="status"]');
+          if (!resultEl) renderAfterPhone();
+          if ('BarcodeDetector' in window) {
+            const detector = new BarcodeDetector({ formats: ['qr_code'] });
+            let tries = 0;
+            const timer = setInterval(async () => {
+              if (!scanStream || ++tries > 75) { clearInterval(timer); return; }
+              try {
+                const codes = await detector.detect(v);
+                if (codes && codes.length) { clearInterval(timer); verifyScan(codes[0].rawValue); }
+              } catch (_) {}
+            }, 400);
+          }
+        } catch (_) {
+          state.scanResult = { ok: false, text: 'No se pudo abrir la cámara. Revisa el permiso o escribe el folio del pase.' };
+          renderAfterPhone();
+        }
+        });
+      }
+    }
+
     function hxBottomNavHtml(items, active) {
       return `<nav class="hx-bottom-nav" aria-label="Navegación principal">${items.map(item => `
         <button type="button" data-hx-nav="${item.id}" class="hx-bottom-nav-btn ${(item._active || active === item.id) ? 'is-active' : ''}"
@@ -763,6 +1155,8 @@
         active: state.screen === 'home' || (state.screen === 'account' && state.accountViewMode === 'Explorador') }];
       if (isCollab) modes.push({ id: 'collaborator', label: 'Colaborador',
         active: ['partner-dashboard', 'partner-interview'].includes(state.screen) && !state.driverShell });
+      if ((state.staffMemberships || []).length) modes.push({ id: 'staff', label: 'Staff',
+        active: state.screen === 'staff-space' });
       if (hasDriverAccess(acc)) modes.push({ id: 'driver', label: 'Conductor',
         active: state.screen === 'partner-dashboard' && state.driverShell });
       return modes.length > 1 ? modes : [];
@@ -850,6 +1244,20 @@
         const active = state.screen === 'partner-interview' ? 'aura' : (state.dashModule || 'panel');
         return { active, items: items.map(x => ({ ...x, activeId: x.id.slice(7) })) };
       }
+      if (state.screen === 'staff-invite') {
+        return { active: 'invitacion', items: [
+          { id: 'staff:invitacion', icon: 'users', label: 'Invitación', activeId: 'invitacion' },
+          { id: 'staff:cuenta', icon: 'user', label: 'Cuenta', activeId: 'cuenta' },
+          { id: 'staff:explorar', icon: 'pin', label: 'Explorar', activeId: 'explorar' }
+        ] };
+      }
+      if (state.screen === 'staff-space') {
+        return { active: 'escaneo', items: [
+          { id: 'staff:escaneo', icon: 'scan', label: 'Escaneo', activeId: 'escaneo' },
+          { id: 'staff:cuenta', icon: 'user', label: 'Cuenta', activeId: 'cuenta' },
+          { id: 'staff:explorar', icon: 'pin', label: 'Explorar', activeId: 'explorar' }
+        ] };
+      }
       if (state.screen === 'auth') {
         return { active: state.legalDoc ? 'legal' : 'acceso', items: [
           { id: 'access:explorar', icon: 'pin', label: 'Explorar', activeId: 'explorar' },
@@ -893,7 +1301,15 @@
         if (state.screen !== 'admin-review') setScreen('admin-review'); else renderAfterPhone();
         return;
       }
+      if (mode === 'staff') {
+        if (dest === 'cuenta') { state.staffShell = false; setScreen('account'); return; }
+        if (dest === 'explorar') { state.staffShell = false; state.driverShell = false; setScreen('home'); return; }
+        if (dest === 'invitacion') { setScreen('staff-invite'); return; }
+        openStaffSpace();
+        return;
+      }
       if (mode === 'driver') {
+        state.staffShell = false;
         state.driverShell = true;
         state.driverSection = dest;
         state.dashModule = 'conductor';
@@ -967,7 +1383,9 @@
         const mode = b.dataset.profileMode;
         state.modeMenuOpen = false;
         if (mode === 'admin' && state.cloudIsAdmin) { setScreen('admin-review'); return; }
+        if (mode === 'staff') { openStaffSpace(); return; }
         if (mode === 'driver') {
+          state.staffShell = false;
           state.driverShell = true;
           state.driverSection = 'mis-datos';
           state.dashModule = 'conductor';
@@ -1100,7 +1518,7 @@
             return;
           } catch (_) {}
         }
-        el.innerHTML = '<div class="font-bold" style="color:#111">' + escHtml(el.dataset.qrPayload.split('|')[1] || '') + '</div>';
+        el.innerHTML = '<div class="font-bold" style="color:#111">' + escHtml(el.dataset.qrLabel || el.dataset.qrPayload.split('|')[1] || '') + '</div>';
       });
       if (window.QRCode) paint();
       else loadQrCode().then(paint);
@@ -2498,6 +2916,15 @@
             ${acc ? favoritesHtml(acc) : ''}
             ${acc ? repeatHtml(acc) : ''}
             ${acc ? notificationHtml(false) : ''}
+            ${(state.staffMemberships || []).length ? `<div class="lg-float-card rounded-3xl p-4 space-y-2">
+              <div class="font-bold">Mi acceso staff</div>
+              <div class="lg-muted">${escHtml((scanStaffMembership() || blockedStaffMembership() || {}).businessName || 'Equipo Hype')} · ${escHtml(S.roleLabel((scanStaffMembership() || blockedStaffMembership() || {}).role))}</div>
+              <button id="acc-staff-mode" class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">Entrar a mi espacio staff</button>
+            </div>` : `<div class="lg-float-card rounded-3xl p-4 space-y-2">
+              <div class="font-bold">¿Te invitaron como staff?</div>
+              <div class="lg-muted">Abre el enlace del dueño o escribe tu código corto para vincularlo a tu cuenta.</div>
+              <button id="acc-staff-code" class="hx-staff-action w-full py-3 rounded-full lg-fab font-bold">Tengo un código de staff</button>
+            </div>`}
             ${acc && hasDriverAccess(acc) ? `<div class="lg-float-card rounded-3xl p-4 space-y-2">
               <div class="font-bold">Modo conductor</div>
               <div class="lg-muted">Tu unidad, documentos, pagos, calificación, viajes y ganancias propias.</div>
@@ -2548,6 +2975,12 @@
         document.getElementById('acc-open-auth')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
         document.getElementById('acc-open-login')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'login'; setScreen('auth'); });
         document.getElementById('profile-toggle')?.addEventListener('click', () => { state.profileOpen = !state.profileOpen; renderAfterPhone(); });
+        document.getElementById('acc-staff-mode')?.addEventListener('click', () => openStaffSpace());
+        document.getElementById('acc-staff-code')?.addEventListener('click', () => {
+          state.staffInviteToken = ''; state.staffInviteCode = '';
+          state.staffInvitePreview = null; state.staffInviteMessage = '';
+          setScreen('staff-invite');
+        });
         document.getElementById('profile-photo-btn')?.addEventListener('click', () => document.getElementById('profile-photo-input')?.click());
         document.getElementById('profile-photo-input')?.addEventListener('change', async (e) => {
           const file = e.target.files?.[0];
@@ -2675,10 +3108,202 @@
           </div>`;
         };
 
-        if (state.screen === 'auth' || ((state.screen === 'partner-interview' || state.screen === 'partner-dashboard') && !myAccount)) {
+        if (state.screen === 'staff-invite' || state.screen === 'staff-space') {
+          const invite = state.staffInvitePreview;
+          const inviteStatus = invite ? S.inviteStatusAt(invite) : '';
+          const permissions = invite ? S.permissionsFor(invite) : null;
+          const membership = scanStaffMembership() || blockedStaffMembership();
+          const driverMembership = driverStaffMembership();
+          const isOwnerInvite = !!(invite && state.cloudUser && invite.ownerUid === state.cloudUser.uid);
+          const acceptedByMe = !!(invite && state.cloudUser && invite.acceptedUid === state.cloudUser.uid);
+          const inviteHtml = `
+            ${header('Invitación staff', invite ? escHtml(invite.businessName || invite.ownerName || 'Colaborador Hype') : 'Acceso seguro para tu equipo', true)}
+            <div data-scroll-keep="staff-invite" class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-36 space-y-3.5 text-xs hx-staff-scroll">
+              ${state.staffInviteMessage ? `<div class="lg-float-card rounded-2xl p-3.5 font-semibold" role="status">${escHtml(state.staffInviteMessage)}</div>` : ''}
+              ${!invite && !state.staffInviteToken && !state.staffInviteCode ? `
+              <div class="lg-float-card rounded-3xl p-4 space-y-3">
+                <div class="font-bold text-sm inline-flex items-center gap-2">${ic('users', 'w-5 h-5')}Entrar como staff</div>
+                <div class="lg-muted">Escribe el código corto que te compartió el dueño. Después te identificarás con tu propia cuenta Google o correo y contraseña.</div>
+                <label class="block space-y-1"><span class="font-semibold">Código de invitación</span>
+                  <input id="staff-invite-code-input" class="w-full lg-fab rounded-2xl px-3.5 py-3 outline-none font-bold tracking-[0.14em] uppercase" placeholder="XXXX-XXXX-XXXX" autocomplete="one-time-code" /></label>
+                <button type="button" id="staff-invite-code-submit" class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">Buscar invitación</button>
+                <button type="button" id="staff-invite-explore" class="hx-staff-action w-full py-3 rounded-full lg-fab font-bold">Explorar sin cuenta</button>
+              </div>` : ''}
+              ${state.staffInviteLoading ? '<div class="lg-float-card rounded-3xl p-4 font-semibold" role="status">Cargando invitación segura…</div>' : ''}
+              ${invite ? `
+              <div class="lg-float-card rounded-3xl p-4 space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="lg-muted font-bold uppercase tracking-wider">Te invita</div>
+                    <div class="font-bold text-base leading-tight">${escHtml(invite.businessName || invite.ownerName || 'Colaborador Hype')}</div>
+                    <div class="lg-muted">${escHtml(invite.ownerName || '')}</div>
+                  </div>
+                  ${staffStatusChip(inviteStatus)}
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="lg-fab rounded-2xl p-3"><div class="lg-muted">Rol</div><strong>${escHtml(S.roleLabel(invite.role))}</strong></div>
+                  <div class="lg-fab rounded-2xl p-3"><div class="lg-muted">Alcance</div><strong>${escHtml(S.scopeLabel(invite))}</strong></div>
+                  <div class="lg-fab rounded-2xl p-3"><div class="lg-muted">Vigencia</div><strong>${inviteStatus === 'accepted' ? 'Ya aceptada' : 'Vence ' + escHtml(staffDateLabel(invite.expiresAt))}</strong></div>
+                  <div class="lg-fab rounded-2xl p-3"><div class="lg-muted">Cuenta invitada</div><strong>${invite.emailRequired ? escHtml(invite.invitedEmailMasked || 'Correo específico') : 'La cuenta que acepte'}</strong></div>
+                </div>
+                ${invite.role === 'conductor-flotilla' ? `<div class="lg-fab rounded-2xl p-3"><strong>Unidad asignada:</strong> ${escHtml(invite.serviceType || 'HYPE GO')} · ${escHtml(invite.vehicle || invite.unitId || 'Por asignar')}${invite.plates ? ' · ' + escHtml(invite.plates) : ''}</div>` : ''}
+                <div class="space-y-1.5">
+                  <div class="font-bold inline-flex items-center gap-1.5">${ic('check', 'w-4 h-4')}Podrás</div>
+                  ${permissions.can.map(item => `<div class="lg-muted">• ${escHtml(item)}</div>`).join('')}
+                </div>
+                <div class="space-y-1.5">
+                  <div class="font-bold inline-flex items-center gap-1.5">${ic('shield', 'w-4 h-4')}No podrás ver</div>
+                  ${permissions.cannot.map(item => `<div class="lg-muted">• ${escHtml(item)}</div>`).join('')}
+                </div>
+                <div class="lg-muted">El enlace/código es de un solo uso. WhatsApp solo comparte la invitación; tu identidad se confirma con tu cuenta.</div>
+                ${isOwnerInvite ? `
+                  <div class="lg-fab rounded-2xl p-3 font-semibold">Esta invitación es de tu cuenta. Compártela desde Staff; no necesitas aceptarla tú.</div>
+                  <button type="button" id="staff-invite-manage" class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">Ir a Staff y compartir</button>`
+                : acceptedByMe ? `
+                  <button type="button" id="staff-invite-enter" class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">Entrar a mi espacio staff</button>`
+                : inviteStatus !== 'pending' ? `
+                  <div class="lg-fab rounded-2xl p-3 font-semibold" role="alert">${inviteStatus === 'paused'
+                    ? 'El dueño pausó esta invitación. Pídele que la reactive.'
+                    : inviteStatus === 'expired'
+                      ? 'Esta invitación venció. Pide al dueño que regenere el enlace.'
+                      : inviteStatus === 'accepted'
+                        ? 'Esta invitación ya fue aceptada por otra cuenta.'
+                        : 'El dueño revocó esta invitación. Pide un enlace nuevo.'}</div>
+                  <button type="button" id="staff-invite-new-code" class="hx-staff-action w-full py-3 rounded-full lg-fab font-bold">Escribir otro código</button>`
+                : !state.cloudUser ? `
+                  <div class="font-bold">Identifícate para aceptar</div>
+                  <div class="lg-muted">Usa tu propia cuenta. Si no tienes, créala aquí y volverás a esta invitación sin perderla.</div>
+                  <button type="button" id="staff-invite-register" class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">Crear cuenta</button>
+                  <button type="button" id="staff-invite-login" class="hx-staff-action w-full py-3 rounded-full lg-fab font-bold">Iniciar sesión</button>
+                  <button type="button" id="staff-invite-google" class="hx-staff-action w-full py-3 rounded-full lg-fab font-bold">Continuar con Google</button>`
+                : `
+                  <div class="lg-fab rounded-2xl p-3"><span class="lg-muted">Aceptarás como</span><br><strong>${escHtml(state.cloudUser.email || '')}</strong></div>
+                  <button type="button" id="staff-invite-accept" ${state.staffBusy ? 'disabled' : ''} class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">${state.staffBusy ? 'Vinculando…' : 'Aceptar invitación'}</button>
+                  <button type="button" id="staff-invite-change-account" class="hx-staff-action w-full py-3 rounded-full lg-fab font-bold">Usar otra cuenta</button>`}
+              </div>` : ''}
+              ${!invite && (state.staffInviteToken || state.staffInviteCode) && !state.staffInviteLoading ? `
+              <div class="lg-float-card rounded-3xl p-4 space-y-3">
+                <div class="font-bold">Invitación no disponible</div>
+                <div class="lg-muted">Puede haber vencido, estar pausada o revocada, o el código no es correcto.</div>
+                <button type="button" id="staff-invite-retry" class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">Intentar de nuevo</button>
+                <button type="button" id="staff-invite-new-code" class="hx-staff-action w-full py-3 rounded-full lg-fab font-bold">Escribir código</button>
+              </div>` : ''}
+            </div>`;
+          const spacePermissions = membership ? S.permissionsFor(membership) : null;
+          const spaceHtml = `
+            ${header('Mi espacio staff', membership ? escHtml(membership.businessName || membership.ownerName || 'Colaborador Hype') : 'Acceso de equipo', true)}
+            <div data-scroll-keep="staff-space" class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-36 space-y-3.5 text-xs hx-staff-scroll">
+              ${state.staffInviteMessage ? `<div class="lg-float-card rounded-2xl p-3.5 font-semibold" role="status">${escHtml(state.staffInviteMessage)}</div>` : ''}
+              ${membership ? `
+              <div class="lg-float-card rounded-3xl p-4 space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="font-bold text-base leading-tight">${escHtml(membership.businessName || membership.ownerName || 'Colaborador Hype')}</div>
+                    <div class="lg-muted">${escHtml(S.roleLabel(membership.role))} · ${escHtml(S.scopeLabel(membership))}</div>
+                    <div class="lg-muted">Cuenta: ${escHtml(membership.staffEmail || '')}</div>
+                  </div>
+                  ${staffStatusChip(membership.status)}
+                </div>
+                ${membership.status !== 'active' ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="alert">${membership.status === 'paused'
+                  ? 'El dueño pausó tu acceso staff. No puedes escanear pases hasta que lo reactive.'
+                  : 'El dueño revocó tu acceso staff. Pídele una invitación nueva si debes volver a entrar.'}</div>` : ''}
+                ${spacePermissions ? `<div class="space-y-1.5">
+                  <div class="font-bold">Tu acceso incluye</div>
+                  ${spacePermissions.can.map(item => `<div class="lg-muted">• ${escHtml(item)}</div>`).join('')}
+                  <div class="font-bold pt-1">No incluye</div>
+                  ${spacePermissions.cannot.map(item => `<div class="lg-muted">• ${escHtml(item)}</div>`).join('')}
+                </div>` : ''}
+              </div>
+              ${membership.role === 'staff-escaneo' ? staffScanCardHtml('staff') : ''}` : `
+              <div class="lg-float-card rounded-3xl p-4 space-y-3">
+                <div class="font-bold text-sm">Sin acceso staff activo</div>
+                <div class="lg-muted">Si el dueño te compartió un enlace o código, ábrelo o escríbelo para vincularlo a tu cuenta.</div>
+                <button type="button" id="staff-space-code" class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">Tengo un código de staff</button>
+              </div>`}
+              ${driverMembership ? `<button type="button" id="staff-space-driver" class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">Entrar a Conductor</button>` : ''}
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="staff-space-account" class="hx-staff-action py-3 rounded-full lg-fab font-bold">Mi cuenta</button>
+                <button type="button" id="staff-space-explore" class="hx-staff-action py-3 rounded-full lg-fab font-bold">Explorar</button>
+              </div>
+              <button type="button" id="staff-space-logout" class="hx-staff-action w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
+            </div>`;
+          box.innerHTML = state.screen === 'staff-invite' ? inviteHtml : spaceHtml;
+          const goAuth = (tab) => {
+            state.authIntent = 'staff-invite';
+            state.authTab = tab;
+            state.authMessage = 'Identifícate con tu propia cuenta. Al terminar volverás a esta invitación.';
+            setScreen('auth');
+          };
+          box.querySelector('#staff-invite-code-submit')?.addEventListener('click', async () => {
+            const code = box.querySelector('#staff-invite-code-input')?.value || '';
+            if (S.normalizeCode(code).length < 8) {
+              state.staffInviteMessage = 'Escribe el código completo que te compartió el dueño.';
+              renderAfterPhone(); return;
+            }
+            state.staffInviteToken = '';
+            state.staffInviteCode = code;
+            state.staffInvitePreview = null;
+            state.staffInviteMessage = '';
+            renderAfterPhone();
+            await loadStaffInvitePreview();
+          });
+          box.querySelector('#staff-invite-code-input')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') box.querySelector('#staff-invite-code-submit')?.click();
+          });
+          box.querySelector('#staff-invite-explore')?.addEventListener('click', () => setScreen('home'));
+          box.querySelector('#staff-invite-register')?.addEventListener('click', () => goAuth('register'));
+          box.querySelector('#staff-invite-login')?.addEventListener('click', () => goAuth('login'));
+          box.querySelector('#staff-invite-google')?.addEventListener('click', () => goAuth('register'));
+          box.querySelector('#staff-invite-accept')?.addEventListener('click', acceptStaffInviteUi);
+          box.querySelector('#staff-invite-enter')?.addEventListener('click', () => {
+            if (driverStaffMembership() && !scanStaffMembership()) openDriverStaffSpace();
+            else openStaffSpace();
+          });
+          box.querySelector('#staff-invite-manage')?.addEventListener('click', () => {
+            state.driverShell = false;
+            state.dashModule = 'staff';
+            state.accountMode = 'aliado';
+            setScreen('partner-dashboard');
+            loadOwnerStaffAccess(true);
+          });
+          box.querySelector('#staff-invite-change-account')?.addEventListener('click', async () => {
+            await cloudSignOut();
+            state.session = null;
+            state.staffMemberships = [];
+            saveSession();
+            goAuth('login');
+          });
+          box.querySelectorAll('#staff-invite-new-code').forEach(b => b.addEventListener('click', () => {
+            state.staffInviteToken = '';
+            state.staffInviteCode = '';
+            state.staffInvitePreview = null;
+            state.staffInviteMessage = '';
+            renderAfterPhone();
+          }));
+          box.querySelector('#staff-invite-retry')?.addEventListener('click', loadStaffInvitePreview);
+          box.querySelector('#staff-space-code')?.addEventListener('click', () => setScreen('staff-invite'));
+          box.querySelector('#staff-space-driver')?.addEventListener('click', openDriverStaffSpace);
+          box.querySelector('#staff-space-account')?.addEventListener('click', () => setScreen('account'));
+          box.querySelector('#staff-space-explore')?.addEventListener('click', () => setScreen('home'));
+          box.querySelector('#staff-space-logout')?.addEventListener('click', async () => {
+            await cloudSignOut();
+            state.session = null;
+            state.staffMemberships = [];
+            state.staffShell = false;
+            saveSession();
+            setScreen('home');
+          });
+          bindStaffScan(box);
+          if (state.screen === 'staff-invite' && !invite && (state.staffInviteToken || state.staffInviteCode)
+              && !state.staffInviteLoading && !state.staffInviteMessage) {
+            loadStaffInvitePreview();
+          }
+        } else if (state.screen === 'auth' || ((state.screen === 'partner-interview' || state.screen === 'partner-dashboard') && !myAccount)) {
+
           const isRegister = state.authTab === 'register';
           if (!state.authIntent) state.authIntent = (state.screen === 'partner-interview' || state.screen === 'partner-dashboard') ? 'ally' : 'explorer';
-          const allyMode = state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard';
+          const staffInviteMode = state.authIntent === 'staff-invite';
+          const allyMode = !staffInviteMode && (state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard');
           box.innerHTML = `
             <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header"><div class="hx-topbar hx-topbar-context">
               ${hxModeSwitchHtml('left')}
@@ -2692,8 +3317,10 @@
                 <div>“${escHtml(state.intent)}”. Al terminar vuelves al mapa y sigues donde ibas.</div>
               </div>` : ''}
               <div class="flex items-center justify-between px-1">
-                <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${allyMode ? 'COLABORADOR' : 'EXPLORADOR'}</span>
-                <button data-auth-intent="${allyMode ? 'explorer' : 'ally'}" class="auth-intent-btn font-bold underline underline-offset-2">${allyMode ? 'Soy explorador' : 'Quiero colaborar'}</button>
+                <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${staffInviteMode ? 'STAFF' : allyMode ? 'COLABORADOR' : 'EXPLORADOR'}</span>
+                ${staffInviteMode
+                  ? '<button type="button" id="auth-back-staff-invite" class="font-bold underline underline-offset-2">Volver a la invitación</button>'
+                  : `<button data-auth-intent="${allyMode ? 'explorer' : 'ally'}" class="auth-intent-btn font-bold underline underline-offset-2">${allyMode ? 'Soy explorador' : 'Quiero colaborar'}</button>`}
               </div>
               <div class="lg-fab p-1 rounded-full grid grid-cols-2 gap-1 text-center">
                 <button data-auth-tab="register" class="auth-tab-btn py-2.5 rounded-full font-bold ${isRegister ? 'lg-pill-active' : 'lg-muted'}" aria-selected="${isRegister}">Crear Cuenta</button>
@@ -2724,10 +3351,11 @@
                   <input id="auth-marketing" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" ${state.marketingChecked ? 'checked' : ''} />
                   <span>Quiero recibir avisos comerciales y promociones. <span class="lg-muted">(Opcional, puedes negarte sin afectar tu cuenta.)</span></span>
                 </label>` : ''}
-                <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (allyMode ? 'Crear cuenta y hablar con Aura' : 'Crear cuenta de Explorador') : 'Iniciar sesión'}</button>
+                <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (staffInviteMode ? 'Crear cuenta y volver a la invitación' : allyMode ? 'Crear cuenta y hablar con Aura' : 'Crear cuenta de Explorador') : staffInviteMode ? 'Iniciar sesión y volver a la invitación' : 'Iniciar sesión'}</button>
                 ${state.cloudEnabled ? '<button id="auth-google" class="w-full py-3 rounded-full lg-fab font-bold">Continuar con Google</button>' : ''}
                 <div class="lg-muted text-center">${escHtml(cloudStatusText())}</div>
-                <button id="auth-explore" class="w-full py-3 rounded-full lg-fab font-bold">Explorar sin cuenta</button>
+                <button id="auth-explore" class="w-full py-3 rounded-full lg-fab font-bold">${staffInviteMode ? 'Volver a la invitación' : 'Explorar sin cuenta'}</button>
+                <button type="button" id="auth-staff-code" class="w-full py-3 rounded-full lg-fab font-bold inline-flex items-center justify-center gap-2">${ic('scan', 'w-4 h-4')}Tengo un código de staff</button>
               </div>
               ${state.legalDoc ? `<div class="lg-float-card rounded-3xl p-4 space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
@@ -2770,7 +3398,15 @@
           box.querySelectorAll('.auth-tab-btn').forEach(b => b.addEventListener('click', () => {
             state.authTab = b.dataset.authTab; state.authMessage = ''; renderAfterPhone();
           }));
-          document.getElementById('auth-explore')?.addEventListener('click', () => setScreen('home'));
+          document.getElementById('auth-explore')?.addEventListener('click', () => setScreen(staffInviteMode ? 'staff-invite' : 'home'));
+          document.getElementById('auth-back-staff-invite')?.addEventListener('click', () => setScreen('staff-invite'));
+          document.getElementById('auth-staff-code')?.addEventListener('click', () => {
+            state.staffInviteToken = '';
+            state.staffInviteCode = '';
+            state.staffInvitePreview = null;
+            state.staffInviteMessage = '';
+            setScreen('staff-invite');
+          });
           document.getElementById('auth-toggle-pass')?.addEventListener('click', (e) => {
             const input = document.getElementById('auth-password');
             if (input) { input.type = input.type === 'password' ? 'text' : 'password'; e.target.textContent = input.type === 'password' ? 'Mostrar' : 'Ocultar'; }
@@ -2809,7 +3445,7 @@
               renderAfterPhone(); return;
             }
             state.pendingAuth = {
-              isRegister, allyMode, google: true,
+              isRegister, allyMode, google: true, staffInvite: staffInviteMode,
               name: document.getElementById('auth-name')?.value || '',
               whatsapp: document.getElementById('auth-whatsapp')?.value || '',
               marketingOptIn: !!document.getElementById('auth-marketing')?.checked
@@ -2826,7 +3462,7 @@
               // Firebase Auth: la sesión y los datos llegan por onAuthStateChanged
               // (initCloud), que migra lo local y navega según la intención.
               state.pendingAuth = {
-                isRegister, allyMode,
+                isRegister, allyMode, staffInvite: staffInviteMode,
                 name: document.getElementById('auth-name')?.value || '',
                 whatsapp: document.getElementById('auth-whatsapp')?.value || '',
                 marketingOptIn: !!document.getElementById('auth-marketing')?.checked
@@ -2865,7 +3501,11 @@
               state.checkedBookingProfileAllergies = acc.profile.allergies.slice();
               savePartnerRegistry();
             }
-            if (state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard') {
+            if (staffInviteMode) {
+              state.accountMode = 'staff';
+              state.staffInviteMessage = 'Tu cuenta local quedó creada, pero aceptar staff entre dispositivos requiere la nube. Activa Firebase para vincular la invitación.';
+              setScreen('staff-invite');
+            } else if (state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard') {
               state.accountMode = 'aliado';
               setScreen('partner-dashboard');
             } else if (state.returnToCheckout) {
@@ -4035,50 +4675,166 @@
                 ? analytics.byService.map(svc => `<div class="flex justify-between gap-2"><span>${escHtml(svc.name)} <span class="lg-muted">· ${escHtml(svc.type)}</span></span><strong>${svc.count} · ${moneyMXN(svc.report)}</strong></div>`).join('')
                 : '<div class="lg-muted">Aún no hay reservas que analizar.</div>'}
             </div>`;
+          const staffMembershipsOwner = state.staffOwnerMemberships || [];
+          const staffInvitesOwner = (state.staffInvites || []).filter(inv =>
+            inv.status !== 'accepted' || !staffMembershipsOwner.some(m => m.id === inv.id));
+          const legacyStaffRecords = (myAccount.staff || [])
+            .map(st => S.legacyStaffRecord(st, { id: myAccount.id, name: myAccount.name, businessName: staffBusinessName(myAccount) }))
+            .filter(record => !staffMembershipsOwner.some(m =>
+              (record.legacyStaffId && m.legacyStaffId === record.legacyStaffId)
+              || (record.email && m.staffEmail === record.email && m.role === record.role)));
+          const staffRecordMeta = (record) => {
+            const contact = record.privateData
+              ? (record.privateData.email || record.privateData.whatsapp || '')
+              : (record.staffEmail || record.email || record.whatsapp || record.invitedEmailMasked || '');
+            const name = record.staffName || (record.privateData && record.privateData.name) || record.name || 'Staff por identificar';
+            return { contact, name };
+          };
+          const staffActionButtons = (kind, record, status) => {
+            const confirmKey = kind + ':' + record.id + ':revoke';
+            if (state.staffConfirmAction === confirmKey) {
+              return `<div class="grid grid-cols-2 gap-2">
+                <button type="button" data-staff-confirm-revoke="${kind}:${escHtml(record.id)}" class="hx-staff-action py-2.5 rounded-full font-bold" style="background:#d70015;color:#FFFFFF">Sí, revocar</button>
+                <button type="button" data-staff-cancel-action class="hx-staff-action py-2.5 rounded-full lg-fab font-bold">Cancelar</button>
+              </div>`;
+            }
+            const buttons = [];
+            if (status === 'active' || status === 'pending') {
+              buttons.push(`<button type="button" data-staff-pause="${kind}:${escHtml(record.id)}" class="hx-staff-action py-2.5 rounded-full lg-fab font-bold">Pausar</button>`);
+            }
+            if (status === 'paused') {
+              buttons.push(`<button type="button" data-staff-reactivate="${kind}:${escHtml(record.id)}" class="hx-staff-action py-2.5 rounded-full lg-pill-active font-bold">Reactivar</button>`);
+            }
+            if (status !== 'revoked') {
+              buttons.push(`<button type="button" data-staff-revoke="${kind}:${escHtml(record.id)}" class="hx-staff-action py-2.5 rounded-full lg-fab font-bold">Revocar</button>`);
+            }
+            if (kind === 'legacy' && status === 'revoked') {
+              buttons.push(`<button type="button" data-remove-staff="${escHtml(record.legacyStaffId || record.id)}" class="remove-staff-btn hx-staff-action py-2.5 rounded-full lg-fab font-bold">Quitar</button>`);
+            }
+            return buttons.length ? `<div class="grid grid-cols-2 gap-2">${buttons.join('')}</div>` : '';
+          };
+          const inviteCardHtml = (invite) => {
+            const status = S.inviteStatusAt(invite);
+            const meta = staffRecordMeta(invite);
+            const share = staffInviteShareData(invite);
+            const canShare = status === 'pending' && share.link;
+            return `<article class="lg-fab rounded-3xl p-3.5 space-y-3 hx-staff-record">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="font-bold truncate">${escHtml(meta.name)}</div>
+                  <div class="lg-muted break-words">${escHtml(meta.contact || 'Sin correo/WhatsApp')} · ${escHtml(S.roleLabel(invite.role))}</div>
+                  <div class="lg-muted">Alcance: ${escHtml(S.scopeLabel(invite))}</div>
+                  ${invite.role === 'conductor-flotilla' ? `<div class="lg-muted">${escHtml(invite.serviceType || 'HYPE GO')} · ${escHtml(invite.vehicle || invite.unitId || 'Unidad por asignar')}${invite.plates ? ' · ' + escHtml(invite.plates) : ''}</div>` : ''}
+                  <div class="lg-muted">${status === 'accepted'
+                    ? 'Aceptado ' + escHtml(staffDateLabel(invite.acceptedAt))
+                    : 'Vence ' + escHtml(staffDateLabel(invite.expiresAt))}${invite.lastAccessAt ? ' · Último acceso ' + escHtml(staffDateLabel(invite.lastAccessAt)) : ''}</div>
+                </div>
+                ${staffStatusChip(status)}
+              </div>
+              ${canShare ? `
+                <div class="grid grid-cols-[auto_1fr] gap-3 items-center">
+                  <div class="pass-qr-box hx-staff-qr-box"><div class="pass-qr-code" data-qr-payload="${escHtml(share.link)}" data-qr-label="${escHtml(share.code)}"></div></div>
+                  <div class="min-w-0 space-y-1.5">
+                    <div class="lg-muted">Código corto</div>
+                    <div class="font-bold tracking-[0.14em] text-sm">${escHtml(share.code)}</div>
+                    <div class="lg-muted break-all">${escHtml(share.link)}</div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" data-staff-share="${escHtml(invite.id)}" class="hx-staff-action py-2.5 rounded-full lg-pill-active font-bold inline-flex items-center justify-center gap-1.5">${ic('share', 'w-4 h-4')}Compartir</button>
+                  <button type="button" data-staff-copy="${escHtml(invite.id)}" class="hx-staff-action py-2.5 rounded-full lg-fab font-bold">Copiar enlace</button>
+                  <a href="${escHtml(S.whatsappLink(share.contact.whatsapp, share.text))}" target="_blank" rel="noopener" class="hx-staff-action py-2.5 rounded-full lg-fab font-bold inline-flex items-center justify-center">WhatsApp</a>
+                  <button type="button" data-staff-regenerate="${escHtml(invite.id)}" class="hx-staff-action py-2.5 rounded-full lg-fab font-bold">Regenerar</button>
+                </div>`
+              : status === 'pending' ? `
+                <div class="lg-muted">El enlace se creó en otro dispositivo y no se guarda en la nube. Regenera para compartir uno nuevo desde aquí.</div>
+                <button type="button" data-staff-regenerate="${escHtml(invite.id)}" class="hx-staff-action w-full py-2.5 rounded-full lg-pill-active font-bold">Regenerar enlace y código</button>`
+              : status === 'paused' || status === 'expired' ? `
+                <button type="button" data-staff-regenerate="${escHtml(invite.id)}" class="hx-staff-action w-full py-2.5 rounded-full lg-fab font-bold">Regenerar enlace y código</button>` : ''}
+              ${status !== 'accepted' ? staffActionButtons('invite', invite, status) : ''}
+            </article>`;
+          };
+          const membershipCardHtml = (membership) => {
+            const meta = staffRecordMeta(membership);
+            return `<article class="lg-fab rounded-3xl p-3.5 space-y-3 hx-staff-record">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="font-bold truncate">${escHtml(meta.name)}</div>
+                  <div class="lg-muted break-words">${escHtml(meta.contact)} · ${escHtml(S.roleLabel(membership.role))}</div>
+                  <div class="lg-muted">Alcance: ${escHtml(S.scopeLabel(membership))}</div>
+                  ${membership.role === 'conductor-flotilla' ? `<div class="lg-muted">${escHtml(membership.serviceType || 'HYPE GO')} · ${escHtml(membership.vehicle || membership.unitId || 'Unidad por asignar')}${membership.plates ? ' · ' + escHtml(membership.plates) : ''}</div>` : ''}
+                  <div class="lg-muted">Aceptado ${escHtml(staffDateLabel(membership.acceptedAt))}${membership.lastAccessAt ? ' · Último acceso ' + escHtml(staffDateLabel(membership.lastAccessAt)) : ''}</div>
+                </div>
+                ${staffStatusChip(membership.status)}
+              </div>
+              ${staffActionButtons('membership', membership, membership.status)}
+            </article>`;
+          };
+          const legacyCardHtml = (record) => {
+            const meta = staffRecordMeta(record);
+            return `<article class="lg-fab rounded-3xl p-3.5 space-y-3 hx-staff-record">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="font-bold truncate">${escHtml(meta.name)}</div>
+                  <div class="lg-muted break-words">${escHtml(meta.contact)} · ${escHtml(S.roleLabel(record.role))} · registro anterior</div>
+                  <div class="lg-muted">Alcance: ${escHtml(S.scopeLabel(record))}${record.lastAccessAt ? ' · Último acceso ' + escHtml(staffDateLabel(record.lastAccessAt)) : ''}</div>
+                </div>
+                ${staffStatusChip(record.status)}
+              </div>
+              <div class="lg-muted">Puede entrar con el correo registrado o aceptar una invitación compartible para vincular su cuenta.</div>
+              ${record.status !== 'revoked' ? `<button type="button" data-staff-invite-legacy="${escHtml(record.legacyStaffId || record.id)}" class="hx-staff-action w-full py-2.5 rounded-full lg-pill-active font-bold">Crear enlace de invitación</button>` : ''}
+              ${staffActionButtons('legacy', record, record.status)}
+            </article>`;
+          };
+          const scopeOptions = staffScopeOptions(myAccount);
           const staffView = `
-            ${moduleHead('Staff y escaneo', 'Verifica pases QR y suma quien te ayude a escanear')}
+            ${moduleHead('Staff y escaneo', 'Invita por enlace, código o QR; cada persona entra con su propia cuenta')}
             ${state.staffNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.staffNotice)}</div>` : ''}
-            <div class="lg-float-card rounded-3xl p-4 space-y-3">
-              <div class="font-bold text-sm inline-flex items-center gap-2">${ic('scan', 'w-5 h-5')}Escanear pase QR</div>
-              ${state.scanResult ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.scanResult.text)}</div>` : ''}
-              <video id="scan-video" class="hidden w-full rounded-2xl" playsinline muted></video>
-              <button id="scan-camera" class="w-full py-3 rounded-full lg-pill-active font-bold inline-flex items-center justify-center gap-2">${ic('camera', 'w-4 h-4')}Abrir cámara</button>
-              <div class="flex gap-2">
-                <input id="scan-code" class="flex-1 min-w-0 lg-fab rounded-full px-4 py-3 outline-none font-semibold" placeholder="O escribe el folio HX-XXXXXX" autocomplete="off" />
-                <button id="scan-verify" class="px-5 py-3 rounded-full lg-fab font-bold shrink-0">Verificar</button>
+            ${staffScanCardHtml('owner')}
+            <div class="lg-float-card rounded-3xl p-4 space-y-3 hx-staff-panel">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-bold text-sm inline-flex items-center gap-2">${ic('users', 'w-5 h-5')}Tu staff y flotilla</div>
+                <button type="button" id="staff-refresh" class="hx-staff-action px-3.5 py-2 rounded-full lg-fab font-bold">${state.staffAccessLoading ? 'Cargando…' : 'Actualizar'}</button>
               </div>
-              <div class="lg-muted">Un pase usado no puede volver a entrar.</div>
-            </div>
-            <div class="lg-float-card rounded-3xl p-4 space-y-3">
-              <div class="font-bold text-sm inline-flex items-center gap-2">${ic('users', 'w-5 h-5')}Tu staff y flotilla</div>
-              <div class="lg-muted">Escaneo solo verifica pases. Conductor de flotilla solo opera su unidad asignada y ve sus viajes/ganancias; no ve ingresos de la flotilla ni precios.</div>
+              <div class="lg-muted">Escaneo solo verifica pases de su alcance. Conductor de flotilla solo opera su unidad y ve sus viajes/ganancias. Ninguno ve ingresos, precios ni otro staff.</div>
+              ${!state.cloudEnabled || !state.cloudUser ? '<div class="lg-fab rounded-2xl p-3 font-semibold" role="alert">Para compartir invitaciones seguras entre dispositivos necesitas sesión en la nube. El staff anterior por correo se conserva.</div>' : ''}
+              ${staffMembershipsOwner.length || staffInvitesOwner.length || legacyStaffRecords.length ? `
+                <div class="space-y-2.5">
+                  ${staffMembershipsOwner.map(membershipCardHtml).join('')}
+                  ${staffInvitesOwner.map(inviteCardHtml).join('')}
+                  ${legacyStaffRecords.map(legacyCardHtml).join('')}
+                </div>`
+                : '<div class="lg-fab rounded-2xl p-3 text-center font-semibold">Sin staff todavía. Crea la primera invitación compartible.</div>'}
+              <div class="font-bold text-sm pt-1">Invitar staff</div>
               <div class="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de trabajador">
-                <button type="button" data-staff-role="staff-escaneo" aria-pressed="${state.staffRole === 'staff-escaneo'}" class="py-2.5 rounded-full font-bold ${state.staffRole === 'staff-escaneo' ? 'lg-pill-active' : 'lg-fab'}">Escaneo</button>
-                <button type="button" data-staff-role="conductor-flotilla" aria-pressed="${state.staffRole === 'conductor-flotilla'}" class="py-2.5 rounded-full font-bold ${state.staffRole === 'conductor-flotilla' ? 'lg-pill-active' : 'lg-fab'}">Conductor de flotilla</button>
+                <button type="button" data-staff-role="staff-escaneo" aria-pressed="${state.staffRole === 'staff-escaneo'}" class="hx-staff-action py-2.5 rounded-full font-bold ${state.staffRole === 'staff-escaneo' ? 'lg-pill-active' : 'lg-fab'}">Escaneo</button>
+                <button type="button" data-staff-role="conductor-flotilla" aria-pressed="${state.staffRole === 'conductor-flotilla'}" class="hx-staff-action py-2.5 rounded-full font-bold ${state.staffRole === 'conductor-flotilla' ? 'lg-pill-active' : 'lg-fab'}">Conductor de flotilla</button>
               </div>
-              ${myAccount.staff.length ? myAccount.staff.map(st => `
-                <div class="lg-fab rounded-2xl p-3 flex items-center gap-2.5">
-                  <span class="flex-1 min-w-0"><span class="font-bold block truncate">${escHtml(st.name)}</span>
-                  <span class="lg-muted block truncate">${escHtml(st.email || st.whatsapp)} · ${st.role === 'conductor-flotilla' ? 'Conductor de flotilla · ' + escHtml(st.serviceType || 'HYPE GO') + ' · ' + escHtml(st.vehicle || st.unitId || 'Unidad por asignar') + (st.plates ? ' · ' + escHtml(st.plates) : '') : 'Solo escaneo'} · ${st.active === false ? 'Inactivo' : 'Activo'}</span></span>
-                  <button data-remove-staff="${st.id}" class="remove-staff-btn px-3.5 py-2 rounded-full lg-pill font-bold shrink-0">Quitar</button>
-                </div>`).join('')
-                : '<div class="lg-fab rounded-2xl p-3 text-center font-semibold">Sin staff todavía.</div>'}
-              <label class="block space-y-1"><span class="font-semibold">Nombre</span>
-                <input id="staff-name" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
-              <label class="block space-y-1"><span class="font-semibold">${state.staffRole === 'conductor-flotilla' ? 'Correo del conductor' : 'Correo o WhatsApp'}</span>
-                <input id="staff-contact" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="correo@ejemplo.com${state.staffRole === 'conductor-flotilla' ? '' : ' o 7441234567'}" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Nombre (opcional)</span>
+                <input id="staff-name" value="${escHtml(state.staffDraft.name)}" class="w-full lg-fab rounded-2xl px-3.5 py-3 outline-none font-semibold" autocomplete="off" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Correo o WhatsApp (opcional)</span>
+                <input id="staff-contact" value="${escHtml(state.staffDraft.contact)}" class="w-full lg-fab rounded-2xl px-3.5 py-3 outline-none font-semibold" autocomplete="off" placeholder="correo@ejemplo.com o 7441234567" /></label>
+              <div class="space-y-1.5">
+                <div class="font-semibold">Alcance</div>
+                <div class="flex flex-wrap gap-1.5" role="group" aria-label="Alcance del staff">
+                  ${scopeOptions.map(option => `<button type="button" data-staff-scope="${escHtml(option.key)}" aria-pressed="${state.staffScopeKey === option.key}" class="hx-staff-action px-3.5 py-2.5 rounded-full font-bold ${state.staffScopeKey === option.key ? 'lg-pill-active' : 'lg-fab'}">${escHtml(option.label)}</button>`).join('')}
+                </div>
+                <div class="lg-muted">Si eliges un servicio o línea, solo podrá escanear pases de ese alcance.</div>
+              </div>
               ${state.staffRole === 'conductor-flotilla' ? `
               <div class="flex flex-wrap gap-1.5" role="group" aria-label="Tipo HYPE TAXI">
-                ${H.TAXI_TYPES.map(t => `<button type="button" data-staff-service-type="${t.id}" aria-pressed="${state.staffServiceType === t.id}" class="px-3 py-2.5 rounded-full font-bold ${state.staffServiceType === t.id ? 'lg-pill-active' : 'lg-fab'}">${t.id}</button>`).join('')}
+                ${H.TAXI_TYPES.map(t => `<button type="button" data-staff-service-type="${t.id}" aria-pressed="${state.staffServiceType === t.id}" class="hx-staff-action px-3.5 py-2.5 rounded-full font-bold ${state.staffServiceType === t.id ? 'lg-pill-active' : 'lg-fab'}">${t.id}</button>`).join('')}
               </div>
               <label class="block space-y-1"><span class="font-semibold">Unidad asignada</span>
-                <input id="staff-unit" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="Ej. Unidad 1" /></label>
+                <input id="staff-unit" value="${escHtml(state.staffDraft.unitId)}" class="w-full lg-fab rounded-2xl px-3.5 py-3 outline-none font-semibold" autocomplete="off" placeholder="Ej. Unidad 1" /></label>
               <label class="block space-y-1"><span class="font-semibold">Vehículo</span>
-                <input id="staff-vehicle" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="Marca y modelo" /></label>
+                <input id="staff-vehicle" value="${escHtml(state.staffDraft.vehicle)}" class="w-full lg-fab rounded-2xl px-3.5 py-3 outline-none font-semibold" autocomplete="off" placeholder="Marca y modelo" /></label>
               <label class="block space-y-1"><span class="font-semibold">Placas</span>
-                <input id="staff-plates" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="Placas de la unidad" /></label>` : ''}
-              <button id="add-staff-btn" class="w-full py-3 rounded-full lg-pill-active font-bold">${state.staffRole === 'conductor-flotilla' ? 'Agregar conductor de flotilla' : 'Agregar staff'}</button>
+                <input id="staff-plates" value="${escHtml(state.staffDraft.plates)}" class="w-full lg-fab rounded-2xl px-3.5 py-3 outline-none font-semibold" autocomplete="off" placeholder="Placas de la unidad" /></label>` : ''}
+              <button type="button" id="add-staff-btn" ${state.staffBusy ? 'disabled' : ''} class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">${state.staffBusy ? 'Creando invitación…' : 'Crear invitación compartible'}</button>
+              <div class="lg-muted">Vence en 7 días, es de un solo uso y puedes pausarla o revocarla. Si pones correo, solo esa cuenta podrá aceptarla.</div>
             </div>`;
+
           const driverLine = driverLineOf(myAccount);
           const driverCardHtml = hasDriverAccess(myAccount) ? `
             <div class="lg-float-card hx-driver-glass rounded-3xl p-4 space-y-3">
@@ -4358,7 +5114,7 @@
             <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>`;
           box.innerHTML = `
             ${header('Panel de colaborador', escHtml(myAccount.name || 'Tu cuenta') + ' · una sola cuenta, todos tus servicios')}
-            <div data-scroll-keep="dashboard-${state.dashModule || 'home'}" class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
+            <div data-scroll-keep="dashboard-${state.dashModule || 'home'}" class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-36 space-y-3.5 text-xs hx-staff-scroll">
               ${state.dashModule === 'servicios' ? serviciosView
                 : state.dashModule === 'reservas' ? reservasView
                 : state.dashModule === 'ingresos' ? ingresosView
@@ -4407,37 +5163,204 @@
             H.setLinePaused(myAccount, b.dataset.toggleLine, line.status !== 'SUSPENDED');
             savePartnerRegistry(); renderAfterPhone();
           }));
+          const syncStaffDraft = () => {
+            const get = (id) => document.getElementById(id)?.value;
+            if (get('staff-name') != null) state.staffDraft.name = get('staff-name');
+            if (get('staff-contact') != null) state.staffDraft.contact = get('staff-contact');
+            if (get('staff-unit') != null) state.staffDraft.unitId = get('staff-unit');
+            if (get('staff-vehicle') != null) state.staffDraft.vehicle = get('staff-vehicle');
+            if (get('staff-plates') != null) state.staffDraft.plates = get('staff-plates');
+          };
+          ['staff-name', 'staff-contact', 'staff-unit', 'staff-vehicle', 'staff-plates'].forEach(id => {
+            document.getElementById(id)?.addEventListener('input', syncStaffDraft);
+          });
           box.querySelectorAll('[data-staff-role]').forEach(b => b.addEventListener('click', () => {
-            state.staffRole = b.dataset.staffRole; renderAfterPhone();
+            syncStaffDraft();
+            state.staffRole = b.dataset.staffRole;
+            if (state.staffRole === 'conductor-flotilla' && state.staffScopeKey === 'all') {
+              const movilidad = staffScopeOptions(myAccount).find(o => o.key === 'category:movilidad');
+              if (movilidad) state.staffScopeKey = movilidad.key;
+            }
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-staff-scope]').forEach(b => b.addEventListener('click', () => {
+            syncStaffDraft();
+            state.staffScopeKey = b.dataset.staffScope;
+            renderAfterPhone();
           }));
           box.querySelectorAll('[data-staff-service-type]').forEach(b => b.addEventListener('click', () => {
-            state.staffServiceType = b.dataset.staffServiceType; renderAfterPhone();
+            syncStaffDraft();
+            state.staffServiceType = b.dataset.staffServiceType;
+            renderAfterPhone();
           }));
-          document.getElementById('add-staff-btn')?.addEventListener('click', () => {
-            const contact = (document.getElementById('staff-contact')?.value || '').trim();
-            const res = H.addStaff(myAccount, {
-              name: document.getElementById('staff-name')?.value || '',
+          document.getElementById('staff-refresh')?.addEventListener('click', () => loadOwnerStaffAccess(true));
+          const createStaffInviteFromDraft = async (legacyRecord) => {
+            if (state.staffBusy) return;
+            syncStaffDraft();
+            if (!state.cloudEnabled || !state.cloudUser || !window.HXCloud) {
+              state.staffNotice = 'Inicia sesión en la nube para crear una invitación compartible segura.';
+              renderAfterPhone(); return;
+            }
+            const contact = legacyRecord
+              ? (legacyRecord.email || legacyRecord.whatsapp || '')
+              : state.staffDraft.contact.trim();
+            const scope = legacyRecord ? {
+              scopeType: legacyRecord.scopeType || 'all',
+              categoryId: legacyRecord.categoryId || '',
+              categoryTitle: legacyRecord.categoryTitle || '',
+              serviceId: legacyRecord.serviceId || '',
+              serviceName: legacyRecord.serviceName || ''
+            } : selectedStaffScope(myAccount);
+            const input = {
+              role: legacyRecord ? legacyRecord.role : state.staffRole,
+              name: legacyRecord ? legacyRecord.name : state.staffDraft.name,
               email: contact.includes('@') ? contact : '',
               whatsapp: contact.includes('@') ? '' : contact,
-              role: state.staffRole,
-              serviceType: state.staffServiceType,
-              unitId: document.getElementById('staff-unit')?.value || '',
-              vehicle: document.getElementById('staff-vehicle')?.value || '',
-              plates: document.getElementById('staff-plates')?.value || ''
-            });
-            state.staffNotice = res.ok
-              ? res.member.name + (res.member.role === 'conductor-flotilla'
-                  ? ' quedó como conductor de flotilla con unidad asignada.'
-                  : ' quedó en tu staff de escaneo.')
-              : res.error;
-            if (res.ok) savePartnerRegistry();
+              ...scope,
+              serviceType: legacyRecord ? legacyRecord.serviceType : state.staffServiceType,
+              unitId: legacyRecord ? legacyRecord.unitId : state.staffDraft.unitId,
+              vehicle: legacyRecord ? legacyRecord.vehicle : state.staffDraft.vehicle,
+              plates: legacyRecord ? legacyRecord.plates : state.staffDraft.plates
+            };
+            state.staffBusy = true;
+            state.staffNotice = 'Creando invitación segura…';
             renderAfterPhone();
-          });
+            try {
+              const res = await window.HXCloud.cloud.createStaffInvite({
+                name: myAccount.name,
+                businessName: staffBusinessName(myAccount)
+              }, input, { legacyStaffId: legacyRecord ? legacyRecord.legacyStaffId : '' });
+              if (!res.ok) {
+                state.staffNotice = res.error || 'No se pudo crear la invitación.';
+                return;
+              }
+              saveStaffSecret(res.inviteId, { token: res.token, code: res.code, createdAt: Date.now() });
+              state.staffDraft = { name: '', contact: '', unitId: '', vehicle: '', plates: '' };
+              state.staffNotice = 'Invitación creada. Compártela por WhatsApp, enlace o QR; vence en 7 días.';
+              await loadOwnerStaffAccess(true);
+            } catch (_) {
+              state.staffNotice = 'No se pudo crear la invitación. Revisa tu conexión e inténtalo de nuevo.';
+            } finally {
+              state.staffBusy = false;
+              renderAfterPhone();
+            }
+          };
+          document.getElementById('add-staff-btn')?.addEventListener('click', () => createStaffInviteFromDraft(null));
+          box.querySelectorAll('[data-staff-invite-legacy]').forEach(b => b.addEventListener('click', () => {
+            const record = legacyStaffRecords.find(r => (r.legacyStaffId || r.id) === b.dataset.staffInviteLegacy);
+            if (record) createStaffInviteFromDraft(record);
+          }));
+          const findStaffRecord = (kind, id) => kind === 'invite'
+            ? (state.staffInvites || []).find(r => r.id === id)
+            : kind === 'membership'
+              ? (state.staffOwnerMemberships || []).find(r => r.id === id)
+              : legacyStaffRecords.find(r => r.id === id);
+          const setLegacyStaffStatus = async (record, status) => {
+            const member = (myAccount.staff || []).find(st => st.id === record.legacyStaffId);
+            if (member) {
+              member.status = status;
+              member.active = status === 'active';
+              member.updatedAt = new Date().toISOString();
+              savePartnerRegistry();
+            }
+            const claimed = (state.staffOwnerMemberships || []).find(m =>
+              (record.legacyStaffId && m.legacyStaffId === record.legacyStaffId)
+              || (record.email && m.staffEmail === record.email && m.role === record.role));
+            if (claimed && window.HXCloud) {
+              await window.HXCloud.cloud.updateStaffMembershipStatus(claimed, status);
+            }
+          };
+          const changeStaffStatus = async (kind, id, status) => {
+            const record = findStaffRecord(kind, id);
+            if (!record || state.staffBusy) return;
+            state.staffBusy = true;
+            state.staffConfirmAction = '';
+            try {
+              if (kind === 'invite') {
+                await window.HXCloud.cloud.updateStaffInviteStatus(record, status);
+                if (status === 'revoked') saveStaffSecret(record.id, null);
+              } else if (kind === 'membership') {
+                await window.HXCloud.cloud.updateStaffMembershipStatus(record, status);
+              } else {
+                await setLegacyStaffStatus(record, status);
+              }
+              state.staffNotice = status === 'paused'
+                ? 'Acceso pausado. Ya no podrá entrar como staff hasta reactivarlo.'
+                : status === 'revoked'
+                  ? 'Acceso revocado. El enlace y la membresía dejaron de funcionar.'
+                  : 'Acceso reactivado.';
+              await loadOwnerStaffAccess(true);
+            } catch (_) {
+              state.staffNotice = 'No se pudo cambiar el acceso. Revisa tu conexión e inténtalo de nuevo.';
+            } finally {
+              state.staffBusy = false;
+              renderAfterPhone();
+            }
+          };
+          box.querySelectorAll('[data-staff-pause]').forEach(b => b.addEventListener('click', () => {
+            const [kind, id] = b.dataset.staffPause.split(':');
+            changeStaffStatus(kind, id, 'paused');
+          }));
+          box.querySelectorAll('[data-staff-reactivate]').forEach(b => b.addEventListener('click', () => {
+            const [kind, id] = b.dataset.staffReactivate.split(':');
+            changeStaffStatus(kind, id, kind === 'invite' ? 'pending' : 'active');
+          }));
+          box.querySelectorAll('[data-staff-revoke]').forEach(b => b.addEventListener('click', () => {
+            state.staffConfirmAction = b.dataset.staffRevoke + ':revoke';
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-staff-confirm-revoke]').forEach(b => b.addEventListener('click', () => {
+            const [kind, id] = b.dataset.staffConfirmRevoke.split(':');
+            changeStaffStatus(kind, id, 'revoked');
+          }));
+          box.querySelectorAll('[data-staff-cancel-action]').forEach(b => b.addEventListener('click', () => {
+            state.staffConfirmAction = '';
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-staff-share]').forEach(b => b.addEventListener('click', () => {
+            const invite = findStaffRecord('invite', b.dataset.staffShare);
+            if (invite) shareStaffInvite(invite);
+          }));
+          box.querySelectorAll('[data-staff-copy]').forEach(b => b.addEventListener('click', () => {
+            const invite = findStaffRecord('invite', b.dataset.staffCopy);
+            const data = invite ? staffInviteShareData(invite) : null;
+            if (data && data.link) copyText(data.link, 'Enlace copiado. Código: ' + data.code);
+          }));
+          box.querySelectorAll('[data-staff-regenerate]').forEach(b => b.addEventListener('click', async () => {
+            const invite = findStaffRecord('invite', b.dataset.staffRegenerate);
+            if (!invite || state.staffBusy) return;
+            state.staffBusy = true;
+            state.staffNotice = 'Regenerando enlace y código…';
+            renderAfterPhone();
+            try {
+              const res = await window.HXCloud.cloud.regenerateStaffInvite(invite, {
+                name: myAccount.name, businessName: staffBusinessName(myAccount)
+              });
+              if (!res.ok) {
+                state.staffNotice = res.error || 'No se pudo regenerar la invitación.';
+                return;
+              }
+              saveStaffSecret(invite.id, null);
+              saveStaffSecret(res.inviteId, { token: res.token, code: res.code, createdAt: Date.now() });
+              state.staffNotice = 'Enlace regenerado. El anterior ya no funciona; comparte el nuevo.';
+              await loadOwnerStaffAccess(true);
+            } catch (_) {
+              state.staffNotice = 'No se pudo regenerar. Revisa tu conexión e inténtalo de nuevo.';
+            } finally {
+              state.staffBusy = false;
+              renderAfterPhone();
+            }
+          }));
           box.querySelectorAll('.remove-staff-btn').forEach(b => b.addEventListener('click', () => {
             H.removeStaff(myAccount, b.dataset.removeStaff);
-            state.staffNotice = 'Staff eliminado.';
+            state.staffNotice = 'Staff anterior quitado de tu lista.';
             savePartnerRegistry(); renderAfterPhone();
           }));
+          if (state.dashModule === 'staff') {
+            bindStaffScan(box);
+            loadOwnerStaffAccess(false);
+          }
+
           document.getElementById('dash-go-interview')?.addEventListener('click', () => setScreen('partner-interview'));
           const syncMenuDraft = () => {
             const g = (id) => document.getElementById(id)?.value;
@@ -4899,74 +5822,6 @@
             state.dashNotice = 'Servicio eliminado de tu panel.';
             savePartnerRegistry(); renderAfterPhone();
           }));
-          let scanStream = null;
-          const stopScan = () => {
-            if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
-            const v = document.getElementById('scan-video');
-            if (v) { v.classList.add('hidden'); v.srcObject = null; }
-          };
-          const verifyScan = async (code) => {
-            if (state.cloudEnabled && state.cloudUser && window.HXCloud) {
-              try {
-                const res = await window.HXCloud.cloud.fetchAndMarkPassUsed(code);
-                if (res.ok) {
-                  H.verifyPass(state.partnerRegistry, code); // refleja local
-                  savePartnerRegistry();
-                  state.scanResult = { ok: true, text: 'Acceso verificado. ' + res.pass.name + ' · ' + res.pass.type + ' · ' + res.pass.folio + '. El pase quedó marcado como usado en la nube.' };
-                } else if (res.reason === 'used') {
-                  state.scanResult = { ok: false, text: 'Este pase ya fue usado. ' + res.pass.name + ' · ' + res.pass.folio + '. No se permite un segundo acceso.' };
-                } else {
-                  state.scanResult = { ok: false, text: 'Pase no válido. Ese folio no existe en HYPE WALLET.' };
-                }
-                stopScan(); renderAfterPhone(); return;
-              } catch (_) { /* sin permiso o sin red: cae a verificación local */ }
-            }
-            const res = H.verifyPass(state.partnerRegistry, code);
-            if (res.ok) {
-              savePartnerRegistry();
-              state.scanResult = { ok: true, text: 'Acceso verificado. ' + res.pass.name + ' · ' + res.pass.type + ' · ' + res.pass.folio + '. El pase quedó marcado como usado.' };
-            } else if (res.reason === 'used') {
-              state.scanResult = { ok: false, text: 'Este pase ya fue usado. ' + res.pass.name + ' · ' + res.pass.folio + '. No se permite un segundo acceso.' };
-            } else {
-              state.scanResult = { ok: false, text: 'Pase no válido. Ese folio no existe en HYPE WALLET.' };
-            }
-            stopScan();
-            renderAfterPhone();
-          };
-          document.getElementById('scan-verify')?.addEventListener('click', () => verifyScan(document.getElementById('scan-code')?.value || ''));
-          document.getElementById('scan-code')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') verifyScan(e.target.value); });
-          document.getElementById('scan-camera')?.addEventListener('click', async () => {
-            if (!navigator.mediaDevices?.getUserMedia) {
-              state.scanResult = { ok: false, text: 'Cámara no disponible aquí. Escribe el folio del pase para verificar el acceso.' };
-              renderAfterPhone(); return;
-            }
-            try {
-              scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-              const v = document.getElementById('scan-video');
-              if (!v) return;
-              v.classList.remove('hidden');
-              v.srcObject = scanStream;
-              await v.play();
-              state.scanResult = { ok: true, text: 'Cámara abierta. Apunta al QR del HYPE WALLET del explorador.' };
-              const resultEl = box.querySelector('[role="status"]');
-              if (!resultEl) renderAfterPhone();
-              if ('BarcodeDetector' in window) {
-                const detector = new BarcodeDetector({ formats: ['qr_code'] });
-                let tries = 0;
-                const timer = setInterval(async () => {
-                  if (!scanStream || ++tries > 75) { clearInterval(timer); return; }
-                  try {
-                    const codes = await detector.detect(v);
-                    if (codes && codes.length) { clearInterval(timer); verifyScan(codes[0].rawValue); }
-                  } catch (_) {}
-                }, 400);
-              }
-            } catch (_) {
-              state.scanResult = { ok: false, text: 'No se pudo abrir la cámara. Revisa el permiso o escribe el folio del pase.' };
-              renderAfterPhone();
-            }
-          });
-
           const shrinkImage = (file) => new Promise((resolve) => {
             const img = new Image();
             const url = URL.createObjectURL(file);
@@ -6500,7 +7355,18 @@
       const pending = state.pendingAuth;
       state.pendingAuth = null;
       state.authMessage = '';
+      if ((pending && pending.staffInvite) || state.authIntent === 'staff-invite'
+          || state.staffInviteToken || state.staffInviteCode) {
+        state.authIntent = null;
+        setScreen('staff-invite');
+        loadStaffInvitePreview();
+        return;
+      }
       if (urlParams.get('admin') === '1') { setScreen('admin-review'); return; }
+      if (scanStaffMembership() && !(currentAccount() && (Object.keys(currentAccount().lines || {}).length || (currentAccount().services || []).length))) {
+        openStaffSpace(scanStaffMembership());
+        return;
+      }
       if (isFleetWorkerOnly(currentAccount())) {
         state.driverShell = true; state.dashModule = 'conductor'; state.driverSection = 'conductor';
         state.accountMode = 'aliado'; setScreen('partner-dashboard'); return;
@@ -6540,6 +7406,8 @@
         // y lo local queda guardado para migrar al iniciar sesión.
         state.session = null;
         state.fleetAssignment = null;
+        state.staffMemberships = [];
+        state.staffShell = false;
         state.driverShell = false;
         state.cloudStatus = navigator.onLine === false ? 'sin-senal' : 'guardado';
         renderPhones();
@@ -6596,9 +7464,7 @@
         state.profileAllergies = (account.profile.allergies || []).slice();
         state.checkedBookingProfileAllergies = state.profileAllergies.slice();
         state.cloudReady = true;
-        if (cloud.loadFleetAssignment) {
-          state.fleetAssignment = await cloud.loadFleetAssignment(account.email || user.email);
-        }
+        await loadMyStaffAccess(account);
         if (isAdmin && cloud.loadFunnelEvents) {
           state.funnelCloudEvents = await cloud.loadFunnelEvents(500);
         }
@@ -6686,3 +7552,4 @@
 
     renderPhones();
     initCloud();
+    if (state.screen === 'staff-invite') loadStaffInvitePreview();

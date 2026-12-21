@@ -54,7 +54,7 @@ test('carga diferida: MapLibre y QRCode no bloquean el arranque', () => {
   assert.match(app, /ensureMapProvider/);
   assert.match(app, /function loadQrCode\(\)/);
   assert.match(app, /pass-qr-code/);
-  assert.match(index, /hx-features\.js\?v=20261220c/);
+  assert.match(index, /hx-features\.js\?v=20261220d/);
 });
 
 test('estados visibles en español y conexión honesta con reintento', () => {

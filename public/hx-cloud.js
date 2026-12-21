@@ -14,7 +14,12 @@
 //  admins/{uid}                solo consola; habilita el panel One By Pro
 //  audit/{id}                  solo admin
 //  trips/{id}                  viaje HYPE TAXI en tiempo real
-//  allies/{uid}/fleetWorkers/{email} trabajador de flotilla asignado
+//  allies/{uid}/fleetWorkers/{email} trabajador legacy/compatibilidad
+//  staffInvites/{sha256(token)} invitación compartible de un solo uso
+//  staffInvites/{id}/private/secret contacto exacto + hash del código
+//  staffInviteCodes/{sha256(código)} alias para entrar con código corto
+//  staffMemberships/{inviteId} membresía aceptada vinculada a uid/correo
+//  allies/{uid}/staffAccess/{staffUid} resumen determinista para reglas
 //  users/{uid}/devices/{id}    token FCM privado del dispositivo
 //  funnelEvents/{id}           embudo sin datos sensibles
 //  tripEvents/{id}             QR/no-show/calificación auditables
@@ -153,6 +158,52 @@
     if (profile.photo && byteLen(profile.photo) > MAX_DOC_BYTES) { droppedMedia.push('profile-photo'); profile.photo = ''; }
     const tieneLineaActiva = Object.values(lines).some(l => l.status === ACTIVE)
       || Object.values(services).some(s => s.status === ACTIVE);
+    const staffMemberships = (acc.staffMemberships || []).filter(m => m && m.ownerUid === uid);
+    const activeMemberships = staffMemberships.filter(m => m.status === 'active' && m.active !== false);
+    const legacyActiveStaff = (acc.staff || []).filter(st => st.active !== false && st.status !== 'revoked');
+    const staffEmailSet = new Set([
+      ...legacyActiveStaff.map(st => String(st.email || '').toLowerCase()).filter(Boolean),
+      ...activeMemberships.map(m => String(m.staffEmail || '').toLowerCase()).filter(Boolean)
+    ]);
+    const scanStaffEmailSet = new Set([
+      ...legacyActiveStaff.filter(st => (st.role || 'staff-escaneo') === 'staff-escaneo')
+        .map(st => String(st.email || '').toLowerCase()).filter(Boolean),
+      ...activeMemberships.filter(m => m.role === 'staff-escaneo')
+        .map(m => String(m.staffEmail || '').toLowerCase()).filter(Boolean)
+    ]);
+    const fleetWorkerByEmail = new Map();
+    for (const st of acc.staff || []) {
+      if (!st.email) continue;
+      const email = String(st.email).toLowerCase();
+      fleetWorkerByEmail.set(email, {
+        id: email, ownerUid: uid, ownerName: acc.name || '', businessName: acc.name || '',
+        email, name: st.name || '', role: st.role || 'staff-escaneo',
+        scopeType: st.scopeType || 'all', categoryId: st.categoryId || '',
+        categoryTitle: st.categoryTitle || '', serviceId: st.serviceId || '',
+        serviceName: st.serviceName || '', serviceType: st.serviceType || 'HYPE GO',
+        unitId: st.unitId || '', vehicle: st.vehicle || '', plates: st.plates || '',
+        active: st.active !== false && st.status !== 'revoked',
+        status: st.status || (st.active === false ? 'paused' : 'active'),
+        legacyStaffId: st.id || '', updatedAt: o.now || new Date().toISOString()
+      });
+    }
+    for (const m of staffMemberships) {
+      if (!m.staffEmail) continue;
+      const email = String(m.staffEmail).toLowerCase();
+      fleetWorkerByEmail.set(email, {
+        id: email, ownerUid: uid, ownerName: m.ownerName || acc.name || '',
+        businessName: m.businessName || acc.name || '', email,
+        name: m.staffName || '', role: m.role || 'staff-escaneo',
+        scopeType: m.scopeType || 'all', categoryId: m.categoryId || '',
+        categoryTitle: m.categoryTitle || '', serviceId: m.serviceId || '',
+        serviceName: m.serviceName || '', serviceType: m.serviceType || 'HYPE GO',
+        unitId: m.unitId || '', vehicle: m.vehicle || '', plates: m.plates || '',
+        active: m.status === 'active' && m.active !== false,
+        status: m.status || 'active', staffUid: m.staffUid || '',
+        membershipId: m.id || m.inviteId || '', legacyStaffId: m.legacyStaffId || '',
+        lastAccessAt: m.lastAccessAt || 0, updatedAt: o.now || new Date().toISOString()
+      });
+    }
     return {
       uid,
       user: {
@@ -170,18 +221,13 @@
         ownerUid: uid, name: acc.name || '', whatsapp: acc.whatsapp || '',
         tieneLineaActiva,
         menuItems: (lines['mesas-clubes'] && lines['mesas-clubes'].status === ACTIVE) ? (acc.menuItems || []) : [],
-        staffEmails: (acc.staff || []).filter(s => s.active !== false).map(s => s.email).filter(Boolean),
-        scanStaffEmails: (acc.staff || []).filter(s => s.active !== false && (s.role || 'staff-escaneo') === 'staff-escaneo').map(s => s.email).filter(Boolean),
+        staffEmails: [...staffEmailSet],
+        scanStaffEmails: [...scanStaffEmailSet],
         updatedAt: o.now || new Date().toISOString()
       },
       lines, services, media: mediaDocs,
-      fleetWorkers: (acc.staff || []).filter(st => st.email).map(st => ({
-        id: String(st.email).toLowerCase(), ownerUid: uid,
-        email: String(st.email).toLowerCase(), name: st.name || '',
-        role: st.role || 'staff-escaneo', serviceType: st.serviceType || 'HYPE GO',
-        unitId: st.unitId || '', vehicle: st.vehicle || '', plates: st.plates || '',
-        active: st.active !== false, updatedAt: o.now || new Date().toISOString()
-      })),
+      fleetWorkers: [...fleetWorkerByEmail.values()],
+      staffMemberships,
       passes: (acc.passes || []).map(p => passToCloudDoc(p, acc)),
       droppedMedia
     };
@@ -244,6 +290,8 @@
       passes: (d.passes || []).map(p => ({ ...sanitizePassBoarding(p),
         explorerId: p.explorerUid || p.explorerId, _cloudSynced: true })),
       staff: user.staff || [],
+      staffMemberships: d.staffMemberships || [],
+      _staffMembershipsLoaded: !!d.staffMembershipsLoaded,
       favorites: user.favorites || [], driverProfile: user.driverProfile || {},
       payoutSchedule: user.payoutSchedule || '',
       menuItems: user.menuItems || ally.menuItems || [],
@@ -339,9 +387,12 @@
       (local.services || []).filter(s => !svcIds.has(s.id)).map(s => ({
         ...s, boardingPoints: sanitizeBoardingPoints(s.boardingPoints), ownerId: cloud.id
       })));
-    const staffKeys = new Set((cloud.staff || []).map(s => s.email || s.whatsapp));
+    const staffKeys = new Set((cloud.staff || []).map(s => s.id || s.email || s.whatsapp));
     cloud.staff = (cloud.staff || []).concat(
-      (local.staff || []).filter(s => !staffKeys.has(s.email || s.whatsapp)));
+      (local.staff || []).filter(s => !staffKeys.has(s.id || s.email || s.whatsapp)));
+    if (!(cloud.staffMemberships || []).length && (local.staffMemberships || []).length) {
+      cloud.staffMemberships = local.staffMemberships;
+    }
     cloud.passes = mergePasses(cloud.passes || [], local.passes || [], cloud.id);
     const auditKeys = new Set((cloud.audit || []).map(a => a.at + a.categoryId + a.decision));
     cloud.audit = (cloud.audit || []).concat(
@@ -457,21 +508,46 @@
   function canSetCommission(actor, ownerUid) {
     return !!actor && actor.isAdmin; // ni el dueño se fija su comisión
   }
-  function canMarkPassUsed(actor, pass, staffEmails) {
+  function staffAccessCanPass(actor, pass, access) {
+    if (!actor || !pass || !access) return false;
+    const list = Array.isArray(access) ? access : [access];
+    return list.some(item => {
+      if (!item || item.status !== 'active' || item.active === false) return false;
+      // Resumen determinista allies/{owner}/staffAccess/{staffUid}.
+      if (Array.isArray(item.roles)) {
+        return item.ownerUid === pass.ownerId && item.staffUid === actor.uid
+          && item.roles.includes('staff-escaneo')
+          && (!!item.scanAll || (item.scanCategoryIds || []).includes(pass.categoryId)
+            || (item.scanServiceIds || []).includes(pass.serviceId));
+      }
+      // Membresía individual.
+      if (item.role !== 'staff-escaneo' || item.ownerUid !== pass.ownerId
+          || item.staffUid !== actor.uid) return false;
+      if ((item.scopeType || 'all') === 'all') return true;
+      if (item.scopeType === 'category') return item.categoryId === pass.categoryId;
+      if (item.scopeType === 'service') return item.serviceId === pass.serviceId;
+      return false;
+    });
+  }
+  function canMarkPassUsed(actor, pass, staffEmails, staffAccess) {
     if (!actor || !pass) return false;
     if (actor.isAdmin || actor.uid === pass.ownerId) return true;
-    return !!actor.email && (staffEmails || []).includes(actor.email);
+    if (staffAccessCanPass(actor, pass, staffAccess)) return true;
+    // Compatibilidad: staff legacy por correo, alcance total del dueño.
+    return !!actor.email && (staffEmails || []).includes(String(actor.email).toLowerCase());
   }
 
-  function canDecideReservation(actor, pass, staffEmails) {
+  function canDecideReservation(actor, pass, staffEmails, staffAccess) {
     if (!actor || !pass || pass.decisionStatus !== 'pendiente') return false;
     return !!actor.isAdmin || actor.uid === pass.ownerId
-      || (!!actor.email && (staffEmails || []).includes(actor.email));
+      || staffAccessCanPass(actor, pass, staffAccess)
+      || (!!actor.email && (staffEmails || []).includes(String(actor.email).toLowerCase()));
   }
   function canFleetAction(actor, action, assignment) {
     if (!actor) return false;
     if (actor.isAdmin || actor.isFleetOwner) return true;
-    if (!assignment || assignment.active === false) return false;
+    if (!assignment || assignment.active === false || assignment.status === 'paused'
+        || assignment.status === 'revoked') return false;
     if (assignment.role === 'conductor-flotilla') {
       return ['ponerse-en-linea', 'aceptar-viaje', 'escanear-qr', 'ver-viajes-propios',
         'ver-ganancias-propias', 'ver-mis-datos'].includes(action);
@@ -624,15 +700,315 @@
         return { ok: false, reason: 'fcm', message: 'No se pudieron activar las notificaciones en este dispositivo.' };
       }
     },
+    staffApi() {
+      const api = (typeof window !== 'undefined' && window.HXStaff)
+        || (typeof globalThis !== 'undefined' && globalThis.HXStaff);
+      if (!api) throw new Error('hx-staff-no-cargado');
+      return api;
+    },
+    async createStaffInvite(owner, input, opts) {
+      if (!this.enabled || !this.user) return { ok: false, reason: 'sin-nube', error: 'Inicia sesión en la nube para compartir una invitación segura.' };
+      const S = this.staffApi();
+      const o = opts || {};
+      const built = S.buildInvite({
+        uid: this.user.uid,
+        name: (owner && owner.name) || this.user.displayName || '',
+        businessName: (owner && (owner.businessName || owner.name)) || this.user.displayName || ''
+      }, input, { now: o.now, legacyStaffId: o.legacyStaffId });
+      if (!built.ok) return built;
+      const token = o.token || S.makeToken();
+      const code = o.code || S.makeCode();
+      const inviteId = await S.sha256Hex(token);
+      const codeHash = await S.sha256Hex(S.normalizeCode(code));
+      const invitedEmailHash = built.privateData.email
+        ? await S.sha256Hex(built.privateData.email) : '';
+      const batch = this.db.batch();
+      const inviteRef = this.db.collection('staffInvites').doc(inviteId);
+      batch.set(inviteRef, built.invite);
+      batch.set(inviteRef.collection('private').doc('secret'), {
+        ...built.privateData, codeHash, invitedEmailHash
+      });
+      batch.set(this.db.collection('staffInviteCodes').doc(codeHash), {
+        inviteId, ownerUid: this.user.uid, status: 'pending',
+        expiresAt: built.invite.expiresAt, createdAt: built.invite.createdAt,
+        updatedAt: built.invite.updatedAt
+      });
+      await batch.commit();
+      return { ok: true, inviteId, invite: { id: inviteId, ...built.invite },
+        privateData: built.privateData, token, code };
+    },
+    async loadStaffInviteByToken(token) {
+      if (!this.enabled || !token) return null;
+      const S = this.staffApi();
+      const inviteId = await S.sha256Hex(token);
+      const snap = await this.db.collection('staffInvites').doc(inviteId).get();
+      return snap.exists ? { id: snap.id, ...snap.data() } : null;
+    },
+    async loadStaffInviteByCode(code) {
+      if (!this.enabled || !code) return null;
+      const S = this.staffApi();
+      const codeHash = await S.sha256Hex(S.normalizeCode(code));
+      const aliasSnap = await this.db.collection('staffInviteCodes').doc(codeHash).get();
+      if (!aliasSnap.exists) return null;
+      const alias = aliasSnap.data();
+      if (alias.status === 'revoked' || alias.status === 'superseded') return { id: alias.inviteId, status: 'revoked' };
+      const snap = await this.db.collection('staffInvites').doc(alias.inviteId).get();
+      return snap.exists ? { id: snap.id, ...snap.data() } : null;
+    },
+    async loadOwnerStaffAccess(ownerUid) {
+      if (!this.enabled || !this.user) return { invites: [], memberships: [] };
+      const uid = ownerUid || this.user.uid;
+      const [inviteSnap, membershipSnap] = await Promise.all([
+        this.db.collection('staffInvites').where('ownerUid', '==', uid).get(),
+        this.db.collection('staffMemberships').where('ownerUid', '==', uid).get()
+      ]);
+      const invites = [];
+      inviteSnap.forEach(doc => invites.push({ id: doc.id, ...doc.data() }));
+      await Promise.all(invites.map(async (invite) => {
+        try {
+          const secret = await this.db.collection('staffInvites').doc(invite.id)
+            .collection('private').doc('secret').get();
+          if (secret.exists) invite.privateData = secret.data();
+        } catch (_) {}
+      }));
+      const memberships = [];
+      membershipSnap.forEach(doc => memberships.push({ id: doc.id, ...doc.data() }));
+      const byDate = (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+      return { invites: invites.sort(byDate), memberships: memberships.sort(byDate) };
+    },
+    async loadMyStaffMemberships() {
+      if (!this.enabled || !this.user) return [];
+      const snap = await this.db.collection('staffMemberships')
+        .where('staffUid', '==', this.user.uid).get();
+      const rows = [];
+      snap.forEach(doc => rows.push({ id: doc.id, ...doc.data() }));
+      return rows.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    },
+    async acceptStaffInvite(inviteId, opts) {
+      if (!this.enabled || !this.user || !inviteId) {
+        return { ok: false, reason: 'sin-sesion', error: 'Identifícate con tu propia cuenta para aceptar.' };
+      }
+      const S = this.staffApi();
+      const o = opts || {};
+      const inviteRef = this.db.collection('staffInvites').doc(inviteId);
+      const membershipRef = this.db.collection('staffMemberships').doc(inviteId);
+      let result = { ok: false, reason: 'invalid', error: 'Esta invitación no está disponible.' };
+      await this.db.runTransaction(async (tx) => {
+        const inviteSnap = await tx.get(inviteRef);
+        if (!inviteSnap.exists) return;
+        const invite = { id: inviteSnap.id, ...inviteSnap.data() };
+        const membershipSnap = await tx.get(membershipRef);
+        if (membershipSnap.exists) {
+          const existing = { id: membershipSnap.id, ...membershipSnap.data() };
+          result = existing.staffUid === this.user.uid
+            ? { ok: true, alreadyAccepted: true, invite, membership: existing }
+            : { ok: false, reason: 'usada', error: 'Esta invitación ya fue aceptada por otra cuenta.' };
+          return;
+        }
+        const actor = { uid: this.user.uid, email: this.user.email || '', name: o.staffName || this.user.displayName || '' };
+        const checked = S.canAcceptInvite(invite, actor, { now: o.now });
+        if (!checked.ok) { result = checked; return; }
+        const membership = S.membershipFromInvite(inviteId, invite, actor, { now: o.now, staffName: o.staffName });
+        const summaryRef = this.db.collection('allies').doc(invite.ownerUid)
+          .collection('staffAccess').doc(this.user.uid);
+        const summarySnap = await tx.get(summaryRef);
+        const summary = S.mergeAccessSummary(
+          summarySnap.exists ? summarySnap.data() : null, membership, { now: membership.acceptedAt });
+        const email = String(this.user.email || '').toLowerCase();
+        const fleetRef = email
+          ? this.db.collection('allies').doc(invite.ownerUid).collection('fleetWorkers').doc(email)
+          : null;
+        if (fleetRef) await tx.get(fleetRef);
+        const { id, ...membershipData } = membership;
+        tx.set(membershipRef, membershipData);
+        tx.update(inviteRef, {
+          status: 'accepted', acceptedUid: this.user.uid, acceptedEmail: email,
+          acceptedAt: membership.acceptedAt, lastAccessAt: membership.acceptedAt,
+          updatedAt: membership.acceptedAt
+        });
+        tx.set(summaryRef, summary);
+        if (fleetRef) {
+          tx.set(fleetRef, {
+            ownerUid: invite.ownerUid, ownerName: invite.ownerName || '',
+            businessName: invite.businessName || '', email,
+            name: membership.staffName || '', role: membership.role,
+            scopeType: membership.scopeType, categoryId: membership.categoryId,
+            categoryTitle: membership.categoryTitle, serviceId: membership.serviceId,
+            serviceName: membership.serviceName, serviceType: membership.serviceType,
+            unitId: membership.unitId, vehicle: membership.vehicle, plates: membership.plates,
+            active: true, status: 'active', staffUid: this.user.uid,
+            membershipId: inviteId, legacyStaffId: membership.legacyStaffId || '',
+            lastAccessAt: membership.acceptedAt, updatedAt: membership.acceptedAt
+          }, { merge: true });
+        }
+        result = { ok: true, invite: { ...invite, status: 'accepted', acceptedUid: this.user.uid }, membership };
+      });
+      return result;
+    },
+    async updateStaffInviteStatus(invite, status) {
+      if (!this.enabled || !this.user || !invite || !invite.id) return { ok: false };
+      const now = Date.now();
+      const batch = this.db.batch();
+      batch.update(this.db.collection('staffInvites').doc(invite.id), { status, updatedAt: now });
+      const codeHash = invite.privateData && invite.privateData.codeHash;
+      if (codeHash) {
+        batch.update(this.db.collection('staffInviteCodes').doc(codeHash), { status, updatedAt: now });
+      }
+      await batch.commit();
+      return { ok: true, status, updatedAt: now };
+    },
+    async updateStaffMembershipStatus(membership, status) {
+      if (!this.enabled || !this.user || !membership || !membership.id) return { ok: false };
+      const S = this.staffApi();
+      const now = Date.now();
+      const snap = await this.db.collection('staffMemberships')
+        .where('ownerUid', '==', membership.ownerUid).get();
+      const memberships = [];
+      snap.forEach(doc => {
+        const row = { id: doc.id, ...doc.data() };
+        if (row.staffUid === membership.staffUid) memberships.push(row);
+      });
+      const next = memberships.map(m => m.id === membership.id
+        ? { ...m, status, active: status === 'active', updatedAt: now } : m);
+      if (!next.some(m => m.id === membership.id)) {
+        next.push({ ...membership, status, active: status === 'active', updatedAt: now });
+      }
+      const summary = S.accessSummaryFromMemberships(
+        membership.ownerUid, membership.staffUid, membership.staffEmail, next, { now, lastMembershipId: membership.id });
+      const batch = this.db.batch();
+      batch.update(this.db.collection('staffMemberships').doc(membership.id), {
+        status, active: status === 'active', updatedAt: now
+      });
+      batch.set(this.db.collection('allies').doc(membership.ownerUid)
+        .collection('staffAccess').doc(membership.staffUid), summary);
+      const email = String(membership.staffEmail || '').toLowerCase();
+      if (email) {
+        const activeForEmail = next.filter(m => m.status === 'active'
+          && String(m.staffEmail || '').toLowerCase() === email)
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+        const fleetData = activeForEmail ? {
+          ownerUid: membership.ownerUid, ownerName: activeForEmail.ownerName || '',
+          businessName: activeForEmail.businessName || '', email,
+          name: activeForEmail.staffName || '', role: activeForEmail.role,
+          scopeType: activeForEmail.scopeType || 'all', categoryId: activeForEmail.categoryId || '',
+          categoryTitle: activeForEmail.categoryTitle || '', serviceId: activeForEmail.serviceId || '',
+          serviceName: activeForEmail.serviceName || '', serviceType: activeForEmail.serviceType || 'HYPE GO',
+          unitId: activeForEmail.unitId || '', vehicle: activeForEmail.vehicle || '',
+          plates: activeForEmail.plates || '', active: true, status: 'active',
+          staffUid: membership.staffUid, membershipId: activeForEmail.id,
+          legacyStaffId: activeForEmail.legacyStaffId || '', updatedAt: now
+        } : {
+          ownerUid: membership.ownerUid, email, active: false, status,
+          staffUid: membership.staffUid, membershipId: membership.id, updatedAt: now
+        };
+        batch.set(this.db.collection('allies').doc(membership.ownerUid)
+          .collection('fleetWorkers').doc(email), fleetData, { merge: true });
+      }
+      await batch.commit();
+      return { ok: true, status, summary, updatedAt: now };
+    },
+    async regenerateStaffInvite(invite, owner) {
+      if (!this.enabled || !this.user || !invite || !invite.id) return { ok: false };
+      if (invite.status === 'accepted') {
+        return { ok: false, error: 'Esta invitación ya fue aceptada. Crea una nueva para otra persona.' };
+      }
+      const priv = invite.privateData || {};
+      const created = await this.createStaffInvite(owner || {
+        name: invite.ownerName || '', businessName: invite.businessName || ''
+      }, {
+        role: invite.role, name: priv.name || '', email: priv.email || '',
+        whatsapp: priv.whatsapp || '', scopeType: invite.scopeType,
+        categoryId: invite.categoryId, categoryTitle: invite.categoryTitle,
+        serviceId: invite.serviceId, serviceName: invite.serviceName,
+        serviceType: invite.serviceType, unitId: invite.unitId,
+        vehicle: invite.vehicle, plates: invite.plates
+      }, { legacyStaffId: invite.legacyStaffId || '' });
+      if (!created.ok) return created;
+      await this.updateStaffInviteStatus(invite, 'revoked');
+      return created;
+    },
+    async touchStaffAccess(membership) {
+      if (!this.enabled || !this.user || !membership || !membership.id) return { ok: false };
+      const now = Date.now();
+      try {
+        const batch = this.db.batch();
+        batch.update(this.db.collection('staffMemberships').doc(membership.id),
+          { lastAccessAt: now, updatedAt: now });
+        if (!String(membership.id).startsWith('legacy-')) {
+          batch.update(this.db.collection('staffInvites').doc(membership.id),
+            { lastAccessAt: now, updatedAt: now });
+        }
+        batch.update(this.db.collection('allies').doc(membership.ownerUid)
+          .collection('staffAccess').doc(membership.staffUid),
+          { lastAccessAt: now, updatedAt: now });
+        await batch.commit();
+        return { ok: true, lastAccessAt: now };
+      } catch (_) { return { ok: false }; }
+    },
+    async claimLegacyStaffAssignment(assignment, opts) {
+      if (!this.enabled || !this.user || !assignment || !assignment.ownerUid) return { ok: false };
+      const S = this.staffApi();
+      const email = String(this.user.email || '').toLowerCase();
+      if (!email || email !== String(assignment.email || '').toLowerCase()
+          || assignment.active === false || assignment.status === 'paused'
+          || assignment.status === 'revoked') return { ok: false, reason: 'legacy-no-activo' };
+      const membershipId = 'legacy-' + assignment.ownerUid + '-' + this.user.uid;
+      const membershipRef = this.db.collection('staffMemberships').doc(membershipId);
+      const summaryRef = this.db.collection('allies').doc(assignment.ownerUid)
+        .collection('staffAccess').doc(this.user.uid);
+      const fleetRef = this.db.collection('allies').doc(assignment.ownerUid)
+        .collection('fleetWorkers').doc(email);
+      let result = { ok: false };
+      await this.db.runTransaction(async (tx) => {
+        const [membershipSnap, summarySnap, fleetSnap] = await Promise.all([
+          tx.get(membershipRef), tx.get(summaryRef), tx.get(fleetRef)
+        ]);
+        if (membershipSnap.exists) {
+          result = { ok: true, alreadyClaimed: true,
+            membership: { id: membershipSnap.id, ...membershipSnap.data() } };
+          return;
+        }
+        if (!fleetSnap.exists) return;
+        const legacy = fleetSnap.data();
+        if (legacy.active === false || legacy.status === 'paused' || legacy.status === 'revoked') return;
+        const now = Number(opts && opts.now) || Date.now();
+        const membership = {
+          id: membershipId, inviteId: membershipId, ownerUid: assignment.ownerUid,
+          ownerName: legacy.ownerName || assignment.ownerName || '',
+          businessName: legacy.businessName || assignment.businessName || legacy.ownerName || '',
+          staffUid: this.user.uid, staffEmail: email,
+          staffName: legacy.name || this.user.displayName || '',
+          role: legacy.role || 'staff-escaneo', scopeType: legacy.scopeType || 'all',
+          categoryId: legacy.categoryId || '', categoryTitle: legacy.categoryTitle || '',
+          serviceId: legacy.serviceId || '', serviceName: legacy.serviceName || '',
+          serviceType: legacy.serviceType || 'HYPE GO', unitId: legacy.unitId || '',
+          vehicle: legacy.vehicle || '', plates: legacy.plates || '',
+          status: 'active', active: true, acceptedAt: now, lastAccessAt: now,
+          createdAt: now, updatedAt: now, legacyStaffId: legacy.legacyStaffId || '',
+          audit: [{ type: 'legacy-reclamado', at: now, actorUid: this.user.uid }]
+        };
+        const summary = S.mergeAccessSummary(
+          summarySnap.exists ? summarySnap.data() : null, membership, { now });
+        const { id, ...membershipData } = membership;
+        tx.set(membershipRef, membershipData);
+        tx.set(summaryRef, summary);
+        tx.update(fleetRef, { staffUid: this.user.uid, membershipId,
+          status: 'active', active: true, lastAccessAt: now, updatedAt: now });
+        result = { ok: true, membership };
+      });
+      return result;
+    },
     async loadFleetAssignment(email) {
       if (!this.enabled || !this.user) return null;
       const target = String(email || this.user.email || '').trim().toLowerCase();
       if (!target) return null;
       try {
         const snap = await this.db.collectionGroup('fleetWorkers').where('email', '==', target).get();
-        let found = null;
-        snap.forEach(doc => { if (!found && doc.data().active !== false) found = { id: doc.id, ...doc.data() }; });
-        return found;
+        const rows = [];
+        snap.forEach(doc => rows.push({ id: doc.id, ...doc.data() }));
+        return rows.find(r => r.role === 'conductor-flotilla' && r.active !== false && r.status !== 'paused' && r.status !== 'revoked')
+          || rows.find(r => r.active !== false && r.status !== 'paused' && r.status !== 'revoked')
+          || rows[0] || null;
       } catch (_) { return null; }
     },
     async recordFunnelEvent(event) {
@@ -870,24 +1246,29 @@
     },
 
     async loadAccount(uid) {
-      const [userSnap, allySnap, linesSnap, svcSnap, mediaSnap, myPassesSnap, issuedSnap] = await Promise.all([
+      const [userSnap, allySnap, linesSnap, svcSnap, mediaSnap, myPassesSnap, issuedSnap, membershipSnap] = await Promise.all([
         this.db.collection('users').doc(uid).get(),
         this.db.collection('allies').doc(uid).get(),
         this.db.collection('allies').doc(uid).collection('lines').get(),
         this.db.collection('allies').doc(uid).collection('services').get(),
         this.db.collection('allies').doc(uid).collection('media').get(),
         this.db.collection('passes').where('explorerUid', '==', uid).get(),
-        this.db.collection('passes').where('ownerId', '==', uid).get()
+        this.db.collection('passes').where('ownerId', '==', uid).get(),
+        this.db.collection('staffMemberships').where('ownerUid', '==', uid).get()
+          .catch(() => ({ forEach: () => {}, _failed: true }))
       ]);
       const lines = {}; linesSnap.forEach(d => { lines[d.id] = d.data(); });
       const services = {}; svcSnap.forEach(d => { services[d.id] = d.data(); });
       const media = []; mediaSnap.forEach(d => media.push({ id: d.id, ...d.data() }));
       const passes = []; myPassesSnap.forEach(d => passes.push(d.data()));
       const issued = []; issuedSnap.forEach(d => issued.push(d.data()));
+      const staffMemberships = [];
+      membershipSnap.forEach(d => staffMemberships.push({ id: d.id, ...d.data() }));
       const account = cloudDocsToAccount(uid, {
         user: userSnap.exists ? userSnap.data() : null,
         ally: allySnap.exists ? allySnap.data() : null,
-        lines, services, media, passes
+        lines, services, media, passes, staffMemberships,
+        staffMembershipsLoaded: !membershipSnap._failed
       });
       account._issuedPasses = issued;
       account._existsInCloud = userSnap.exists || allySnap.exists;
@@ -927,6 +1308,10 @@
       if (this.isAdmin || o.allyIsNew) batch.set(allyRef, docs.ally, { merge: true });
       else {
         const { tieneLineaActiva, ...allyRest } = docs.ally;
+        if (!account._staffMembershipsLoaded) {
+          delete allyRest.staffEmails;
+          delete allyRest.scanStaffEmails;
+        }
         batch.set(allyRef, allyRest, { merge: true });
       }
       for (const [cat, line] of Object.entries(docs.lines)) {
@@ -988,7 +1373,9 @@
         await prune('services', new Set(Object.keys(docs.services)));
         await prune('lines', new Set(Object.keys(docs.lines)));
         await prune('media', new Set(docs.media.map(m => m.id)));
-        await prune('fleetWorkers', new Set((docs.fleetWorkers || []).map(w => w.id)));
+        if (account._staffMembershipsLoaded) {
+          await prune('fleetWorkers', new Set((docs.fleetWorkers || []).map(w => w.id)));
+        }
       } catch (_) {}
       return { ok: true, droppedMedia: docs.droppedMedia };
     },
@@ -1065,7 +1452,7 @@
     mergeLocalIntoCloud, mergePasses, findLocalToMigrate, passToCloudDoc, prepareForFirstCloudSave, accountsToSave,
     sanitizeBoardingPoints, sanitizePassBoarding,
     canReadUserDoc, canReadOffer, canOwnerSetStatus, canSetCommission, canMarkPassUsed,
-    canDecideReservation, canFleetAction, sanitizeFunnelEvent,
+    canDecideReservation, canFleetAction, sanitizeFunnelEvent, staffAccessCanPass,
     cloud
   };
 });

@@ -1308,3 +1308,15 @@ button,
   margin-inline: auto;
   box-sizing: border-box;
 }
+
+/* Staff compartible: acciones táctiles y respiro sobre la barra flotante. */
+.hx-staff-action { min-height: 44px; }
+.hx-staff-action:disabled { opacity: .48; cursor: not-allowed; }
+.hx-staff-scroll { padding-bottom: calc(9rem + env(safe-area-inset-bottom)); scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom)); }
+.hx-staff-record { overflow-wrap: anywhere; }
+.hx-staff-qr-box { width: 132px; height: 132px; margin: 0; padding: 9px; border-radius: 18px; }
+.hx-staff-qr-box img, .hx-staff-qr-box canvas, .hx-staff-qr-box table { width: 114px !important; height: 114px !important; }
+.hx-status.is-paused { background: rgba(120,120,128,.24); color: inherit; }
+@media (max-height: 560px) {
+  .hx-staff-scroll { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
+}

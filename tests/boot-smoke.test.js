@@ -18,6 +18,7 @@ const PUB = path.join(__dirname, '..', 'public');
 const indexHtml = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
 const servicesSrc = fs.readFileSync(path.join(PUB, 'hype-services.js'), 'utf8');
 const featuresSrc = fs.readFileSync(path.join(PUB, 'hx-features.js'), 'utf8');
+const staffSrc = fs.readFileSync(path.join(PUB, 'hx-staff.js'), 'utf8');
 const appSrc = fs.readFileSync(path.join(PUB, 'app.js'), 'utf8');
 
 // --- DOM simulado mínimo -------------------------------------------------
@@ -129,7 +130,7 @@ function bootApp(search) {
       setItem: (k, v) => store.set(k, String(v)),
       removeItem: (k) => store.delete(k),
     },
-    location: { search, pathname: '/', href: 'https://hx-prototype.web.app/' + search },
+    location: { search, hash: '', origin: 'https://hx-prototype.web.app', pathname: '/', href: 'https://hx-prototype.web.app/' + search },
     history: { replaceState() {} },
     URLSearchParams,
     Event: class { constructor(type) { this.type = type; } },
@@ -146,6 +147,7 @@ function bootApp(search) {
   vm.createContext(sandbox);
   // Mismo orden que index.html, sin CDN ni nube: hype-services y app.
   vm.runInContext(servicesSrc, sandbox, { filename: 'hype-services.js' });
+  vm.runInContext(staffSrc, sandbox, { filename: 'hx-staff.js' });
   vm.runInContext(featuresSrc, sandbox, { filename: 'hx-features.js' });
   vm.runInContext(appSrc, sandbox, { filename: 'app.js' });
   return { byId, document };
