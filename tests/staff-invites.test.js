@@ -73,7 +73,7 @@ test('staff enlace/código/QR: token y código hasheados, WhatsApp y compartir',
   assert.match(app, /data-staff-copy/);
   assert.match(app, /whatsappLink/);
   assert.match(app, /data-qr-payload="\$\{escHtml\(share\.link\)\}"/);
-  assert.match(index, /hx-staff\.js\?v=20261220f/);
+  assert.match(index, /hx-staff\.js\?v=20261221a/);
 });
 
 test('staff aceptación: identidad, correo distinto, vencimiento, pausa/revocación y un solo uso', () => {

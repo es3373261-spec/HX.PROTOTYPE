@@ -850,12 +850,12 @@ input, textarea { min-height: var(--hx-touch); font-size: 14px; }
 .hx-progress { height: 10px; border-radius: 999px; overflow: hidden; background: rgba(120,120,128,.22); }
 .hx-progress > i { display: block; height: 100%; border-radius: inherit; background: currentColor; transition: width .3s ease; }
 .hx-mode-hint {
-  position: relative; z-index: 850; margin: 8px 12px 0; padding: 12px 14px;
+  position: relative; padding: 12px 14px;
   border-radius: 22px; display: flex; gap: 10px; align-items: center;
-  pointer-events: auto; font-size: 12px;
+  font-size: 12px;
 }
 .hx-mode-hint strong { display: block; font-size: 14px; }
-.hx-mode-hint button { margin-left: auto; padding: 0 14px; border-radius: 999px; font-weight: 800; }
+.hx-mode-hint button { margin-left: auto; min-height: 44px; padding: 0 14px; border-radius: 999px; font-weight: 800; }
 .hx-live-status, .hx-connection-status {
   border-radius: 22px; padding: 12px 14px; display: flex; gap: 10px;
   align-items: center; pointer-events: auto; font-size: 12px;
@@ -989,7 +989,6 @@ input, textarea { min-height: var(--hx-touch); font-size: 14px; }
   flex: 0 0 auto;
   z-index: 950;
 }
-.hx-mode-switch-wrap.is-left { align-items: flex-start; }
 .hx-mode-switch-wrap.is-right { align-items: flex-end; }
 .hx-mode-switch-btn {
   min-height: 44px;
@@ -1059,7 +1058,6 @@ input, textarea { min-height: var(--hx-touch); font-size: 14px; }
     inset 0 1px 0 rgba(255,255,255,.26),
     0 26px 54px -20px rgba(0,0,0,.98);
 }
-.hx-profile-menu.hx-mode-menu.is-left { left: 0; right: auto; }
 .hx-profile-menu.hx-mode-menu.is-right { right: 0; left: auto; }
 .hx-mode-menu-title {
   padding: 6px 10px 4px;
@@ -1122,14 +1120,8 @@ input, textarea { min-height: var(--hx-touch); font-size: 14px; }
   min-height: 44px;
   margin-bottom: 8px;
 }
-.hx-header-mode-slot { display: flex; justify-content: flex-start; min-width: 0; }
 .hx-header-mode-spacer { min-width: 0; }
 .hx-admin-title-row .hx-admin-title { margin: 0; align-self: center; }
-.hx-home-mode-row {
-  display: flex;
-  justify-content: flex-start;
-  padding-top: 2px;
-}
 
 /* Barra inferior colaborador: siempre dentro del ancho del teléfono.
    Los destinos se comprimen y el activo conserva su etiqueta; si un

@@ -561,8 +561,8 @@
   function modeHint(modes, dismissed) {
     if (dismissed || !(modes || []).length) return null;
     return {
-      title: 'Cambia de modo desde tu foto',
-      text: 'Toca tu foto o iniciales para cambiar entre ' + modes.map(m => m.label).join(' y ') + '.',
+      title: 'Cambia de modo desde tu perfil',
+      text: 'Usa el control de modo de esta sección para cambiar entre ' + modes.map(m => m.label).join(' y ') + '.',
       modes: modes.map(m => m.label)
     };
   }

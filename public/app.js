@@ -752,6 +752,7 @@
 
     function hxStatusLabel(status) { return F.statusLabel(status); }
     function modeHintHtml() {
+      if (state.screen !== 'account') return '';
       const hint = F.modeHint(hxAccountModes(), state.modeHintDismissed);
       if (!hint) return '';
       return `<div class="hx-mode-hint lg-float-island" role="status">
@@ -1142,35 +1143,40 @@
     function hxThemeButtonHtml() {
       return `<button type="button" class="hx-top-btn" data-hx-control="theme" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>`;
     }
+    function hxCurrentModeId() {
+      if (state.cloudIsAdmin && (state.screen === 'admin-review' || state.accountViewMode === 'Administrador')) return 'admin';
+      if (state.screen === 'staff-space' || state.accountViewMode === 'Staff') return 'staff';
+      if ((state.screen === 'partner-dashboard' && state.driverShell) || state.accountViewMode === 'Conductor') return 'driver';
+      if ((['partner-dashboard', 'partner-interview'].includes(state.screen) && !state.driverShell)
+          || state.accountViewMode === 'Colaborador') return 'collaborator';
+      return 'explorer';
+    }
     function hxAccountModes() {
       const acc = currentAccount();
+      const current = hxCurrentModeId();
       if (state.cloudIsAdmin) {
         return [
-          { id: 'explorer', label: 'Explorador', active: state.screen !== 'admin-review' },
-          { id: 'admin', label: 'Administrador', active: state.screen === 'admin-review' }
+          { id: 'explorer', label: 'Explorador', active: current === 'explorer' },
+          { id: 'admin', label: 'Administrador', active: current === 'admin' }
         ];
       }
       const isCollab = acc && (Object.keys(acc.lines || {}).length > 0 || (acc.services || []).length > 0);
-      const modes = [{ id: 'explorer', label: 'Explorador',
-        active: state.screen === 'home' || (state.screen === 'account' && state.accountViewMode === 'Explorador') }];
-      if (isCollab) modes.push({ id: 'collaborator', label: 'Colaborador',
-        active: ['partner-dashboard', 'partner-interview'].includes(state.screen) && !state.driverShell });
-      if ((state.staffMemberships || []).length) modes.push({ id: 'staff', label: 'Staff',
-        active: state.screen === 'staff-space' });
-      if (hasDriverAccess(acc)) modes.push({ id: 'driver', label: 'Conductor',
-        active: state.screen === 'partner-dashboard' && state.driverShell });
+      const modes = [{ id: 'explorer', label: 'Explorador', active: current === 'explorer' }];
+      if (isCollab) modes.push({ id: 'collaborator', label: 'Colaborador', active: current === 'collaborator' });
+      if ((state.staffMemberships || []).length) modes.push({ id: 'staff', label: 'Staff', active: current === 'staff' });
+      if (hasDriverAccess(acc)) modes.push({ id: 'driver', label: 'Conductor', active: current === 'driver' });
       return modes.length > 1 ? modes : [];
     }
-    // El cambio de modo vive visible en la esquina contraria al avatar
-    // (Pedro 2026-12-20): Cuenta avatar izquierda/modo derecha; encabezados
-    // y mapa avatar derecha/modo izquierda. Nunca escondido tras la foto.
-    function hxModeSwitchHtml(align) {
+    // Pedro 2026-12-21: cambiar modo vive SOLO en Cuenta/perfil. Nunca sobre
+    // el mapa, hojas de navegación, Servicios, Taxi, Wallet, Reservas,
+    // colaborador, conductor, staff ni administrador.
+    function hxModeSwitchHtml() {
+      if (state.screen !== 'account') return '';
       const modes = hxAccountModes();
       if (!modes.length) return '';
       const active = modes.find(m => m.active) || modes[0];
-      const side = align === 'right' ? 'is-right' : 'is-left';
       const menu = state.modeMenuOpen ? `
-        <div class="hx-profile-menu hx-mode-menu ${side}" role="menu" aria-label="Cambiar modo de cuenta">
+        <div class="hx-profile-menu hx-mode-menu is-right" role="menu" aria-label="Cambiar modo de cuenta">
           <div class="hx-mode-menu-title">Cambiar modo</div>
           ${modes.map(m => `<button type="button" data-profile-mode="${m.id}"
             class="hx-profile-menu-item ${m.active ? 'is-active' : ''}" role="menuitem"
@@ -1178,11 +1184,11 @@
             <span>${escHtml(m.label)}</span>${m.active ? ic('check', 'w-4 h-4') : ''}
           </button>`).join('')}
         </div>` : '';
-      return `<span class="hx-mode-switch-wrap ${side}">
+      return `<span class="hx-mode-switch-wrap is-right">
         <button type="button" data-hx-mode-switch class="hx-mode-switch-btn"
           aria-haspopup="menu" aria-expanded="${state.modeMenuOpen}"
           aria-label="Modo actual: ${escHtml(active.label)}. Cambiar modo">
-          ${ic('swap', 'w-4 h-4')}<span>${escHtml(active.label)}</span>
+          <span>${escHtml(active.label)}</span>
         </button>
         ${menu}
       </span>`;
@@ -1302,7 +1308,7 @@
         return;
       }
       if (mode === 'staff') {
-        if (dest === 'cuenta') { state.staffShell = false; setScreen('account'); return; }
+        if (dest === 'cuenta') { state.accountViewMode = 'Staff'; state.staffShell = false; setScreen('account'); return; }
         if (dest === 'explorar') { state.staffShell = false; state.driverShell = false; setScreen('home'); return; }
         if (dest === 'invitacion') { setScreen('staff-invite'); return; }
         openStaffSpace();
@@ -1376,19 +1382,23 @@
           state.profileOpen = !state.profileOpen;
           renderAfterPhone();
         }
-        else if (currentAccount() || state.screen === 'admin-review') setScreen('account');
+        else if (currentAccount() || state.screen === 'admin-review') {
+          state.accountViewMode = { explorer: 'Explorador', collaborator: 'Colaborador', driver: 'Conductor', staff: 'Staff', admin: 'Administrador' }[hxCurrentModeId()];
+          setScreen('account');
+        }
         else { state.authIntent = 'explorer'; setScreen('auth'); }
       }));
       root.querySelectorAll('[data-profile-mode]').forEach(b => b.addEventListener('click', () => {
         const mode = b.dataset.profileMode;
         state.modeMenuOpen = false;
-        if (mode === 'admin' && state.cloudIsAdmin) { setScreen('admin-review'); return; }
-        if (mode === 'staff') { openStaffSpace(); return; }
+        if (mode === 'admin' && state.cloudIsAdmin) { state.accountViewMode = 'Administrador'; setScreen('admin-review'); return; }
+        if (mode === 'staff') { state.accountViewMode = 'Staff'; openStaffSpace(); return; }
         if (mode === 'driver') {
           state.staffShell = false;
           state.driverShell = true;
           state.driverSection = 'mis-datos';
           state.dashModule = 'conductor';
+          state.accountViewMode = 'Conductor';
           state.accountMode = 'aliado';
           setupTripSubscriptions(currentAccount());
           setScreen('partner-dashboard');
@@ -2866,7 +2876,7 @@
             <div class="lg-float-card rounded-3xl p-4 space-y-3.5 hx-account-card">
               ${hxAccountModes().length ? `<div class="hx-account-topbar">
                 <span class="hx-account-topbar-spacer"></span>
-                ${hxModeSwitchHtml('right')}
+                ${hxModeSwitchHtml()}
               </div>` : ''}
               <div class="flex items-center gap-3.5">
                 <span class="hx-account-avatar-wrap">
@@ -5102,7 +5112,6 @@
             : (driverCardHtml || `<div class="hx-empty-action"><strong>Modo conductor no activo</strong><span>Agrega la categoría HYPE TAXI en la entrevista o pide a tu flotilla que te asigne una unidad.</span><button type="button" data-go-interview class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Ir a entrevista</button></div>`);
           const conductorView = `
             ${moduleHead('Conductor', 'Tu ubicación solo se publica con línea activa y En línea')}
-            ${modeHintHtml()}
             ${driverSectionHtml}
             ${state.driverQrCameraOpen ? `<div class="hx-qr-camera" role="dialog" aria-label="Verificación QR">
               <video id="driver-qr-video" playsinline muted></video>
@@ -5120,7 +5129,6 @@
               <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${analytics.passes.length}</div><div class="lg-muted">Pases emitidos</div></div>
             </div>
             ${state.dashNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.dashNotice)}</div>` : ''}
-            ${modeHintHtml()}
             ${progressHtml(myAccount)}
             ${analytics.pendingCount ? `<div class="lg-float-card rounded-2xl p-3 space-y-2" role="alert"><strong>${analytics.pendingCount} reserva(s) pendiente(s)</strong><button type="button" data-progress-module="reservas" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Aceptar o rechazar ahora</button></div>` : ''}
             ${driverCardHtml}
@@ -6969,7 +6977,6 @@
         </div>
         <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
-          ${modeHintHtml()}
           ${liveStatusHtml()}
           ${state.cloudStatus === 'error-guardado' || navigator.onLine === false ? cloudStatusHtml() : ''}
           ${(() => {
@@ -7350,6 +7357,7 @@
     }
 
     function setScreen(scr) {
+      if (scr !== 'account') state.modeMenuOpen = false;
       state.screen = scr;
       window.trackUXEvent?.('ux_screen_view', { screen_name: scr });
       renderPhones();

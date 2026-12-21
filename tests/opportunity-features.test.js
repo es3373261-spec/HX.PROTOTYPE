@@ -54,7 +54,7 @@ test('carga diferida: MapLibre y QRCode no bloquean el arranque', () => {
   assert.match(app, /ensureMapProvider/);
   assert.match(app, /function loadQrCode\(\)/);
   assert.match(app, /pass-qr-code/);
-  assert.match(index, /hx-features\.js\?v=20261220f/);
+  assert.match(index, /hx-features\.js\?v=20261221a/);
 });
 
 test('estados visibles en español y conexión honesta con reintento', () => {
@@ -94,6 +94,7 @@ test('precio taxi completo: tarifa + 5% y por confirmar sin tarifa real', () => 
 
 test('descubribilidad de modos y sistema visual mínimo', () => {
   const hint = F.modeHint([{ label: 'Explorador' }, { label: 'Conductor' }], false);
+  assert.match(hint.title, /desde tu perfil/);
   assert.match(hint.text, /Explorador y Conductor/);
   assert.equal(F.modeHint([{ label: 'Explorador' }], true), null);
   assert.match(app, /modeHintHtml\(\)/);

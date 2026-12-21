@@ -185,7 +185,7 @@ test('abordaje: nube ida/vuelta, catálogo ACTIVE y merge conserva versión comp
   assert.equal(merged.lines['mar-tours'].answers.boardingPoints.length, 2);
 });
 
-test('visual: un avatar opaco, modo en esquina contraria, barra y chips sin azul', () => {
+test('visual: un avatar opaco, modo solo en Cuenta, barra y chips sin azul', () => {
   const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '../public/styles.css'), 'utf8');
 
@@ -199,8 +199,8 @@ test('visual: un avatar opaco, modo en esquina contraria, barra y chips sin azul
   const profileFn = app.slice(app.indexOf('function hxProfileHtml'), app.indexOf('function boardingPointsListHtml'));
   assert.doesNotMatch(profileFn, /hx-mode-menu|data-profile-mode/);
   assert.match(profileFn, /hx-avatar-initials/);
-  assert.match(app, /hxModeSwitchHtml\('right'\)/);
-  assert.doesNotMatch(app, /hxModeSwitchHtml\('left'\)/); // modo solo en perfil (Pedro 2026-12-20)
+  assert.match(app, /hxModeSwitchHtml\(\)/);
+  assert.doesNotMatch(app, /hxModeSwitchHtml\('(?:left|right)'\)/); // modo solo en Cuenta/perfil (Pedro 2026-12-21)
   assert.match(app, /hx-account-topbar/);
   assert.doesNotMatch(app, /hx-home-mode-row/);
   assert.match(app, /hx-admin-title-row/);
