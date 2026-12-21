@@ -2990,7 +2990,7 @@
         const reservas = acc ? acc.passes.filter(ps => ps.categoryId !== 'movilidad') : [];
         const viajes = acc ? acc.passes.filter(ps => ps.categoryId === 'movilidad') : [];
         box.innerHTML = `
-          <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3 text-xs hx-content">
+          <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3 text-xs hx-content hx-account-screen">
             ${state.accountNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.accountNotice)}</div>` : ''}
             ${modeHintHtml()}
             ${liveStatusHtml()}
@@ -3471,14 +3471,14 @@
                   ${isRegister ? '<span class="lg-muted block">Mínimo 8 caracteres, con mayúscula, número y símbolo recomendado.</span>' : ''}</label>
                 ${!isRegister ? '<button type="button" id="auth-forgot" class="font-bold underline underline-offset-2">¿Olvidaste tu contraseña?</button>' : ''}
                 ${isRegister ? `
-                <label class="flex items-start gap-2.5 cursor-pointer">
-                  <input id="auth-terms" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" ${state.termsChecked ? 'checked' : ''} />
+                <div class="flex items-start gap-2.5">
+                  <button type="button" id="auth-terms" class="hx-check ${state.termsChecked ? 'is-on' : ''}" role="checkbox" aria-checked="${state.termsChecked}" aria-label="Aceptar términos">${state.termsChecked ? ic('check','w-3.5 h-3.5') : ''}</button>
                   <span>Acepto los <button type="button" data-legal="terminos" class="legal-link font-bold underline underline-offset-2">Términos y Condiciones</button> y el <button type="button" data-legal="privacidad" class="legal-link font-bold underline underline-offset-2">Aviso de Privacidad</button>${allyMode ? ' y el <button type="button" data-legal="contrato-aliado" class="legal-link font-bold underline underline-offset-2">Contrato de Colaborador</button>' : ''}.</span>
-                </label>
-                <label class="flex items-start gap-2.5 cursor-pointer">
-                  <input id="auth-marketing" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" ${state.marketingChecked ? 'checked' : ''} />
+                </div>
+                <div class="flex items-start gap-2.5">
+                  <button type="button" id="auth-marketing" class="hx-check ${state.marketingChecked ? 'is-on' : ''}" role="checkbox" aria-checked="${state.marketingChecked}" aria-label="Recibir avisos comerciales">${state.marketingChecked ? ic('check','w-3.5 h-3.5') : ''}</button>
                   <span>Quiero recibir avisos comerciales y promociones. <span class="lg-muted">(Opcional, puedes negarte sin afectar tu cuenta.)</span></span>
-                </label>` : ''}
+                </div>` : ''}
                 <button id="auth-submit" class="w-full py-3 rounded-full lg-pill-active font-bold">${isRegister ? (staffInviteMode ? 'Crear cuenta y volver a la invitación' : allyMode ? 'Crear cuenta y hablar con Aura' : 'Crear cuenta de Explorador') : staffInviteMode ? 'Iniciar sesión y volver a la invitación' : 'Iniciar sesión'}</button>
                 ${state.cloudEnabled ? '<button id="auth-google" class="w-full py-3 rounded-full lg-fab font-bold">Continuar con Google</button>' : ''}
                 <div class="lg-muted text-center">${escHtml(cloudStatusText())}</div>
@@ -3543,8 +3543,8 @@
             e.preventDefault(); state.legalDoc = b.dataset.legal; renderAfterPhone();
           }));
           document.getElementById('legal-close')?.addEventListener('click', () => { state.legalDoc = null; renderAfterPhone(); });
-          document.getElementById('auth-terms')?.addEventListener('change', (e) => { state.termsChecked = e.target.checked; });
-          document.getElementById('auth-marketing')?.addEventListener('change', (e) => { state.marketingChecked = e.target.checked; });
+          document.getElementById('auth-terms')?.addEventListener('click', () => { state.termsChecked = !state.termsChecked; renderAfterPhone(); });
+          document.getElementById('auth-marketing')?.addEventListener('click', () => { state.marketingChecked = !state.marketingChecked; renderAfterPhone(); });
           document.getElementById('legal-accept')?.addEventListener('click', () => {
             state.termsChecked = true; state.legalDoc = null;
             state.authMessage = 'Aceptaste los documentos. La casilla quedó marcada; ya puedes crear tu cuenta.';
@@ -3568,7 +3568,7 @@
             renderAfterPhone();
           });
           document.getElementById('auth-google')?.addEventListener('click', async () => {
-            if (isRegister && !document.getElementById('auth-terms')?.checked) {
+            if (isRegister && !state.termsChecked) {
               state.authMessage = 'Acepta los Términos y Condiciones y el Aviso de Privacidad para crear tu cuenta.';
               renderAfterPhone(); return;
             }
@@ -3576,7 +3576,7 @@
               isRegister, allyMode, google: true, staffInvite: staffInviteMode,
               name: document.getElementById('auth-name')?.value || '',
               whatsapp: document.getElementById('auth-whatsapp')?.value || '',
-              marketingOptIn: !!document.getElementById('auth-marketing')?.checked
+              marketingOptIn: !!state.marketingChecked
             };
             try { await window.HXCloud.cloud.signInGoogle(); }
             catch (err) { state.pendingAuth = null; state.authMessage = cloudAuthError(err); renderAfterPhone(); }
@@ -3585,7 +3585,7 @@
             const email = document.getElementById('auth-email')?.value || '';
             const password = document.getElementById('auth-password')?.value || '';
             if (password.length < 8) { state.authMessage = 'La contraseña debe tener al menos 8 caracteres.'; renderAfterPhone(); return; }
-            if (isRegister && !document.getElementById('auth-terms')?.checked) { state.authMessage = 'Acepta los Términos y Condiciones y el Aviso de Privacidad para crear tu cuenta.'; renderAfterPhone(); return; }
+            if (isRegister && !state.termsChecked) { state.authMessage = 'Acepta los Términos y Condiciones y el Aviso de Privacidad para crear tu cuenta.'; renderAfterPhone(); return; }
             if (state.cloudEnabled && window.HXCloud) {
               // Firebase Auth: la sesión y los datos llegan por onAuthStateChanged
               // (initCloud), que migra lo local y navega según la intención.
@@ -3593,7 +3593,7 @@
                 isRegister, allyMode, staffInvite: staffInviteMode,
                 name: document.getElementById('auth-name')?.value || '',
                 whatsapp: document.getElementById('auth-whatsapp')?.value || '',
-                marketingOptIn: !!document.getElementById('auth-marketing')?.checked
+                marketingOptIn: !!state.marketingChecked
               };
               try {
                 if (isRegister) await window.HXCloud.cloud.signUp(email.trim(), password, state.pendingAuth.name);
@@ -3611,7 +3611,7 @@
                   name: document.getElementById('auth-name')?.value || '',
                   whatsapp: document.getElementById('auth-whatsapp')?.value || '',
                   email, passwordHash, termsVersion: '2026-12-13',
-                  marketingOptIn: !!document.getElementById('auth-marketing')?.checked
+                  marketingOptIn: !!state.marketingChecked
                 })
               : H.authenticatePartner(state.partnerRegistry, email, passwordHash);
             if (!res.ok) { state.authMessage = res.error; renderAfterPhone(); return; }
@@ -6373,7 +6373,7 @@
                   }).join('')}
                 </div>
 
-                <label class="lg-fab rounded-2xl p-2.5 flex items-center justify-between cursor-pointer">
+                <div class="lg-fab rounded-2xl p-2.5 flex items-center justify-between">
                   <div class="flex items-center gap-2.5">
                     <span class="w-8 h-8 rounded-xl lg-icon-orb flex items-center justify-center shrink-0">${ic('refresh', 'w-4 h-4')}</span>
                     <div>
@@ -6381,8 +6381,8 @@
                       <div class="lg-muted">Al concluir tu estancia (~2 h 30 min)</div>
                     </div>
                   </div>
-                  <input id="toggle-return-taxi" type="checkbox" ${state.includeReturnTaxi ? 'checked' : ''} class="w-4 h-4" />
-                </label>
+                  <button type="button" id="toggle-return-taxi" class="hx-check ${state.includeReturnTaxi ? 'is-on' : ''}" role="checkbox" aria-checked="${state.includeReturnTaxi}" aria-label="Incluir taxi de regreso">${state.includeReturnTaxi ? ic('check','w-3.5 h-3.5') : ''}</button>
+                </div>
               </div>
             </div>
 
@@ -6406,8 +6406,8 @@
           box.querySelectorAll('.tier-btn').forEach(b => {
             b.addEventListener('click', () => { state.selectedTaxiTier = b.dataset.tier; renderAfterPhone(); });
           });
-          document.getElementById('toggle-return-taxi')?.addEventListener('change', e => {
-            state.includeReturnTaxi = e.target.checked;
+          document.getElementById('toggle-return-taxi')?.addEventListener('click', () => {
+            state.includeReturnTaxi = !state.includeReturnTaxi;
             renderAfterPhone();
           });
           const persistPass = async (decision) => {
@@ -6645,10 +6645,10 @@
                   <div class="flex justify-between"><span>Prepago (MXN ${state.prepayPerGuest} × ${state.guests}):</span><strong class="font-mono">MXN ${prepayTotal}.00</strong></div>
                   <div class="flex justify-between font-semibold"><span>Saldo a favor en tu mesa:</span><span class="font-mono">-MXN ${prepayTotal}.00 (100 %)</span></div>
                 </div>
-                <label class="flex items-start gap-2 pt-1 border-t border-current/15 cursor-pointer">
-                  <input id="prepay-ack" type="checkbox" ${state.prepayAccepted ? 'checked' : ''} class="mt-0.5" />
+                <div class="flex items-start gap-2 pt-1 border-t border-current/15">
+                  <button type="button" id="prepay-ack" class="hx-check ${state.prepayAccepted ? 'is-on' : ''}" role="checkbox" aria-checked="${state.prepayAccepted}" aria-label="Aceptar prepago">${state.prepayAccepted ? ic('check','w-3.5 h-3.5') : ''}</button>
                   <span class="font-medium">Acepto el prepago hoy de <strong>MXN ${prepayTotal}.00</strong> acreditable a mi consumo.</span>
-                </label>
+                </div>
               </div>
             `}
 
@@ -6778,7 +6778,7 @@
         box.querySelectorAll('.pvar-btn').forEach(b => {
           b.addEventListener('click', () => { state.paymentVariant = b.dataset.pvar; renderAfterPhone(); });
         });
-        document.getElementById('prepay-ack')?.addEventListener('change', e => { state.prepayAccepted = e.target.checked; renderAfterPhone(); });
+        document.getElementById('prepay-ack')?.addEventListener('click', () => { state.prepayAccepted = !state.prepayAccepted; renderAfterPhone(); });
         box.querySelectorAll('.scope-btn').forEach(b => {
           b.addEventListener('click', () => {
             state.allergyScope = b.dataset.scope;
@@ -6960,9 +6960,7 @@
           <div class="hx-empty-action">
             <strong>Sin servicios activos de ${escHtml(item.type)} todavía</strong>
             <span>Cuando un colaborador publique un servicio activo de este tipo, aparecerá aquí con su foto y precio final.</span>
-            <button type="button" data-open-taxi class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Pedir HYPE TAXI</button>
           </div>
-          <div class="cf-backnote">Toca un espacio vacío para volver</div>
         </div>`;
       }
       const boarding = H.completeBoardingPoints(card);
@@ -7097,7 +7095,7 @@
                       : `<span class="cf-front-icon">${ic(OPTION_ICONS[item.type] || 'sparkles', 'w-16 h-16')}</span>`}
                     <span class="cf-info">
                       <span class="cf-svc-name">${escHtml(card ? card.name : item.type)}</span>
-                      <span class="cf-front-meta">${escHtml(item.type)}${card && card.zone ? ' · ' + escHtml(card.zone) : ''}${card && card.finalPrice != null ? ' · ' + moneyMXN(card.finalPrice) + (card.unit ? ' ' + escHtml(card.unit) : '') : card ? ' · Precio por confirmar' : ' · Sin oferta activa'}</span>
+                      <span class="cf-front-meta">${card ? escHtml(item.type) + (card.zone ? ' · ' + escHtml(card.zone) : '') + (card.finalPrice != null ? ' · ' + moneyMXN(card.finalPrice) + (card.unit ? ' ' + escHtml(card.unit) : '') : ' · Precio por confirmar') : 'Sin oferta activa'}</span>
                     </span>
                   </button>
                   <div class="cf-face cf-backface" data-cf-back="${escHtml(item.key)}">${cfBackHtml(cat, item)}</div>
@@ -7387,7 +7385,7 @@
           ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${escHtml(state.searchFeedback)}</div>` : ''}
           ${state.auraOpen ? auraCardHtml(hasSession) : ''}
           ${state.hxDrawerOpen ? '' : `<div class="relative pointer-events-none">
-            <button id="taxi-fab" class="hx-taxi-fab pointer-events-auto" aria-label="HYPE TAXI" title="HYPE TAXI">${ic('taxi', 'w-6 h-6')}<span>Taxi</span></button>
+            <button id="taxi-fab" class="hx-taxi-fab pointer-events-auto" aria-label="HYPE TAXI" title="HYPE TAXI">${ic('taxi', 'w-5 h-5')}<span class="hx-taxi-fab-label">Taxi</span></button>
           <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2 pointer-events-auto">
             <button id="aura-symbol-btn" class="aura-symbol-btn ${state.auraOpen ? 'open' : ''} ${state.intent && !state.auraOpen ? 'has-intent' : ''}"
               aria-expanded="${state.auraOpen}" aria-label="${state.auraOpen ? 'Cerrar chat de Aura' : 'Abrir chat de Aura'}">${ic('sparkles', 'w-5 h-5')}</button>
@@ -7579,7 +7577,13 @@
               setCategory(dx < 0 ? 1 : -1);
             }
           });
+          const markCurrent = () => {
+            const idx = Math.round(deck.scrollTop / Math.max(1, deck.clientHeight));
+            deck.querySelectorAll('[data-cf-slide]').forEach((el, i) => el.classList.toggle('is-current', i === idx));
+          };
+          markCurrent();
           deck.addEventListener('scroll', () => {
+            markCurrent();
             const idx = Math.round(deck.scrollTop / Math.max(1, deck.clientHeight));
             if (idx !== state.cfSlide) {
               state.cfSlide = idx;
@@ -7842,8 +7846,10 @@
       if (state.screen === 'home') renderHome(box);
       else {
         renderAfterScreens(box);
-        box.insertAdjacentHTML('beforeend', hxChromeHtml());
-        bindHxChrome(box);
+        if (state.screen !== 'checkout') {
+          box.insertAdjacentHTML('beforeend', hxChromeHtml());
+          bindHxChrome(box);
+        }
       }
       bindFeatureButtons(box);
       renderQrCodes(box);
