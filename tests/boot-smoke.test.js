@@ -17,6 +17,7 @@ const vm = require('node:vm');
 const PUB = path.join(__dirname, '..', 'public');
 const indexHtml = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
 const servicesSrc = fs.readFileSync(path.join(PUB, 'hype-services.js'), 'utf8');
+const featuresSrc = fs.readFileSync(path.join(PUB, 'hx-features.js'), 'utf8');
 const appSrc = fs.readFileSync(path.join(PUB, 'app.js'), 'utf8');
 
 // --- DOM simulado mínimo -------------------------------------------------
@@ -122,7 +123,7 @@ function bootApp(search) {
   const sandbox = {
     console,
     document,
-    navigator: {},
+    navigator: { onLine: true },
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
@@ -138,11 +139,14 @@ function bootApp(search) {
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
     matchMedia: () => ({ matches: false, addEventListener() {} }),
   };
+  sandbox.addEventListener = () => {};
+  sandbox.removeEventListener = () => {};
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   // Mismo orden que index.html, sin CDN ni nube: hype-services y app.
   vm.runInContext(servicesSrc, sandbox, { filename: 'hype-services.js' });
+  vm.runInContext(featuresSrc, sandbox, { filename: 'hx-features.js' });
   vm.runInContext(appSrc, sandbox, { filename: 'app.js' });
   return { byId, document };
 }

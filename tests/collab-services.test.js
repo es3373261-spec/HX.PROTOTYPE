@@ -116,6 +116,10 @@ test('reserva crea pase QR en HYPE WALLET y el escaneo verifica una sola vez', (
   assert.equal(H.issuedPasses(registry, owner.id).length, 1);
   assert.equal(H.issuedPasses(registry, owner.id)[0].explorerName, 'Pedro');
 
+  assert.equal(created.pass.decisionStatus, 'pendiente');
+  assert.equal(H.verifyPass(registry, 'hx-abc123').reason, 'pending');
+  created.pass.decisionStatus = 'aceptada';
+  created.pass.decisionAt = new Date().toISOString();
   // Folio manual en minúsculas y payload QR completo también verifican.
   const first = H.verifyPass(registry, 'hx-abc123');
   assert.equal(first.ok, true);

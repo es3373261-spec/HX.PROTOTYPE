@@ -10,7 +10,9 @@ test('mapa usa Mapbox GL con fallback MapLibre, sin Leaflet', () => {
   const html = read('public/index.html');
   const app = read('public/app.js');
   assert.match(html, /api\.mapbox\.com\/mapbox-gl-js/);
-  assert.match(html, /maplibre-gl/);
+  assert.doesNotMatch(html, /maplibre-gl[^"']*\.(?:js|css)/);
+  assert.match(app, /loadMapLibre/);
+  assert.match(app, /maplibre-gl@4\.7\.1\/dist\/maplibre-gl\.js/);
   assert.match(html, /mapbox-config\.js/);
   assert.doesNotMatch(html + app, /leaflet/i);
   assert.match(app, /window\.mapboxgl/);

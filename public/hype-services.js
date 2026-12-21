@@ -292,6 +292,9 @@
       passes: [],
       staff: [],
       menuItems: [],
+      favorites: [],
+      driverProfile: {},
+      payoutSchedule: '',
       profile: { photo: '', birthday: '', phone: '', allergies: [] },
       termsVersion: input.termsVersion || '',
       termsAcceptedAt: input.termsVersion ? new Date().toISOString() : '',
@@ -305,7 +308,7 @@
     if (!account.lines[categoryId]) {
       account.lines[categoryId] = {
         categoryId, status: VERIFICATION_STATUS.DRAFT,
-        answers: {}, evidence: {}, declineReason: '', submittedAt: '', activatedAt: '', commissionPct: null
+        answers: {}, evidence: {}, evidenceFiles: {}, declineReason: '', submittedAt: '', activatedAt: '', commissionPct: null
       };
     }
     return { ok: true, line: account.lines[categoryId] };
@@ -324,11 +327,22 @@
     return { ok: true };
   }
 
-  function addLineEvidence(account, categoryId, field, fileName) {
+  function addLineEvidence(account, categoryId, field, fileName, fileInfo) {
     const line = account.lines[categoryId];
     if (!line) return { ok: false, error: 'Línea no encontrada' };
-    if (fileName) line.evidence[field] = fileName;
-    else delete line.evidence[field];
+    if (!line.evidenceFiles) line.evidenceFiles = {};
+    const info = typeof fileName === 'object' && fileName ? fileName : (fileInfo || null);
+    const name = info ? (info.name || info.fileName || '') : fileName;
+    if (name) {
+      line.evidence[field] = name;
+      if (info) line.evidenceFiles[field] = {
+        name, url: info.url || info.src || '', path: info.path || '',
+        kind: info.kind || '', uploadedAt: info.uploadedAt || new Date().toISOString()
+      };
+    } else {
+      delete line.evidence[field];
+      delete line.evidenceFiles[field];
+    }
     return { ok: true };
   }
 
@@ -467,12 +481,19 @@
   }
   function addMedia(account, categoryId, input) {
     const data = input || {};
-    if (!String(data.dataUrl || '').startsWith('data:image/')) return { ok: false, error: 'Selecciona una imagen válida' };
+    const src = data.url || data.src || data.dataUrl || '';
+    const kind = data.kind === 'video' ? 'video' : 'image';
+    const valid = kind === 'video'
+      ? /^https?:\/\//.test(src)
+      : (String(src).startsWith('data:image/') || /^https?:\/\//.test(src));
+    if (!valid) return { ok: false, error: 'Selecciona una imagen o video válido' };
     const list = mediaList(account, categoryId);
     if (list.length >= 12) return { ok: false, error: 'Máximo 12 fotos por categoría' };
     const media = {
-      id: 'med-' + Math.random().toString(36).slice(2, 9),
-      name: data.name || 'foto.jpg', dataUrl: data.dataUrl,
+      id: data.id || ('med-' + Math.random().toString(36).slice(2, 9)),
+      name: data.name || (kind === 'video' ? 'video.mp4' : 'foto.jpg'),
+      kind, src, url: /^https?:\/\//.test(src) ? src : '',
+      path: data.path || '', dataUrl: String(src).startsWith('data:image/') ? src : '',
       cover: list.length === 0
     };
     list.push(media);
@@ -541,6 +562,18 @@
     if (!Array.isArray(account.audit)) account.audit = [];
     if (!Array.isArray(account.staff)) account.staff = [];
     if (!Array.isArray(account.menuItems)) account.menuItems = [];
+    if (!Array.isArray(account.favorites)) account.favorites = [];
+    if (!account.driverProfile || typeof account.driverProfile !== 'object') account.driverProfile = {};
+    if (account.payoutSchedule == null) account.payoutSchedule = '';
+    for (const line of Object.values(account.lines)) {
+      if (!line.answers) line.answers = {};
+      if (!line.evidence) line.evidence = {};
+      if (!line.evidenceFiles) line.evidenceFiles = {};
+    }
+    for (const member of account.staff) {
+      if (!member.role) member.role = 'staff-escaneo';
+      if (member.active == null) member.active = true;
+    }
     return account;
   }
 
@@ -587,8 +620,9 @@
       lat: Number.isFinite(Number(data.lat)) && data.lat != null && data.lat !== '' ? Number(data.lat) : ((existing && existing.lat) ?? null),
       lng: Number.isFinite(Number(data.lng)) && data.lng != null && data.lng !== '' ? Number(data.lng) : ((existing && existing.lng) ?? null),
       media: (Array.isArray(data.media) ? data.media : []).slice(0, 6)
-        .filter(m => m && (m.kind === 'image' || m.kind === 'video') && m.src)
-        .map(m => ({ kind: m.kind, src: m.src, name: m.name || '' })),
+        .filter(m => m && (m.kind === 'image' || m.kind === 'video') && (m.src || m.url))
+        .map(m => ({ kind: m.kind, src: m.src || m.url, url: m.url || (String(m.src || '').startsWith('http') ? m.src : ''),
+          path: m.path || '', name: m.name || '' })),
       status: (existing && existing.status) || serviceStatusFor(account, data.categoryId),
       // price = precio a reportar del colaborador; la comisión la fija admin.
       commissionPct: existing && existing.commissionPct != null ? existing.commissionPct
@@ -793,8 +827,18 @@
     if (account.staff.some(st => (emailOk && st.email === email) || (waOk && st.whatsapp.replace(/\D/g, '') === whatsapp.replace(/\D/g, '')))) {
       return { ok: false, error: 'Esa persona ya está en tu staff' };
     }
+    const role = data.role === 'conductor-flotilla' ? 'conductor-flotilla' : 'staff-escaneo';
+    if (role === 'conductor-flotilla' && !emailOk) {
+      return { ok: false, error: 'El conductor de flotilla necesita correo para entrar con su cuenta' };
+    }
+    if (role === 'conductor-flotilla' && !String(data.unitId || data.vehicle || '').trim()) {
+      return { ok: false, error: 'Asigna una unidad al conductor de flotilla' };
+    }
     const member = { id: 'staff-' + Math.random().toString(36).slice(2, 9), name,
-      email: emailOk ? email : '', whatsapp: waOk ? whatsapp : '', role: 'staff-escaneo',
+      email: emailOk ? email : '', whatsapp: waOk ? whatsapp : '', role,
+      serviceType: ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO'].includes(data.serviceType) ? data.serviceType : 'HYPE GO',
+      unitId: String(data.unitId || '').trim(), vehicle: String(data.vehicle || '').trim(),
+      plates: String(data.plates || '').trim(), active: data.active !== false,
       createdAt: new Date().toISOString() };
     account.staff.push(member);
     return { ok: true, member };
@@ -860,8 +904,8 @@
           detail: a.dock || a.zone || a.venue || '',
           cap: a.capacity || '',
           zone: a.zone || '',
-          media: cover ? [{ kind: 'image', src: cover.dataUrl, name: cover.name }] : [],
-          cover: cover ? { kind: 'image', src: cover.dataUrl, name: cover.name } : null,
+          media: cover ? [{ kind: cover.kind || 'image', src: cover.url || cover.src || cover.dataUrl, url: cover.url || '', path: cover.path || '', name: cover.name }] : [],
+          cover: cover ? { kind: cover.kind || 'image', src: cover.url || cover.src || cover.dataUrl, url: cover.url || '', path: cover.path || '', name: cover.name } : null,
           status: VERIFICATION_STATUS.ACTIVE,
           menuItems: line.categoryId === 'mesas-clubes' ? publicMenuItems(account) : [],
           legacy: true
@@ -905,13 +949,15 @@
       uid: d.uid || d.id || '',
       name: d.name || 'Conductor HYPE TAXI',
       serviceType: ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO'].includes(d.serviceType) ? d.serviceType : 'HYPE GO',
-      lat: Number(d.lat), lng: Number(d.lng), updatedAt: Number(d.updatedAt)
+      lat: Number(d.lat), lng: Number(d.lng), updatedAt: Number(d.updatedAt),
+      fleetOwnerUid: d.fleetOwnerUid || '', unitId: d.unitId || '',
+      vehicle: d.vehicle || '', plates: d.plates || ''
     }));
   }
 
 
   // Viaje HYPE TAXI en tiempo real: estados y reglas puras (espejo de
-  // firestore.rules). Sin precios inventados: el viaje no lleva tarifa.
+  // firestore.rules). Sin precios inventados: tarifa real o por confirmar.
   const TRIP_STATUSES = ['SOLICITADO', 'EN_CAMINO', 'LLEGO', 'EN_VIAJE', 'COMPLETADO', 'CANCELADO'];
   const TRIP_TRANSITIONS = {
     SOLICITADO: ['EN_CAMINO', 'CANCELADO'],
@@ -943,6 +989,9 @@
   }
   function buildTripRequest(input) {
     const i = input || {};
+    const fareValue = i.fare != null ? Number(i.fare) : null;
+    const fare = fareValue > 0 ? Math.round(fareValue * 100) / 100 : null;
+    const commissionAmount = fare == null ? null : Math.round(fare * 5) / 100;
     const coord = (c) => (c && Number.isFinite(Number(c.lat)) && Number.isFinite(Number(c.lng)))
       ? { lat: Number(c.lat), lng: Number(c.lng) } : null;
     const origin = coord(i.originCoords), dest = coord(i.destCoords);
@@ -958,7 +1007,15 @@
       requestedDriverUid: String(i.requestedDriverUid || ''),
       driverUid: '', driverName: '', status: 'SOLICITADO',
       rejectedBy: [], driverLat: null, driverLng: null, driverLocationAt: 0,
-      passFolio: '', cancelReason: '', cancelledBy: '',
+      fare, commissionPct: 5, commissionAmount,
+      finalPrice: fare == null ? null : Math.round((fare + commissionAmount) * 100) / 100,
+      fareStatus: fare == null ? 'por-confirmar' : 'confirmado',
+      passFolio: '', qrVerifiedAt: 0, qrUsedAt: 0, qrAttempts: [],
+      arrivedAt: 0, noShowAt: 0, completedAt: 0,
+      explorerRatingByDriver: 0, driverRatingByExplorer: 0,
+      fleetOwnerUid: '', unitId: '', vehicle: '', plates: '',
+      cancelReason: '', cancelledBy: '',
+      requestExpiresAt: (i.now || Date.now()) + 15000,
       createdAt: i.now || Date.now(), updatedAt: i.now || Date.now()
     };
   }
@@ -986,7 +1043,8 @@
   }
 
   function passQrPayload(pass) {
-    return 'HYPE-WALLET|' + pass.folio + '|' + pass.serviceId + '|' + pass.ownerId;
+    return 'HYPE-WALLET|' + pass.folio + '|' + pass.serviceId + '|' + pass.ownerId
+      + (pass.tripId ? '|' + pass.tripId + '|' + (pass.ownerId || '') : '');
   }
 
   // Reserva → pase QR automático en la HYPE WALLET del explorador. El pase
@@ -1026,6 +1084,9 @@
       unit: card.unit || '',
       schedule: card.schedule || scheduleText(card),
       status: 'Activo',
+      decisionStatus: o.decisionStatus || (card.categoryId === 'movilidad' ? 'aceptada' : 'pendiente'),
+      decisionAt: '', decisionReason: '',
+      tripId: o.tripId || card.tripId || '',
       createdAt: o.now || new Date().toISOString(),
       usedAt: ''
     };
@@ -1054,7 +1115,7 @@
         price: bd.finalPrice, reportPrice: bd.reportPrice,
         commissionPct: bd.commissionPct, commissionAmount: bd.commissionAmount,
         finalPrice: bd.finalPrice
-      }, { paymentMethod: o.paymentMethod, now: o.now, random: o.random });
+      }, { paymentMethod: o.paymentMethod, now: o.now, random: o.random, decisionStatus: 'aceptada' });
       if (!res.ok) return { ok: false, error: res.error, passes };
       passes.push(res.pass);
     }
@@ -1082,13 +1143,15 @@
     const passes = issuedPasses(registry, ownerId);
     const byMethod = { efectivo: { count: 0, report: 0, final: 0 }, tarjeta: { count: 0, report: 0, final: 0 } };
     const byServiceMap = new Map();
-    let totalReport = 0, totalCommission = 0, totalFinal = 0, todayCount = 0;
+    let totalReport = 0, totalCommission = 0, totalFinal = 0, todayCount = 0, pendingCount = 0;
     for (const pass of passes) {
+      if (pass.decisionStatus === 'rechazada' || /cancel|rechaz/i.test(String(pass.status || ''))) continue;
+      if (sameLocalDay(pass.createdAt, now)) todayCount++;
+      if (pass.decisionStatus === 'pendiente') { pendingCount++; continue; }
       const report = Number(pass.reportPrice != null ? pass.reportPrice : pass.price) || 0;
       const commission = Number(pass.commissionAmount) || 0;
       const final = Number(pass.finalPrice != null ? pass.finalPrice : pass.price) || 0;
       totalReport += report; totalCommission += commission; totalFinal += final;
-      if (sameLocalDay(pass.createdAt, now)) todayCount++;
       const method = PAYMENT_METHODS.includes(pass.paymentMethod) ? pass.paymentMethod : 'tarjeta';
       byMethod[method].count++; byMethod[method].report += report; byMethod[method].final += final;
       const key = pass.name + '|' + pass.type;
@@ -1097,7 +1160,7 @@
     }
     const round2 = (n) => Math.round(n * 100) / 100;
     return {
-      passes, todayCount,
+      passes, todayCount, pendingCount,
       totalReport: round2(totalReport), totalCommission: round2(totalCommission),
       totalFinal: round2(totalFinal), net: round2(totalReport),
       byMethod, byService: [...byServiceMap.values()].sort((a, b) => b.count - a.count || b.report - a.report),
@@ -1113,6 +1176,10 @@
       ensureAccountShape(account);
       const pass = account.passes.find(p => p.folio === code);
       if (!pass) continue;
+      if (pass.decisionStatus === 'pendiente') return { ok: false, reason: 'pending', pass };
+      if (pass.decisionStatus === 'rechazada' || /cancel|rechaz/i.test(String(pass.status || ''))) {
+        return { ok: false, reason: 'cancelled', pass };
+      }
       if (pass.status === 'Usado') return { ok: false, reason: 'used', pass };
       pass.status = 'Usado';
       pass.usedAt = o.now || new Date().toISOString();
@@ -1526,6 +1593,40 @@
             accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
             title: entry.name + ' · horario por confirmar',
             detail: 'Apertura igual a cierre sin confirmar: puede ser 24 horas o un error de captura.' });
+        }
+      }
+    }
+    // Anomalías que también deben entrar a Pendientes ordenados.
+    for (const row of adminCollaborators(registry)) {
+      if (!adminRowMatches(row, f)) continue;
+      const acc = row.account;
+      for (const entry of row.entries) {
+        const categoryId = f.categoryId || f.category;
+        if (categoryId && categoryId !== 'todas' && entry.categoryId !== categoryId) continue;
+        if (f.zone && f.zone !== 'todas' && entry.zone !== f.zone && entry.zone !== 'Todo Acapulco') continue;
+        if (entry.kind === 'service' && entry.service && !(Number(entry.service.price) > 0)) {
+          alerts.push({ id: 'zero-price:' + entry.key, kind: 'anomalia', entryKey: entry.key,
+            accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+            title: entry.name + ' · precio cero o faltante',
+            detail: 'El precio a reportar debe ser mayor a $0 MXN.' });
+        }
+        if (entry.kind === 'service' && entry.service && !(entry.service.media || []).length
+            && !((acc.media || {})[entry.categoryId] || []).length && entry.status !== VERIFICATION_STATUS.DRAFT) {
+          alerts.push({ id: 'service-photos:' + entry.key, kind: 'anomalia', entryKey: entry.key,
+            accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+            title: entry.name + ' · fotos faltantes',
+            detail: 'No hay fotos del servicio ni de la galería.' });
+        }
+        if (entry.kind === 'line') {
+          const files = entry.line.evidenceFiles || {};
+          const hidden = Object.entries(entry.line.evidence || {})
+            .filter(([field, fileName]) => fileName && !(files[field] && (files[field].url || files[field].dataUrl)));
+          if (hidden.length && entry.status !== VERIFICATION_STATUS.DRAFT) {
+            alerts.push({ id: 'evidence-hidden:' + entry.key, kind: 'anomalia', entryKey: entry.key,
+              accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+              title: entry.name + ' · evidencia no visible',
+              detail: 'Archivo registrado sin vista previa en la nube: ' + hidden.map(([, name]) => name).join(', ') + '.' });
+          }
         }
       }
     }

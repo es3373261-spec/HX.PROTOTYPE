@@ -1,0 +1,45 @@
+rules_version = '2';
+// HX.PROTOTYPE — Firebase Storage cerrado por defecto.
+// private/{uid}/...: evidencia/documentos, solo dueño o admin One By Pro.
+// public/{uid}/...: fotos/videos de oferta; lectura pública solo si el
+// colaborador tiene línea activa en Firestore y el archivo declara
+// visibilidad pública. La escritura siempre es del dueño o admin.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() &&
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+    }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function allyHasActiveLine(uid) {
+      return firestore.exists(/databases/(default)/documents/allies/$(uid)) &&
+        firestore.get(/databases/(default)/documents/allies/$(uid)).data.get('tieneLineaActiva', false) == true;
+    }
+    function validUpload(uid, visibility) {
+      return (isOwner(uid) || isAdmin())
+        && request.resource.size < 50 * 1024 * 1024
+        && request.resource.contentType.matches('(image|video|application/pdf).*')
+        && request.resource.metadata.get('ownerUid', '') == uid
+        && request.resource.metadata.get('visibility', '') == visibility;
+    }
+
+    match /private/{uid}/{allPaths=**} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if validUpload(uid, 'private');
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
+    match /public/{uid}/{allPaths=**} {
+      allow read: if isOwner(uid) || isAdmin()
+                  || (resource.metadata.get('visibility', '') == 'public'
+                      && allyHasActiveLine(uid));
+      allow create, update: if validUpload(uid, 'public');
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -68,9 +68,10 @@ test('analítica real: reservas de hoy, desglose por método y lo más reservado
   assert.equal(empty.totalReport, 0);
   assert.deepEqual(empty.byService, []);
   const card = H.publicServiceCards(registry)[0];
-  H.createPass(registry, 'exp1', card, { paymentMethod: 'efectivo' });
-  H.createPass(registry, 'exp1', card, { paymentMethod: 'tarjeta' });
+  const p1 = H.createPass(registry, 'exp1', card, { paymentMethod: 'efectivo' }).pass;
+  const p2 = H.createPass(registry, 'exp1', card, { paymentMethod: 'tarjeta' }).pass;
   const old = H.createPass(registry, 'exp1', card, { paymentMethod: 'tarjeta' }).pass;
+  [p1, p2, old].forEach(pass => { pass.decisionStatus = 'aceptada'; });
   old.createdAt = '2026-11-01T12:00:00';
   const a = H.collaboratorAnalytics(registry, 'owner1');
   assert.equal(a.todayCount, 2);

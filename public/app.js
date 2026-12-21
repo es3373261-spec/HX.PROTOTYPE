@@ -193,6 +193,45 @@
       window.history.replaceState(null, '', window.location.pathname + qs);
     }
     const escHtml = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const F = window.HXFeatures;
+    function loadJson(key, fallback) {
+      try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+      catch (_) { return fallback; }
+    }
+    function saveJson(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {}
+    }
+    function funnelSessionId() {
+      let id = '';
+      try { id = localStorage.getItem('hx_funnel_session') || ''; } catch (_) {}
+      if (!id) {
+        id = 'ses-' + Math.random().toString(36).slice(2, 12);
+        try { localStorage.setItem('hx_funnel_session', id); } catch (_) {}
+      }
+      return id;
+    }
+    function trackFunnel(type, data) {
+      if (!F) return;
+      const event = F.sanitizeFunnelEvent({
+        ...(data || {}), type, sessionId: funnelSessionId(),
+        accountUid: state.cloudUser ? state.cloudUser.uid : (state.session ? state.session.accountId : '')
+      });
+      if (!event) return;
+      const events = loadJson('hx_funnel_events_v1', []);
+      events.push(event);
+      saveJson('hx_funnel_events_v1', events.slice(-500));
+      if (state.cloudEnabled && state.cloudUser && window.HXCloud) {
+        window.HXCloud.cloud.recordFunnelEvent(event);
+      }
+    }
+    function cacheOfflineSnapshot() {
+      saveJson('hx_offline_snapshot_v1', {
+        at: new Date().toISOString(),
+        registry: state.partnerRegistry,
+        myTrips: state.myTrips || [], driverTrips: state.driverTrips || [],
+        driverLocations: state.driverLocations || []
+      });
+    }
     function loadPartnerRegistry() {
       try {
         const raw = localStorage.getItem('hx_partner_registry_v3');
@@ -205,6 +244,8 @@
     }
     function savePartnerRegistry() {
       try { localStorage.setItem('hx_partner_registry_v3', JSON.stringify(state.partnerRegistry)); } catch (_) {}
+      cacheOfflineSnapshot();
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) state.cloudStatus = 'sin-senal';
       // Con Firebase conectado, cada cambio se sube a la nube (debounce).
       // Solo se sube tras cargar la nube en esta sesión: un registro local
       // viejo nunca sobrescribe lo validado. Admin sube solo cuentas que
@@ -218,10 +259,20 @@
     function cloudStatusText() {
       if (!state.cloudEnabled) return 'Modo local: tus cambios viven en este dispositivo. Falta conectar Firebase para verlos en cualquier lugar.';
       if (!state.cloudUser) return 'Nube activa: inicia sesión y tus cambios se conservan en cualquier dispositivo.';
-      if (state.cloudStatus === 'guardando') return 'Guardando en la nube…';
-      if (state.cloudStatus === 'sin-conexion') return 'Sin conexión: se guardará en la nube al volver la señal.';
-      if (state.cloudStatus === 'guardado') return 'Guardado en la nube · disponible en cualquier dispositivo.';
-      return 'Conectando con la nube…';
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return F.connectionLabel('sin-senal');
+      return F.connectionLabel(state.cloudStatus);
+    }
+    function cloudStatusHtml() {
+      const retry = state.cloudStatus === 'error-guardado'
+        ? '<button type="button" data-cloud-retry class="px-4 py-2 rounded-full lg-pill-active font-bold shrink-0">Reintentar</button>' : '';
+      return `<div class="hx-connection-status lg-float-card" role="status"><span class="flex-1">${escHtml(cloudStatusText())}${state.cloudNotice ? ' ' + escHtml(state.cloudNotice) : ''}</span>${retry}</div>`;
+    }
+    async function retryCloudSave() {
+      if (window.HXCloud && window.HXCloud.cloud.retrySave) {
+        const res = await window.HXCloud.cloud.retrySave();
+        state.cloudStatus = res.ok ? 'guardado' : (navigator.onLine === false ? 'sin-senal' : 'error-guardado');
+      }
+      renderAfterPhone();
     }
     async function cloudSignOut() {
       await stopDriverMode();
@@ -237,20 +288,70 @@
       return acc && acc.lines ? acc.lines['movilidad'] || null : null;
     }
     function driverServiceTypeOf(acc) {
-      const svc = (acc.services || []).find(s => s.categoryId === 'movilidad'
+      if (state.fleetAssignment && state.fleetAssignment.role === 'conductor-flotilla') {
+        return state.fleetAssignment.serviceType || 'HYPE GO';
+      }
+      const svc = (acc && acc.services || []).find(s => s.categoryId === 'movilidad'
         && ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO'].includes(s.type));
       return svc ? svc.type : 'HYPE GO';
+    }
+    function hasDriverAccess(acc) {
+      return !!(acc && (driverLineOf(acc)
+        || (state.fleetAssignment && state.fleetAssignment.role === 'conductor-flotilla' && state.fleetAssignment.active !== false)));
+    }
+    function isFleetWorkerOnly(acc) {
+      return !!(state.fleetAssignment && state.fleetAssignment.role === 'conductor-flotilla'
+        && !(acc && (Object.keys(acc.lines || {}).length || (acc.services || []).length)));
+    }
+    function driverFareFor(acc, serviceType) {
+      const type = serviceType || driverServiceTypeOf(acc);
+      const own = (acc && acc.services || []).find(s => s.categoryId === 'movilidad'
+        && s.type === type && s.status === 'ACTIVE' && Number(s.price) > 0);
+      if (own) return Number(own.price);
+      if (state.fleetAssignment && state.fleetAssignment.ownerUid) {
+        const owner = state.partnerRegistry.find(a => a.id === state.fleetAssignment.ownerUid);
+        const svc = (owner && owner.services || []).find(s => s.categoryId === 'movilidad'
+          && s.type === type && s.status === 'ACTIVE' && Number(s.price) > 0);
+        if (svc) return Number(svc.price);
+      }
+      return null;
+    }
+    function taxiFareForRequest(selectedDriver) {
+      const cards = window.HypeServices.publicServiceCards(state.partnerRegistry)
+        .filter(c => c.categoryId === 'movilidad' && c.type === state.taxiType && Number(c.reportPrice) > 0);
+      const card = selectedDriver
+        ? cards.find(c => c.ownerId === selectedDriver.uid || c.ownerId === selectedDriver.fleetOwnerUid)
+        : (cards.length === 1 ? cards[0] : null);
+      return card ? Number(card.reportPrice) : null;
+    }
+    function fareBreakdownHtml(fare, compact) {
+      const b = F.taxiFareBreakdown(fare);
+      if (b.fare == null) {
+        return `<div class="lg-fab rounded-2xl p-3 space-y-1"><div class="font-bold">Precio por confirmar</div><div class="lg-muted">Todavía no hay una tarifa real publicada para este viaje. No se inventa un precio: el conductor debe confirmarla antes de iniciar.</div></div>`;
+      }
+      return `<div class="lg-fab rounded-2xl p-3 space-y-1">
+        <div class="flex justify-between gap-2"><span>Tarifa del conductor</span><strong>${moneyMXN(b.fare)}</strong></div>
+        <div class="flex justify-between gap-2"><span>Comisión Hype 5%</span><strong>${moneyMXN(b.commissionAmount)}</strong></div>
+        <div class="flex justify-between gap-2 font-bold"><span>Precio final</span><strong>${moneyMXN(b.finalPrice)}</strong></div>
+        ${compact ? '' : '<div class="lg-muted">El conductor recibe íntegra su tarifa; la comisión se suma encima.</div>'}
+      </div>`;
     }
     async function publishDriverPosition(acc, coords) {
       state.driverCoords = coords;
       if (!state.cloudEnabled || !state.cloudUser || !window.HXCloud) return;
       const line = driverLineOf(acc);
       try {
+        const fleet = state.fleetAssignment;
         await window.HXCloud.cloud.publishDriverLocation({
           name: acc.name || 'Conductor HYPE TAXI',
           serviceType: driverServiceTypeOf(acc),
           lat: coords.lat, lng: coords.lng,
-          publicVisible: !!line && line.status === 'ACTIVE'
+          publicVisible: (!!line && line.status === 'ACTIVE')
+            || !!(fleet && fleet.role === 'conductor-flotilla' && fleet.active !== false),
+          fleetOwnerUid: fleet ? fleet.ownerUid || '' : '',
+          unitId: fleet ? fleet.unitId || '' : (acc.driverProfile && acc.driverProfile.unitId) || '',
+          vehicle: fleet ? fleet.vehicle || '' : (acc.driverProfile && acc.driverProfile.vehicle) || '',
+          plates: fleet ? fleet.plates || '' : (acc.driverProfile && acc.driverProfile.plates) || ''
         });
       } catch (_) { state.driverError = 'No se pudo publicar tu ubicación. Revisa tu conexión.'; }
       const active = driverActiveTrip();
@@ -315,24 +416,23 @@
       return (state.driverTrips || []).find(t => t.driverUid === uid
         && ['EN_CAMINO', 'LLEGO', 'EN_VIAJE'].includes(t.status)) || null;
     }
-    function tripStatusLabel(t) {
-      return { SOLICITADO: 'Buscando conductor', EN_CAMINO: 'Tu taxi viene en camino',
-        LLEGO: 'Tu taxi llegó', EN_VIAJE: 'Viaje en curso',
-        COMPLETADO: 'Viaje completado', CANCELADO: 'Viaje cancelado' }[t.status] || t.status;
-    }
+    function tripStatusLabel(t) { return F.tripStatusLabel(t && t.status); }
     function ensureTripPass(trip) {
       // Pase QR en HYPE WALLET al aceptar, una sola vez por viaje.
       if (!trip || !trip.driverUid || trip.status === 'CANCELADO') return;
       const acc = currentAccount();
       if (!acc || acc.id !== trip.explorerUid) return;
       if ((acc.passes || []).some(p => p.tripId === trip.id)) return;
+      const fare = F.taxiFareBreakdown(trip.fare);
       const res = window.HypeServices.createPass(state.partnerRegistry, acc.id, {
         id: 'trip:' + trip.id, ownerId: trip.driverUid,
         name: 'HYPE TAXI · ' + trip.serviceType, type: trip.serviceType,
         categoryId: 'movilidad', categoryTitle: 'HYPE TAXI', unit: 'viaje',
         schedule: trip.originText + ' → ' + trip.destText,
-        status: 'ACTIVE', price: null
-      }, { paymentMethod: 'efectivo' });
+        status: 'ACTIVE', price: fare.finalPrice, finalPrice: fare.finalPrice,
+        reportPrice: fare.fare, commissionPct: 5, commissionAmount: fare.commissionAmount
+      }, { paymentMethod: 'efectivo', folio: trip.passFolio || undefined,
+        decisionStatus: 'aceptada', tripId: trip.id });
       if (res.ok) { res.pass.tripId = trip.id; savePartnerRegistry(); }
     }
     function setupTripSubscriptions(acc) {
@@ -345,9 +445,25 @@
         const before = JSON.stringify(state.myTrips);
         state.myTrips = rows;
         rows.forEach(ensureTripPass);
-        if (JSON.stringify(rows) !== before && state.screen === 'home') renderAfterPhone();
+        cacheOfflineSnapshot();
+        if (JSON.stringify(rows) !== before && ['home', 'account', 'partner-dashboard'].includes(state.screen)) renderAfterPhone();
       }));
-      if (acc && driverLineOf(acc)) {
+      if (cloud.subscribeMyPasses) tripUnsubs.push(cloud.subscribeMyPasses((rows) => {
+        const account = currentAccount();
+        if (account) {
+          account.passes = window.HXCloud.mergePasses(account.passes || [], rows, account.id);
+          savePartnerRegistry();
+          if (['home', 'account'].includes(state.screen)) renderAfterPhone();
+        }
+      }));
+      if (cloud.subscribeIssuedPasses) tripUnsubs.push(cloud.subscribeIssuedPasses((rows) => {
+        syncIssuedIntoRegistry(state.cloudUser.uid, rows);
+        const pending = rows.filter(pass => pass.decisionStatus === 'pendiente');
+        if (pending.length) state.dashNotice = 'Tienes ' + pending.length + ' reserva(s) pendiente(s) de aceptación.';
+        cacheOfflineSnapshot();
+        if (state.screen === 'partner-dashboard') renderAfterPhone();
+      }));
+      if (acc && hasDriverAccess(acc)) {
         tripUnsubs.push(cloud.subscribeDriverTrips(driverServiceTypeOf(acc), (rows) => {
           const fresh = rows.filter(t => t.status === 'SOLICITADO'
             && !(t.rejectedBy || []).includes(state.cloudUser.uid)
@@ -357,7 +473,9 @@
           if (fresh.length && state.driverOnline) {
             state.tripNotice = 'Nueva solicitud de viaje ' + fresh[0].serviceType + ': '
               + fresh[0].originText + ' → ' + fresh[0].destText;
+            state.driverSection = 'conductor';
           }
+          cacheOfflineSnapshot();
           if (state.screen === 'partner-dashboard' || state.screen === 'home') renderAfterPhone();
         }));
       }
@@ -372,9 +490,10 @@
       try {
         const selected = window.HypeServices.driverPins(state.driverLocations)
           .find(d => d.id === state.selectedDriverId);
+        const fare = taxiFareForRequest(selected);
         const trip = window.HypeServices.buildTripRequest({
           explorerUid: state.cloudUser.uid, explorerName: acc.name,
-          serviceType: state.taxiType,
+          serviceType: state.taxiType, fare,
           originText: state.taxiOrigin.trim() || 'Mi ubicación',
           destText: state.taxiDest.trim(),
           originCoords: state.taxiOriginCoords || (state.usingLiveGps ? state.userCoords : null),
@@ -385,6 +504,7 @@
         const res = await window.HXCloud.cloud.createTrip(trip);
         if (!res.ok) throw new Error('create');
         state.quickTaxiSheet = false; state.taxiMarking = '';
+        trackFunnel('reserva', { categoryId: 'movilidad', serviceId: state.taxiType });
         state.tripNotice = selected
           ? 'Solicitud enviada a ' + selected.name + '.'
           : 'Solicitud enviada a conductores ' + state.taxiType + ' en línea.';
@@ -472,7 +592,15 @@
       driverCoords: null,
       driverLocations: [],
       selectedDriverId: '',
-      myTrips: [], driverTrips: [], tripNotice: '', tripBusy: false,
+      myTrips: loadJson('hx_offline_snapshot_v1', {}).myTrips || [],
+      driverTrips: loadJson('hx_offline_snapshot_v1', {}).driverTrips || [],
+      tripNotice: '', tripBusy: false,
+      fleetAssignment: null, driverSection: 'conductor', driverShell: false,
+      driverQrCameraOpen: false, driverQrMessage: '', driverQrManual: '',
+      completedTripId: '', auraResults: [], auraQuery: '',
+      modeHintDismissed: (() => { try { return localStorage.getItem('hx_mode_hint_dismissed') === '1'; } catch (_) { return false; } })(),
+      staffRole: 'staff-escaneo', staffServiceType: 'HYPE GO',
+      notificationNotice: '', funnelCloudEvents: [], repeatPending: false,
       picker: null,
       authPrefill: null,
       adminSection: 'pendientes',
@@ -595,10 +723,14 @@
       return n == null ? 'Precio por confirmar' : '$' + Number(n).toLocaleString('es-MX') + ' MXN';
     }
 
-    function hxStatusLabel(status) {
-      return window.HypeServices.adminStatusLabel
-        ? window.HypeServices.adminStatusLabel(status)
-        : ({ DRAFT: 'BORRADOR', PENDING_REVIEW: 'EN REVISIÓN', ACTIVE: 'ACTIVO', SUSPENDED: 'PAUSADO' }[status] || status);
+    function hxStatusLabel(status) { return F.statusLabel(status); }
+    function modeHintHtml() {
+      const hint = F.modeHint(hxAccountModes(), state.modeHintDismissed);
+      if (!hint) return '';
+      return `<div class="hx-mode-hint lg-float-island" role="status">
+        <span class="flex-1"><strong>${escHtml(hint.title)}</strong>${escHtml(hint.text)}</span>
+        <button type="button" data-mode-hint-dismiss class="lg-pill-active">Entendido</button>
+      </div>`;
     }
     function hxBottomNavHtml(items, active) {
       return `<nav class="hx-bottom-nav" aria-label="Navegación principal">${items.map(item => `
@@ -620,13 +752,13 @@
         ];
       }
       const isCollab = acc && (Object.keys(acc.lines || {}).length > 0 || (acc.services || []).length > 0);
-      if (!isCollab) return [];
-      const inCollab = ['partner-dashboard', 'partner-interview'].includes(state.screen)
-        || (state.screen === 'account' && (state.accountViewMode || 'Colaborador') === 'Colaborador');
-      return [
-        { id: 'explorer', label: 'Explorador', active: !inCollab },
-        { id: 'collaborator', label: 'Colaborador', active: inCollab }
-      ];
+      const modes = [{ id: 'explorer', label: 'Explorador',
+        active: state.screen === 'home' || (state.screen === 'account' && state.accountViewMode === 'Explorador') }];
+      if (isCollab) modes.push({ id: 'collaborator', label: 'Colaborador',
+        active: ['partner-dashboard', 'partner-interview'].includes(state.screen) && !state.driverShell });
+      if (hasDriverAccess(acc)) modes.push({ id: 'driver', label: 'Conductor',
+        active: state.screen === 'partner-dashboard' && state.driverShell });
+      return modes.length > 1 ? modes : [];
     }
     function hxProfileHtml(btnClass, menuAlign) {
       const acc = currentAccount();
@@ -656,6 +788,14 @@
           { id: 'admin:pendientes', icon: 'bell', label: 'Pendientes', badge: pending || '' }
         ].map(x => ({ ...x, activeId: x.id.slice(6) })) };
       }
+      if (state.screen === 'partner-dashboard' && (state.driverShell || state.dashModule === 'conductor' || isFleetWorkerOnly(acc))) {
+        return { active: state.driverSection || 'conductor', items: [
+          { id: 'driver:conductor', icon: 'taxi', label: 'Conductor', activeId: 'conductor' },
+          { id: 'driver:viajes', icon: 'calendar', label: 'Viajes', activeId: 'viajes' },
+          { id: 'driver:ganancias', icon: 'trend', label: 'Ganancias', activeId: 'ganancias' },
+          { id: 'driver:mis-datos', icon: 'user', label: 'Mis datos', activeId: 'mis-datos' }
+        ] };
+      }
       if (state.screen === 'partner-dashboard' || state.screen === 'partner-interview') {
         const items = [
           { id: 'collab:panel', icon: 'chart', label: 'Panel' },
@@ -666,7 +806,7 @@
         ];
         if (acc && acc.lines['mesas-clubes']) items.push({ id: 'collab:menu', icon: 'utensils', label: 'Menú' });
         items.push({ id: 'collab:staff', icon: 'scan', label: 'Staff' });
-        if (acc && acc.lines['movilidad']) items.push({ id: 'collab:conductor', icon: 'taxi', label: 'Conductor' });
+        if (hasDriverAccess(acc)) items.push({ id: 'collab:conductor', icon: 'taxi', label: 'Conductor' });
         const active = state.screen === 'partner-interview' ? 'aura' : (state.dashModule || 'panel');
         return { active, items: items.map(x => ({ ...x, activeId: x.id.slice(7) })) };
       }
@@ -713,8 +853,18 @@
         if (state.screen !== 'admin-review') setScreen('admin-review'); else renderAfterPhone();
         return;
       }
+      if (mode === 'driver') {
+        state.driverShell = true;
+        state.driverSection = dest;
+        state.dashModule = 'conductor';
+        state.accountMode = 'aliado';
+        if (state.screen !== 'partner-dashboard') setScreen('partner-dashboard'); else renderAfterPhone();
+        return;
+      }
       if (mode === 'collab') {
         if (dest === 'aura') { setScreen('partner-interview'); return; }
+        state.driverShell = dest === 'conductor';
+        if (dest === 'conductor') state.driverSection = 'conductor';
         state.dashModule = dest === 'panel' ? '' : dest;
         state.accountMode = 'aliado';
         if (state.screen !== 'partner-dashboard') setScreen('partner-dashboard'); else renderAfterPhone();
@@ -727,6 +877,7 @@
         return;
       }
       // Explorador
+      state.driverShell = false;
       if (dest === 'cuenta') { state.hxDrawerOpen = false; state.walletOpen = false; state.quickTaxiSheet = false; setScreen('account'); return; }
       if (dest === 'acceso') { state.authIntent = 'explorer'; setScreen('auth'); return; }
       state.homeNav = dest === 'servicios' ? 'Servicios' : dest === 'wallet' ? 'HYPE WALLET' : dest === 'taxi' ? 'Taxi' : 'Explorar';
@@ -752,7 +903,17 @@
         const mode = b.dataset.profileMode;
         state.modeMenuOpen = false;
         if (mode === 'admin' && state.cloudIsAdmin) { setScreen('admin-review'); return; }
+        if (mode === 'driver') {
+          state.driverShell = true;
+          state.driverSection = 'mis-datos';
+          state.dashModule = 'conductor';
+          state.accountMode = 'aliado';
+          setupTripSubscriptions(currentAccount());
+          setScreen('partner-dashboard');
+          return;
+        }
         if (mode === 'collaborator') {
+          state.driverShell = false;
           const acc = currentAccount();
           const hasActive = acc && (Object.values(acc.lines || {}).some(l => l.status === 'ACTIVE') || (acc.services || []).some(svc => svc.status === 'ACTIVE'));
           state.accountViewMode = 'Colaborador';
@@ -760,6 +921,7 @@
           setScreen(hasActive || (acc && acc.services.length) ? 'partner-dashboard' : 'partner-interview');
           return;
         }
+        state.driverShell = false;
         state.accountViewMode = 'Explorador';
         state.accountMode = 'explorador';
         if (state.screen === 'admin-review') adminReturnToExplorer();
@@ -769,11 +931,14 @@
 
     function svcCardHtml(card, mode) {
       const cover = card.cover || (card.media && card.media[0]);
-      const media = cover
+      const coverSrc = cover ? (cover.url || cover.src || cover.dataUrl || '') : '';
+      const media = cover && coverSrc
         ? (cover.kind === 'video'
-            ? `<video src="${cover.src}" muted playsinline preload="metadata"></video>`
-            : `<img src="${cover.src}" alt="" />`)
+            ? `<video src="${escHtml(coverSrc)}" muted playsinline preload="metadata"></video>`
+            : `<img src="${escHtml(coverSrc)}" alt="" />`)
         : ic(OPTION_ICONS[card.type] || 'sparkles', 'w-11 h-11');
+      const accForFav = currentAccount();
+      const isFavorite = !!(accForFav && (accForFav.favorites || []).includes(card.id));
       const stateBadge = mode === 'owner'
         ? `<span class="svc-state ${card.status === 'ACTIVE' ? '' : card.status === 'PENDING_REVIEW' ? 'review' : 'paused'}">${card.status === 'ACTIVE' ? 'Activo' : card.status === 'PENDING_REVIEW' ? 'En revisión' : card.status === 'SUSPENDED' ? 'Pausado' : 'Borrador'}</span>`
         : '';
@@ -789,7 +954,10 @@
              <button data-toggle-service="${card.id}" class="toggle-service-btn px-3.5 py-2 rounded-full lg-fab font-bold">${card.status === 'SUSPENDED' ? 'Activar' : 'Pausar'}</button>
              <button data-delete-service="${card.id}" class="delete-service-btn px-3.5 py-2 rounded-full lg-fab font-bold">Eliminar</button>
            </div>`)
-        : `<button data-reserve-card="${escHtml(card.id)}" class="reserve-card-btn w-full py-2.5 rounded-full lg-pill-active font-bold">Reservar · pase QR</button>`;
+        : `<div class="grid grid-cols-[1fr_auto] gap-2">
+             <button data-reserve-card="${escHtml(card.id)}" class="reserve-card-btn py-2.5 rounded-full lg-pill-active font-bold">Reservar · pase QR</button>
+             <button data-favorite-card="${escHtml(card.id)}" aria-pressed="${isFavorite}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Guardar en favoritos'}" class="hx-favorite-btn px-4 py-2.5 rounded-full lg-fab font-bold inline-flex items-center gap-1.5">${ic('heart', 'w-4 h-4')}${isFavorite ? 'Favorito' : 'Favorito'}</button>
+           </div>`;
       const priceHtml = mode === 'owner'
         ? (card.reportPrice == null
           ? `<div class="font-bold text-sm">Precio a reportar: por definir</div><div class="lg-muted">Comisión Hype ${card.commissionPct}% · el precio final se calcula al publicar tu precio.</div>`
@@ -816,17 +984,41 @@
       </article>`;
     }
     function passCardHtml(pass) {
+      const canRepeat = pass.categoryId !== 'movilidad'
+        && H.publicServiceCards(state.partnerRegistry).some(c => c.id === pass.serviceId);
       return `<article class="lg-float-card rounded-3xl p-4 text-center space-y-1.5">
         <div class="font-bold text-sm">${escHtml(pass.name)}</div>
         <div class="lg-muted">${escHtml(pass.type)} · ${escHtml(pass.schedule || '')}<br>${moneyMXN(pass.finalPrice != null ? pass.finalPrice : pass.price)}${pass.unit ? ' ' + escHtml(pass.unit) : ''} · Pago: ${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'}</div>
+        ${pass.categoryId === 'movilidad' ? fareBreakdownHtml(pass.reportPrice, true) : ''}
         <div class="pass-qr-box"><div class="pass-qr-code" data-qr-payload="${escHtml(H.passQrPayload(pass))}"></div></div>
         <div class="font-bold tracking-[0.14em]">${escHtml(pass.folio)}</div>
-        <div><span class="lg-pill px-3 py-1 rounded-full font-bold">${escHtml(pass.status)}</span></div>
-        <div class="lg-muted">Muestra este QR al llegar. El colaborador lo escanea para verificar tu acceso.</div>
+        <div><span class="lg-pill px-3 py-1 rounded-full font-bold">${escHtml(F.passStatusLabel(pass))}</span></div>
+        <div class="lg-muted">${pass.decisionStatus === 'pendiente'
+          ? 'El colaborador aún debe aceptar tu reserva. Te avisaremos aquí cuando cambie el estado.'
+          : pass.decisionStatus === 'rechazada'
+            ? 'Esta reserva fue rechazada y el pase no da acceso.'
+            : 'Muestra este QR al llegar. El colaborador lo escanea para verificar tu acceso.'}</div>
+        ${canRepeat ? `<button data-repeat-pass="${escHtml(pass.folio)}" class="w-full py-2.5 rounded-full lg-fab font-bold">Reservar otra vez</button>` : ''}
       </article>`;
     }
+    let qrCodePromise = null;
+    function loadQrCode() {
+      if (window.QRCode) return Promise.resolve(window.QRCode);
+      if (!qrCodePromise) {
+        qrCodePromise = new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+          script.onload = () => window.QRCode ? resolve(window.QRCode) : reject(new Error('qr-load'));
+          script.onerror = () => reject(new Error('qr-load'));
+          document.head.appendChild(script);
+        }).catch(() => null);
+      }
+      return qrCodePromise;
+    }
     function renderQrCodes(root) {
-      (root || document).querySelectorAll('.pass-qr-code').forEach(el => {
+      const els = [...(root || document).querySelectorAll('.pass-qr-code')];
+      if (!els.length) return;
+      const paint = () => els.forEach(el => {
         if (el.dataset.qrDone) return;
         el.dataset.qrDone = '1';
         if (window.QRCode) {
@@ -837,6 +1029,8 @@
         }
         el.innerHTML = '<div class="font-bold" style="color:#111">' + escHtml(el.dataset.qrPayload.split('|')[1] || '') + '</div>';
       });
+      if (window.QRCode) paint();
+      else loadQrCode().then(paint);
     }
     function reserveCardById(cardId) {
       const acc = currentAccount();
@@ -849,6 +1043,7 @@
         return;
       }
       // Primero elige cómo pagar; el pase QR se crea al confirmar.
+      trackFunnel('busca', { categoryId: card.categoryId, serviceId: card.id, resultCount: 1 });
       state.pendingReserveCardId = cardId;
       state.hxDrawerOpen = false; state.quickTaxiSheet = false; state.walletOpen = false;
       if (state.screen !== 'home') setScreen('home'); else renderAfterPhone();
@@ -860,9 +1055,13 @@
       const res = H.createPass(state.partnerRegistry, acc.id, card, { paymentMethod: state.payMethod });
       if (!res.ok) { state.searchFeedback = res.error; state.pendingReserveCardId = ''; renderAfterPhone(); return; }
       savePartnerRegistry();
+      trackFunnel('reserva', { categoryId: card.categoryId, serviceId: card.id });
+      trackFunnel('paga', { categoryId: card.categoryId, serviceId: card.id, paymentMethod: state.payMethod });
+      if (state.repeatPending) trackFunnel('repite', { categoryId: card.categoryId, serviceId: card.id });
+      state.repeatPending = false;
       state.pendingReserveCardId = '';
       state.walletOpen = true; state.homeNav = 'HYPE WALLET';
-      state.searchFeedback = 'Pase creado para ' + card.name + ' · ' + res.pass.folio + ' en tu HYPE WALLET · Pago: ' + (state.payMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta');
+      state.searchFeedback = 'Reserva enviada para ' + card.name + ' · ' + res.pass.folio + ' en tu HYPE WALLET · Pago: ' + (state.payMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta') + ' · Pendiente de aceptación del colaborador.';
       renderAfterPhone();
     }
     function paymentSheetHtml() {
@@ -894,6 +1093,398 @@
     function bindReserveButtons(root) {
       root.querySelectorAll('.reserve-card-btn').forEach(b =>
         b.addEventListener('click', () => reserveCardById(b.dataset.reserveCard)));
+      bindFeatureButtons(root);
+    }
+    function bindFeatureButtons(root) {
+      (root || document).querySelectorAll('[data-favorite-card]').forEach(b => {
+        if (b.dataset.boundFavorite) return;
+        b.dataset.boundFavorite = '1';
+        b.addEventListener('click', () => {
+          const acc = currentAccount();
+          const card = H.publicServiceCards(state.partnerRegistry).find(c => c.id === b.dataset.favoriteCard);
+          if (!acc) {
+            state.intent = card ? 'Guardar ' + card.name + ' en favoritos' : 'Guardar favoritos';
+            state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); return;
+          }
+          acc.favorites = F.toggleFavorite(acc.favorites || [], b.dataset.favoriteCard);
+          savePartnerRegistry(); renderAfterPhone();
+        });
+      });
+      (root || document).querySelectorAll('[data-repeat-pass]').forEach(b => {
+        if (b.dataset.boundRepeat) return;
+        b.dataset.boundRepeat = '1';
+        b.addEventListener('click', () => {
+          const acc = currentAccount();
+          const pass = acc && (acc.passes || []).find(p => p.folio === b.dataset.repeatPass);
+          const card = pass && H.publicServiceCards(state.partnerRegistry).find(c => c.id === pass.serviceId);
+          if (!card) { state.searchFeedback = 'Ese servicio ya no está activo; no se creó una nueva reserva.'; renderAfterPhone(); return; }
+          state.repeatPending = true;
+          reserveCardById(card.id);
+        });
+      });
+      (root || document).querySelectorAll('[data-cloud-retry]').forEach(b => {
+        if (b.dataset.boundRetry) return;
+        b.dataset.boundRetry = '1';
+        b.addEventListener('click', retryCloudSave);
+      });
+      (root || document).querySelectorAll('[data-mode-hint-dismiss]').forEach(b => {
+        if (b.dataset.boundHint) return;
+        b.dataset.boundHint = '1';
+        b.addEventListener('click', () => {
+          state.modeHintDismissed = true;
+          try { localStorage.setItem('hx_mode_hint_dismissed', '1'); } catch (_) {}
+          renderAfterPhone();
+        });
+      });
+      bindExtraFeatureButtons(root || document);
+      (root || document).querySelectorAll('[data-live-open]').forEach(b => {
+        if (b.dataset.boundLive) return;
+        b.dataset.boundLive = '1';
+        b.addEventListener('click', () => {
+          if (b.dataset.liveOpen === 'taxi') { state.quickTaxiSheet = true; state.walletOpen = false; }
+          else { state.walletOpen = true; state.quickTaxiSheet = false; }
+          state.homeNav = b.dataset.liveOpen === 'taxi' ? 'Taxi' : 'HYPE WALLET';
+          if (state.screen !== 'home') setScreen('home'); else renderAfterPhone();
+        });
+      });
+    }
+
+    let driverQrStream = null;
+    let driverQrTimer = null;
+    function mediaSrc(m) {
+      if (!m) return '';
+      if (typeof m === 'string') return m;
+      return m.url || m.src || m.dataUrl || '';
+    }
+    async function uploadDurable(file, opts) {
+      if (!file || !state.cloudEnabled || !state.cloudUser || !window.HXCloud
+          || !window.HXCloud.cloud.uploadFile) return null;
+      try {
+        const res = await window.HXCloud.cloud.uploadFile(file, opts || {});
+        return res && res.ok ? res : null;
+      } catch (_) { return null; }
+    }
+    async function uploadImageWithFallback(file, opts, maxSide) {
+      const uploaded = await uploadDurable(file, { ...(opts || {}), kind: 'image' });
+      if (uploaded) {
+        return { kind: 'image', name: file.name || uploaded.name || 'foto.jpg',
+          src: uploaded.url, url: uploaded.url, path: uploaded.path, dataUrl: '',
+          notice: 'Foto guardada en la nube.' };
+      }
+      const dataUrl = await shrinkImageFile(file, maxSide || 640);
+      return dataUrl ? { kind: 'image', name: file.name || 'foto.jpg', src: dataUrl,
+        url: '', path: '', dataUrl,
+        notice: 'Storage no está disponible todavía: la foto quedó comprimida en este dispositivo.' } : null;
+    }
+    async function activateNotifications() {
+      if (!state.cloudUser) {
+        state.notificationNotice = 'Inicia sesión para activar notificaciones en este dispositivo.';
+        renderAfterPhone(); return;
+      }
+      if (!window.HXCloud || !window.HXCloud.cloud.registerPushDevice) {
+        state.notificationNotice = 'Notificaciones no disponibles en este navegador.';
+        renderAfterPhone(); return;
+      }
+      const res = await window.HXCloud.cloud.registerPushDevice({
+        vapidKey: window.HX_FCM_VAPID_KEY || '',
+        onMessage: (payload) => {
+          const n = (payload && (payload.notification || payload.data)) || {};
+          state.notificationNotice = [n.title, n.body].filter(Boolean).join(' · ')
+            || 'Tienes una notificación nueva de Hype.';
+          state.tripNotice = state.notificationNotice;
+          renderAfterPhone();
+        }
+      });
+      state.notificationNotice = res.message || (res.ok
+        ? 'Notificaciones activadas en este dispositivo.'
+        : 'Todavía no se puede registrar este dispositivo para notificaciones.');
+      renderAfterPhone();
+    }
+    function notificationHtml(compact) {
+      return `<div class="lg-float-card rounded-3xl p-4 space-y-2">
+        <div class="font-bold">Notificaciones</div>
+        <div class="lg-muted">${compact
+          ? 'Recibe solicitudes y cambios de estado en este dispositivo.'
+          : 'Actívalas solo si quieres avisos de reservas, viajes y cambios de estado en este dispositivo.'}</div>
+        ${state.notificationNotice ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.notificationNotice)}</div>` : ''}
+        <button type="button" data-enable-notifications class="w-full py-3 rounded-full lg-pill-active font-bold">Activar notificaciones</button>
+      </div>`;
+    }
+    function liveStatusHtml() {
+      const acc = currentAccount();
+      if (!acc) return '';
+      const live = F.liveReservation(acc.passes || [], state.myTrips || []);
+      const completed = (state.myTrips || []).find(t => t.status === 'COMPLETADO' && !t.driverRatingByExplorer);
+      if (!live && !completed) return '';
+      if (live && live.kind === 'viaje') {
+        const t = live.trip;
+        const expired = t.status === 'SOLICITADO' && F.requestSecondsLeft(t) <= 0;
+        return `<div class="lg-float-card rounded-3xl p-3.5 space-y-2 pointer-events-auto" role="status">
+          <div class="font-bold">${escHtml(F.tripStatusLabel(t.status))}</div>
+          <div class="lg-muted">${escHtml(t.serviceType)} · ${escHtml(t.originText)} → ${escHtml(t.destText)}</div>
+          ${fareBreakdownHtml(t.fare, true)}
+          ${expired ? '<div class="font-semibold">La solicitud venció sin aceptación. Cancélala y pide otro taxi.</div>' : ''}
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-live-open="taxi" class="py-2.5 rounded-full lg-pill-active font-bold">Ver viaje</button>
+            <button type="button" data-live-open="wallet" class="py-2.5 rounded-full lg-fab font-bold">Ver pase QR</button>
+          </div>
+        </div>`;
+      }
+      if (live && live.kind === 'reserva') {
+        const pass = live.pass;
+        return `<div class="lg-float-card rounded-3xl p-3.5 space-y-2 pointer-events-auto" role="status">
+          <div class="font-bold">${escHtml(pass.name)} · ${escHtml(F.passStatusLabel(pass))}</div>
+          <div class="lg-muted">Folio ${escHtml(pass.folio)} · ${escHtml(pass.schedule || '')}</div>
+          <button type="button" data-live-open="wallet" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Ver en HYPE WALLET</button>
+        </div>`;
+      }
+      return `<div class="lg-float-card rounded-3xl p-3.5 space-y-2 pointer-events-auto" role="status">
+        <div class="font-bold">Viaje completado</div>
+        ${fareBreakdownHtml(completed.fare, true)}
+        <div class="lg-muted">Califica a tu conductor</div>
+        <div class="hx-rating-row">${[1,2,3,4,5].map(n => `<button type="button" data-rate-explorer-trip="${escHtml(completed.id)}:${n}" class="hx-rating-btn" aria-label="${n} de 5">${n}</button>`).join('')}</div>
+      </div>`;
+    }
+    function favoritesHtml(acc) {
+      const cards = acc ? F.favoriteCards(H.publicServiceCards(state.partnerRegistry), acc.favorites || []) : [];
+      return `<div class="lg-float-card rounded-3xl p-4 space-y-3">
+        <div class="font-bold">Favoritos</div>
+        ${cards.length ? cards.map(c => svcCardHtml(c, 'explorer')).join('')
+          : `<div class="hx-empty-action"><strong>Sin favoritos todavía</strong><span>Guarda servicios activos para encontrarlos rápido.</span><button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Explorar servicios</button></div>`}
+      </div>`;
+    }
+    function repeatHtml(acc) {
+      const rows = acc ? F.repeatCandidates(acc.passes || [], H.publicServiceCards(state.partnerRegistry)) : [];
+      return `<div class="lg-float-card rounded-3xl p-4 space-y-3">
+        <div class="font-bold">Reservar otra vez</div>
+        ${rows.length ? rows.map(r => `<div class="lg-fab rounded-2xl p-3 space-y-2">
+            <div class="font-bold">${escHtml(r.card.name)}</div>
+            <div class="lg-muted">${escHtml(r.card.type)} · ${escHtml(r.card.zone || r.card.categoryTitle)} · ${r.passCount} reserva(s) anterior(es)</div>
+            <button type="button" data-repeat-card="${escHtml(r.card.id)}" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Reservar otra vez</button>
+          </div>`).join('')
+          : `<div class="hx-empty-action"><strong>Sin repeticiones disponibles</strong><span>Cuando reserves un servicio que siga activo, podrás repetirlo desde aquí.</span><button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Explorar servicios</button></div>`}
+      </div>`;
+    }
+    function progressHtml(acc) {
+      const progress = F.collaboratorProgress(acc, H.CATEGORY_REQUIREMENTS);
+      if (!progress.lines.length) {
+        return `<div class="lg-float-card rounded-3xl p-4 space-y-2">
+          <div class="font-bold">Completa tu publicación</div>
+          <div class="lg-muted">Agrega una categoría con Aura para empezar a publicar servicios.</div>
+          <button type="button" data-go-interview class="w-full py-3 rounded-full lg-pill-active font-bold">Empezar entrevista</button>
+        </div>`;
+      }
+      return `<div class="lg-float-card rounded-3xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2"><div class="font-bold">Progreso para publicar</div><strong>${progress.scorePct}%</strong></div>
+        <div class="hx-progress" aria-label="Progreso ${progress.scorePct}%"><i style="width:${progress.scorePct}%"></i></div>
+        ${progress.lines.map(line => {
+          const cat = H.SERVICE_CATEGORIES.find(c => c.id === line.categoryId);
+          return `<div class="lg-fab rounded-2xl p-3 space-y-2">
+            <div class="flex justify-between gap-2"><strong>${escHtml(cat ? cat.title : line.categoryId)}</strong><span>${line.scorePct}% · ${escHtml(F.statusLabel(line.status))}</span></div>
+            ${line.missing.length ? line.missing.slice(0, 5).map(m => `<div class="flex items-center gap-2"><span class="flex-1">Falta: ${escHtml(m.label)}</span><button type="button" data-progress-module="${escHtml(m.module)}" class="px-3 py-2 rounded-full lg-pill-active font-bold">Completar</button></div>`).join('')
+              : '<div class="lg-muted">Datos completos para esta línea.</div>'}
+          </div>`;
+        }).join('')}
+      </div>`;
+    }
+    function incomeCutHtml(analytics, acc) {
+      const cut = F.incomeCut(analytics, acc);
+      return `<div class="lg-float-card rounded-3xl p-4 space-y-2">
+        <div class="font-bold">Corte de ingresos</div>
+        <div class="flex justify-between gap-2"><span>Ganaste</span><strong>${moneyMXN(cut.earned)}</strong></div>
+        <div class="flex justify-between gap-2"><span>Comisión Hype</span><strong>${moneyMXN(cut.hype)}</strong></div>
+        <div class="flex justify-between gap-2"><span>Total al explorador</span><strong>${moneyMXN(cut.finalPrice)}</strong></div>
+        <div class="flex justify-between gap-2"><span>Reservas pendientes</span><strong>${analytics.pendingCount || 0}</strong></div>
+        <div class="lg-muted">${escHtml(cut.payoutLabel)}. Las reservas pendientes no se cuentan como ingreso aceptado hasta que las aceptes.</div>
+      </div>`;
+    }
+    function funnelAdminHtml() {
+      const local = loadJson('hx_funnel_events_v1', []);
+      const cloud = state.funnelCloudEvents || [];
+      const events = cloud.length ? cloud : local;
+      const rows = F.funnelSummary(events);
+      return `<div class="hx-card">
+        <div class="hx-card-head"><strong>Embudo</strong><span>${cloud.length ? 'nube' : 'este dispositivo'} · sin datos sensibles</span></div>
+        ${events.length ? rows.map(r => `<div class="flex justify-between gap-2 py-1"><span>${escHtml(r.type)}</span><strong>${r.count} · ${r.uniqueActors} persona(s)${r.conversionFromPrev == null ? '' : ' · ' + r.conversionFromPrev + '%'}</strong></div>`).join('')
+          : '<p class="lg-muted">Sin eventos de embudo todavía. Se medirán entra, busca, reserva, paga y repite sin guardar búsquedas ni datos personales.</p>'}
+      </div>`;
+    }
+    async function decideReservationUi(folio, decision) {
+      const holder = state.partnerRegistry.find(a => (a.passes || []).some(p => p.folio === folio));
+      const pass = holder && holder.passes.find(p => p.folio === folio);
+      if (!pass) return;
+      let res = { ok: false };
+      if (state.cloudEnabled && state.cloudUser && window.HXCloud && window.HXCloud.cloud.decideReservation) {
+        try { res = await window.HXCloud.cloud.decideReservation(folio, decision, ''); } catch (_) {}
+      }
+      if (!res.ok) {
+        const local = F.reservationDecision(pass, decision);
+        if (!local.ok) { state.dashNotice = local.message || 'Esa reserva ya fue decidida.'; renderAfterPhone(); return; }
+        Object.assign(pass, local.pass);
+      } else if (res.pass) Object.assign(pass, res.pass);
+      state.dashNotice = decision === 'aceptada'
+        ? 'Reserva aceptada. El explorador ya ve su pase activo.'
+        : 'Reserva rechazada. El pase quedó cancelado.';
+      savePartnerRegistry();
+      renderAfterPhone();
+    }
+    function stopDriverQrCamera() {
+      if (driverQrTimer) { clearInterval(driverQrTimer); driverQrTimer = null; }
+      if (driverQrStream) { driverQrStream.getTracks().forEach(t => t.stop()); driverQrStream = null; }
+      const v = document.getElementById('driver-qr-video');
+      if (v) v.srcObject = null;
+    }
+    async function verifyDriverQr(raw) {
+      const trip = driverActiveTrip();
+      if (!trip) { state.driverQrMessage = 'No hay un viaje esperando verificación.'; renderAfterPhone(); return; }
+      const text = String(raw || '').trim();
+      const payload = text.includes('|') ? text
+        : 'HYPE-WALLET|' + text.toUpperCase() + '|||' + trip.id + '|' + (trip.driverUid || '');
+      const parsed = F.parseQrPayload(payload);
+      const pass = state.partnerRegistry.flatMap(a => a.passes || []).find(p => p.folio === parsed.folio);
+      const check = F.checkTripQr(trip, payload, { pass, online: navigator.onLine !== false });
+      if (!check.ok) {
+        state.driverQrMessage = check.message;
+        trip.qrAttempts = (trip.qrAttempts || 0) + 1;
+        if (window.HXCloud && state.cloudUser) {
+          window.HXCloud.cloud.recordTripEvent(trip.id, { type: check.pendingSync ? 'qr-pendiente-sincronizar' : 'qr-rechazado', reason: check.reason, folio: parsed.folio });
+          if (!check.pendingSync) {
+            try { await window.HXCloud.cloud.updateTrip(trip.id, { qrAttempts: trip.qrAttempts }); } catch (_) {}
+          }
+        }
+        renderAfterPhone(); return;
+      }
+      const now = Date.now();
+      try {
+        if (window.HXCloud && state.cloudUser) {
+          await window.HXCloud.cloud.updateTrip(trip.id, { qrVerifiedAt: now, qrUsedAt: now });
+          window.HXCloud.cloud.recordTripEvent(trip.id, { type: 'qr-verificado', folio: parsed.folio });
+        }
+        trip.qrVerifiedAt = now; trip.qrUsedAt = now;
+        state.driverQrMessage = check.message;
+        state.driverQrCameraOpen = false;
+        stopDriverQrCamera();
+      } catch (_) {
+        state.driverQrMessage = 'No se pudo sincronizar la verificación. El viaje no se marcó como verificado; inténtalo con señal.';
+      }
+      renderAfterPhone();
+    }
+    async function startDriverQrCamera() {
+      const video = document.getElementById('driver-qr-video');
+      if (!video || driverQrStream) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        state.driverQrMessage = 'Cámara no disponible en este dispositivo. Escribe el folio del explorador para verificar con el mismo registro.';
+        const el = document.getElementById('driver-qr-message');
+        if (el) el.textContent = state.driverQrMessage;
+        return;
+      }
+      try {
+        driverQrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = driverQrStream;
+        await video.play();
+        if ('BarcodeDetector' in window) {
+          const detector = new BarcodeDetector({ formats: ['qr_code'] });
+          driverQrTimer = setInterval(async () => {
+            if (!driverQrStream) return;
+            try {
+              const codes = await detector.detect(video);
+              if (codes && codes.length) verifyDriverQr(codes[0].rawValue);
+            } catch (_) {}
+          }, 450);
+        } else {
+          state.driverQrMessage = 'La cámara está abierta, pero este navegador no lee QR automáticamente. Escribe el folio para verificar.';
+          const el = document.getElementById('driver-qr-message');
+          if (el) el.textContent = state.driverQrMessage;
+        }
+      } catch (_) {
+        state.driverQrMessage = 'No se pudo abrir la cámara. Revisa el permiso o escribe el folio del explorador.';
+        const el = document.getElementById('driver-qr-message');
+        if (el) el.textContent = state.driverQrMessage;
+      }
+    }
+    function bindExtraFeatureButtons(root) {
+      const qsa = (sel) => (root || document).querySelectorAll(sel);
+      qsa('[data-enable-notifications]').forEach(b => {
+        if (b.dataset.boundNotifications) return; b.dataset.boundNotifications = '1';
+        b.addEventListener('click', activateNotifications);
+      });
+      qsa('[data-open-services]').forEach(b => {
+        if (b.dataset.boundOpenServices) return; b.dataset.boundOpenServices = '1';
+        b.addEventListener('click', () => {
+          state.walletOpen = false; state.quickTaxiSheet = false; state.hxDrawerOpen = true; state.homeNav = 'Servicios';
+          if (state.screen !== 'home') setScreen('home'); else renderAfterPhone();
+        });
+      });
+      qsa('[data-open-wallet]').forEach(b => {
+        if (b.dataset.boundOpenWallet) return; b.dataset.boundOpenWallet = '1';
+        b.addEventListener('click', () => {
+          state.walletOpen = true; state.quickTaxiSheet = false; state.hxDrawerOpen = false; state.homeNav = 'HYPE WALLET';
+          if (state.screen !== 'home') setScreen('home'); else renderAfterPhone();
+        });
+      });
+      qsa('[data-open-taxi]').forEach(b => {
+        if (b.dataset.boundOpenTaxi) return; b.dataset.boundOpenTaxi = '1';
+        b.addEventListener('click', () => {
+          state.quickTaxiSheet = true; state.walletOpen = false; state.hxDrawerOpen = false; state.homeNav = 'Taxi';
+          if (state.screen !== 'home') setScreen('home'); else renderAfterPhone();
+        });
+      });
+      qsa('[data-go-interview]').forEach(b => {
+        if (b.dataset.boundGoInterview) return; b.dataset.boundGoInterview = '1';
+        b.addEventListener('click', () => setScreen('partner-interview'));
+      });
+      qsa('[data-go-dashboard]').forEach(b => {
+        if (b.dataset.boundGoDashboard) return; b.dataset.boundGoDashboard = '1';
+        b.addEventListener('click', () => { state.driverShell = false; state.dashModule = ''; setScreen('partner-dashboard'); });
+      });
+      qsa('[data-aura-open]').forEach(b => {
+        if (b.dataset.boundAuraOpen) return; b.dataset.boundAuraOpen = '1';
+        b.addEventListener('click', () => {
+          const card = H.publicServiceCards(state.partnerRegistry).find(c => c.id === b.dataset.auraOpen);
+          if (!card) { state.searchFeedback = 'Ese servicio ya no está activo.'; renderAfterPhone(); return; }
+          if (card.categoryId === 'movilidad') {
+            state.taxiType = card.type; state.quickTaxiSheet = true; state.auraOpen = false; renderAfterPhone(); return;
+          }
+          state.selectedCategory = card.categoryId;
+          state.selectedServiceOption = card.type;
+          state.hxDrawerOpen = true; state.auraOpen = false; state.homeNav = 'Servicios';
+          renderAfterPhone();
+        });
+      });
+      qsa('[data-repeat-card]').forEach(b => {
+        if (b.dataset.boundRepeatCard) return; b.dataset.boundRepeatCard = '1';
+        b.addEventListener('click', () => { state.repeatPending = true; reserveCardById(b.dataset.repeatCard); });
+      });
+      qsa('[data-progress-module]').forEach(b => {
+        if (b.dataset.boundProgress) return; b.dataset.boundProgress = '1';
+        b.addEventListener('click', () => {
+          const mod = b.dataset.progressModule;
+          if (mod === 'aura') { setScreen('partner-interview'); return; }
+          state.driverShell = false;
+          state.dashModule = mod === 'panel' ? '' : mod;
+          if (state.screen !== 'partner-dashboard') setScreen('partner-dashboard'); else renderAfterPhone();
+        });
+      });
+      qsa('[data-reservation-decision]').forEach(b => {
+        if (b.dataset.boundReservationDecision) return; b.dataset.boundReservationDecision = '1';
+        b.addEventListener('click', () => {
+          const [folio, decision] = String(b.dataset.reservationDecision || '').split(':');
+          decideReservationUi(folio, decision);
+        });
+      });
+      qsa('[data-rate-explorer-trip]').forEach(b => {
+        if (b.dataset.boundRateExplorer) return; b.dataset.boundRateExplorer = '1';
+        b.addEventListener('click', async () => {
+          const [tripId, rating] = String(b.dataset.rateExplorerTrip || '').split(':');
+          const trip = (state.myTrips || []).find(t => t.id === tripId);
+          if (trip) trip.driverRatingByExplorer = Number(rating);
+          if (window.HXCloud && state.cloudUser) {
+            try { await window.HXCloud.cloud.updateTrip(tripId, { driverRatingByExplorer: Number(rating) }); } catch (_) {}
+          }
+          state.tripNotice = 'Gracias por calificar tu viaje.';
+          renderAfterPhone();
+        });
+      });
     }
     async function shrinkImageFile(file, maxSide = 640) {
       return new Promise((resolve) => {
@@ -995,7 +1586,7 @@
         title: '5. Registro progresivo Colaborador / Staff',
         items: [
           { code: 'ID', name: 'Cuenta única con selector de modo', before: 'Cuentas separadas por rol', after: 'Explorador / Colaborador en una sola cuenta, con WhatsApp OTP o Google/Facebook.' },
-          { code: 'VER', name: 'Verificación por estados', before: 'Perfil visible sin revisión', after: 'DRAFT y PENDING_REVIEW no aparecen en el mapa; solo ACTIVE es público.' }
+          { code: 'VER', name: 'Verificación por estados', before: 'Perfil visible sin revisión', after: 'Borrador y En revisión no aparecen en el mapa; solo Activo es público.' }
         ]
       },
       checkout: {
@@ -1027,18 +1618,43 @@
       pendingRoute: null,
       lastFocusedKey: null,
       routeCache: {},
-      fetchToken: 0
+      fetchToken: 0,
+      mapboxFailed: false
     };
 
+    let mapLibrePromise = null;
+    function loadMapLibre() {
+      if (window.maplibregl) return Promise.resolve(window.maplibregl);
+      if (!mapLibrePromise) {
+        mapLibrePromise = new Promise((resolve, reject) => {
+          const css = document.createElement('link');
+          css.rel = 'stylesheet';
+          css.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
+          document.head.appendChild(css);
+          const script = document.createElement('script');
+          script.src = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+          script.onload = () => window.maplibregl ? resolve(window.maplibregl) : reject(new Error('maplibre-load'));
+          script.onerror = () => reject(new Error('maplibre-load'));
+          document.head.appendChild(script);
+        }).catch(() => null);
+      }
+      return mapLibrePromise;
+    }
     function mapProvider() {
       const token = String(window.HX_MAPBOX_TOKEN || '').trim();
-      if (token.startsWith('pk.') && window.mapboxgl) {
+      if (token.startsWith('pk.') && window.mapboxgl && !mapState.mapboxFailed) {
         return { name: 'mapbox', gl: window.mapboxgl, token };
       }
       if (window.maplibregl) {
         return { name: 'maplibre', gl: window.maplibregl, token: '' };
       }
       return null;
+    }
+    async function ensureMapProvider() {
+      const provider = mapProvider();
+      if (provider) return provider;
+      await loadMapLibre();
+      return mapProvider();
     }
 
     function mapStyleUrl(provider, isNight) {
@@ -1077,7 +1693,15 @@
     }
     function initMiniMap(el, opts) {
       const provider = mapProvider();
-      if (!provider || !el) return false;
+      if (!el) return false;
+      if (!provider) {
+        el.innerHTML = '<div class="h-full flex items-center justify-center p-4 text-center font-semibold lg-fab">Cargando mapa…</div>';
+        ensureMapProvider().then((ready) => {
+          if (ready && el.isConnected !== false) initMiniMap(el, opts);
+          else if (el.isConnected !== false) el.innerHTML = '<div class="h-full flex items-center justify-center p-4 text-center font-semibold lg-fab">Mapa no disponible. Revisa tu conexión y vuelve a entrar.</div>';
+        });
+        return true;
+      }
       if (provider.name === 'mapbox') provider.gl.accessToken = provider.token;
       const isNight = state.glassTheme === 'night';
       const hasPin = Number.isFinite(opts.lat) && Number.isFinite(opts.lng) && opts.lat && opts.lng;
@@ -1209,7 +1833,11 @@
     async function syncMap(canvasEl) {
       if (!canvasEl) return;
       const isNight = state.glassTheme === 'night';
-      const provider = mapProvider();
+      let provider = mapProvider();
+      if (!provider) {
+        provider = await ensureMapProvider();
+        if (state.screen !== 'home') return;
+      }
       const pins = window.HypeServices.mapPins(state.partnerRegistry);
       const drivers = window.HypeServices.driverPins(state.driverLocations)
         .filter(d => !(state.cloudUser && d.uid === state.cloudUser.uid));
@@ -1313,6 +1941,13 @@
         });
         mapState.map.on('load', onStyleReady);
         mapState.map.on('style.load', onStyleReady);
+        mapState.map.on('error', () => {
+          if (provider.name === 'mapbox' && !mapState.mapboxFailed) {
+            mapState.mapboxFailed = true;
+            destroyMap();
+            loadMapLibre().then(() => { if (state.screen === 'home') renderAfterPhone(); });
+          }
+        });
       }
 
       // Tema día/noche: Mapbox dark-v11/light-v11 o CARTO Dark Matter/Positron
@@ -1653,6 +2288,9 @@
         box.innerHTML = `
           <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3 text-xs hx-content">
             ${state.accountNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.accountNotice)}</div>` : ''}
+            ${modeHintHtml()}
+            ${liveStatusHtml()}
+            ${cloudStatusHtml()}
             <div class="lg-float-card rounded-3xl p-4 space-y-3.5">
               <div class="flex items-center gap-3.5">
                 <span class="hx-account-avatar-wrap">
@@ -1703,11 +2341,18 @@
               </div>
               <div class="lg-float-card rounded-3xl p-4 space-y-2">
                 <div class="font-bold">Historial</div>
-                <div class="lg-fab rounded-2xl p-3"><strong>Reservas</strong><div class="lg-muted">${reservas.length ? reservas.map(ps => escHtml(ps.name) + ' · ' + escHtml(ps.folio) + ' · ' + escHtml(ps.status)).join('<br>') : 'Aún no tienes reservas en tu historial.'}</div></div>
-                <div class="lg-fab rounded-2xl p-3"><strong>Viajes</strong><div class="lg-muted">${viajes.length ? viajes.map(ps => escHtml(ps.name) + ' · ' + escHtml(ps.folio) + ' · ' + escHtml(ps.status)).join('<br>') : 'Aún no tienes viajes en tu historial.'}</div></div>
+                <div class="lg-fab rounded-2xl p-3"><strong>Reservas</strong><div class="lg-muted">${reservas.length ? reservas.map(ps => escHtml(ps.name) + ' · ' + escHtml(ps.folio) + ' · ' + escHtml(F.passStatusLabel(ps))).join('<br>') : 'Aún no tienes reservas en tu historial.'}</div></div>
+                <div class="lg-fab rounded-2xl p-3"><strong>Viajes</strong><div class="lg-muted">${viajes.length ? viajes.map(ps => escHtml(ps.name) + ' · ' + escHtml(ps.folio) + ' · ' + escHtml(F.passStatusLabel(ps))).join('<br>') : 'Aún no tienes viajes en tu historial.'}</div></div>
               </div>
             </div>` : ''}
-            <div class="lg-muted px-1" role="status">${escHtml(cloudStatusText())}${state.cloudNotice ? ' ' + escHtml(state.cloudNotice) : ''}</div>
+            ${acc ? favoritesHtml(acc) : ''}
+            ${acc ? repeatHtml(acc) : ''}
+            ${acc ? notificationHtml(false) : ''}
+            ${acc && hasDriverAccess(acc) ? `<div class="lg-float-card rounded-3xl p-4 space-y-2">
+              <div class="font-bold">Modo conductor</div>
+              <div class="lg-muted">Tu unidad, documentos, pagos, calificación, viajes y ganancias propias.</div>
+              <button id="acc-driver-mode" class="w-full py-3 rounded-full lg-pill-active font-bold">Modo conductor · Mis datos</button>
+            </div>` : ''}
             ${acc ? '<button id="acc-logout" class="w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>' : ''}
 
             <div class="space-y-1.5">
@@ -1762,9 +2407,10 @@
             state.accountNotice = 'Ese archivo no es una imagen. Elige una foto de tu dispositivo.';
             renderAfterPhone(); return;
           }
-          const dataUrl = await shrinkImageFile(file, 256);
+          const uploaded = acc ? await uploadImageWithFallback(file, { purpose: 'perfil', categoryId: 'perfil', visibility: 'private' }, 256) : null;
+          const dataUrl = uploaded ? uploaded.src : await shrinkImageFile(file, 256);
           if (!dataUrl) { state.accountNotice = 'No se pudo cargar esa imagen. Prueba con otra foto.'; renderAfterPhone(); return; }
-          if (acc) { acc.profile.photo = dataUrl; savePartnerRegistry(); state.accountNotice = 'Foto de perfil actualizada.'; }
+          if (acc) { acc.profile.photo = dataUrl; acc.profile.photoPath = uploaded ? uploaded.path : ''; savePartnerRegistry(); state.accountNotice = uploaded && uploaded.url ? 'Foto de perfil guardada en la nube.' : 'Foto de perfil actualizada en este dispositivo.'; }
           else { state.guestPhoto = dataUrl; state.accountNotice = 'Foto lista. Crea tu cuenta para guardarla en tu perfil.'; }
           renderAfterPhone();
         });
@@ -1815,6 +2461,10 @@
             state.intent = 'Guardar mis alergias en mi perfil';
             state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth');
           }
+        });
+        document.getElementById('acc-driver-mode')?.addEventListener('click', () => {
+          state.driverShell = true; state.driverSection = 'mis-datos'; state.dashModule = 'conductor';
+          state.accountMode = 'aliado'; setupTripSubscriptions(acc); setScreen('partner-dashboard');
         });
         document.getElementById('acc-collab-cta')?.addEventListener('click', () => {
           if (isCollab) { state.accountMode = 'aliado'; setScreen('partner-dashboard'); }
@@ -1927,7 +2577,7 @@
                   <p><strong>Finalidades.</strong> Crear tu cuenta, gestionar reservas y pagos, seguridad y soporte. Los avisos comerciales son opcionales y requieren tu aceptación separada.</p>
                   <p><strong>Derechos ARCO.</strong> Puedes acceder, rectificar, cancelar u oponerte al uso de tus datos, y revocar tu consentimiento, escribiendo al correo de contacto. Respondemos en los plazos de la LFPDPPP vigente.</p>`
                 : `
-                  <p><strong>1. Verificación.</strong> Cada línea de servicio se activa solo tras evidencia y aceptación de One By Pro. Solo líneas ACTIVE se ofertan.</p>
+                  <p><strong>1. Verificación.</strong> Cada línea de servicio se activa solo tras evidencia y aceptación de One By Pro. Solo líneas activas se ofertan.</p>
                   <p><strong>2. Comisión.</strong> 5% los primeros 30 días desde la activación y 10% desde el día 31, sobre el precio con IVA; las propinas son 100% del personal.</p>
                   <p><strong>3. Precios y cupo.</strong> El colaborador mantiene precios, horarios y capacidad reales y actualizados; la plataforma muestra el total al Explorador.</p>
                   <p><strong>4. Pagos.</strong> Liquidación periódica por SPEI a la CLABE registrada o Stripe Connect, con comprobante por corte.</p>`}
@@ -2322,10 +2972,14 @@
             });
             if (!ok) el.innerHTML = '<div class="h-full flex items-center justify-center p-4 text-center font-semibold lg-fab">Mapa no disponible. Revisa tu conexión y vuelve a entrar.</div>';
           });
-          box.querySelectorAll('.int-evidence').forEach(input => input.addEventListener('change', () => {
+          box.querySelectorAll('.int-evidence').forEach(input => input.addEventListener('change', async () => {
             syncIdentity();
             const [cat, field] = input.dataset.intEvidence.split(':');
-            H.addLineEvidence(myAccount, cat, field, input.files?.[0]?.name || '');
+            const file = input.files?.[0];
+            if (!file) return;
+            const uploaded = await uploadDurable(file, { purpose: 'evidencia', categoryId: cat, visibility: 'private', kind: file.type.startsWith('image/') ? 'image' : 'document' });
+            H.addLineEvidence(myAccount, cat, field, file.name, uploaded ? { name: file.name, url: uploaded.url, path: uploaded.path, kind: uploaded.kind || '', uploadedAt: new Date().toISOString() } : { name: file.name });
+            state.interviewMessage = uploaded ? 'Evidencia guardada en la nube.' : 'Evidencia registrada. Storage no está disponible todavía: One By Pro verá el nombre, pero la vista previa puede no estar en la nube.';
             savePartnerRegistry(); renderAfterPhone();
           }));
           box.querySelectorAll('.int-submit-btn').forEach(b => b.addEventListener('click', () => {
@@ -2468,10 +3122,15 @@
                 ? req.evidence.map(([field, label]) => {
                     const fileName = String((entry.line.evidence || {})[field] || '');
                     const media = gallery.find(m => m.name === fileName || m.fileName === fileName);
-                    return { label, fileName, src: media && media.dataUrl ? media.dataUrl : '' };
+                    const fileInfo = (entry.line.evidenceFiles || {})[field] || {};
+                    return { label, fileName, src: fileInfo.url || fileInfo.dataUrl || mediaSrc(media) };
                   })
-                : (entry.service.media || []).map((m, i) => ({ label: 'Foto del servicio ' + (i + 1), fileName: m.name || 'Archivo del servicio', src: m.dataUrl || '' }));
+                : (entry.service.media || []).map((m, i) => ({ label: 'Foto del servicio ' + (i + 1), fileName: m.name || 'Archivo del servicio', src: mediaSrc(m) }));
               const audit = (acc.audit || []).filter(a => a.categoryId === entry.categoryId && (entry.kind === 'line' || !a.serviceId || a.serviceId === entry.service.id)).slice().reverse();
+              const timeline = F.adminTimeline(acc, {
+                passes: state.partnerRegistry.flatMap(a => a.passes || []).filter(pass => pass.ownerId === acc.id),
+                trips: [...(state.myTrips || []), ...(state.driverTrips || [])].filter(t => t.driverUid === acc.id || t.explorerUid === acc.id)
+              });
               const commission = H.commissionPctFor(item);
               const checklist = H.adminChecklist(acc, entry);
               const reportSvc = entry.kind === 'service' ? entry.service : (acc.services || []).find(x => x.categoryId === entry.categoryId);
@@ -2514,11 +3173,11 @@
                         <button type="button" data-admin-evidence="${i}" ${ev.fileName ? '' : 'disabled'} class="hx-view-btn">${ic('eye','w-4 h-4')}Ver</button>
                       </div>`).join('') : '<p class="lg-muted">Sin evidencia registrada.</p>'}
                     </div>
-                    ${gallery.length ? `<div class="hx-gallery">${gallery.slice(0, 12).map((m, i) => `<button type="button" data-admin-gallery="${i}" aria-label="Ver foto ${i + 1}"><img src="${m.dataUrl}" alt="" /></button>`).join('')}</div>` : ''}
+                    ${gallery.length ? `<div class="hx-gallery">${gallery.slice(0, 12).map((m, i) => `<button type="button" data-admin-gallery="${i}" aria-label="Ver foto ${i + 1}"><img src="${escHtml(mediaSrc(m))}" alt="" /></button>`).join('')}</div>` : ''}
                   </div>
                   <div class="hx-card">
-                    <div class="hx-card-head"><strong>Historial</strong><span>${audit.length} movimientos</span></div>
-                    ${audit.length ? audit.map(a => `<div class="hx-audit-row"><strong>${escHtml({accept:'Aceptado',decline:'Declinado',pause:'Pausado'}[a.decision] || a.decision)}</strong><span>${escHtml(hxStatusLabel(a.from))} → ${escHtml(hxStatusLabel(a.to))}${a.reason ? ' · ' + escHtml(a.reason) : ''}</span><small>${escHtml(String(a.at || '').slice(0, 16).replace('T',' '))}</small></div>`).join('') : '<p class="lg-muted">Sin decisiones registradas todavía.</p>'}
+                    <div class="hx-card-head"><strong>Historial</strong><span>${timeline.length} movimientos</span></div>
+                    ${timeline.length ? timeline.map(ev => `<div class="hx-audit-row"><strong>${escHtml(ev.title)}</strong><span>${escHtml(ev.detail)}</span><small>${escHtml(String(ev.at || '').slice(0, 16).replace('T',' '))}</small></div>`).join('') : '<p class="lg-muted">Sin movimientos registrados todavía.</p>'}
                     ${entry.kind === 'line' && entry.line.declineReason ? `<p class="hx-red-text">Motivo registrado: ${escHtml(entry.line.declineReason)}</p>` : ''}
                   </div>
                   <div class="hx-card">
@@ -2554,7 +3213,7 @@
                         <button type="button" data-admin-decision="correction" class="hx-decision-btn is-neutral" ${entry.status !== 'PENDING_REVIEW' ? 'disabled' : ''}>Pedir corrección</button>
                         <button type="button" data-admin-decision="pause" class="hx-decision-btn is-neutral" ${entry.status !== 'ACTIVE' ? 'disabled' : ''}>Pausar</button>
                       </div>`}
-                    <p class="lg-muted">Pedir corrección devuelve el expediente a borrador con tu motivo; no crea un estado nuevo. Solo lo ACTIVO se ofrece públicamente.</p>
+                    <p class="lg-muted">Pedir corrección devuelve el expediente a borrador con tu motivo; no crea un estado nuevo. Solo lo activo se ofrece públicamente.</p>
                   </div>
                 </div>
               </div>`;
@@ -2563,6 +3222,7 @@
               ${filtersHtml}${kpisHtml}
               ${alerts.length ? `<button type="button" data-admin-go="pendientes" class="hx-alert-banner">${ic('bell','w-4 h-4')}<span><strong>${alerts.length} pendientes</strong><small>Decisiones, evidencia u horarios por rectificar</small></span>${ic('chevRight','w-4 h-4')}</button>` : ''}
               <div class="hx-card"><div class="hx-card-head"><strong>Colaboradores</strong><span>${analytics.collaborators.length} con este filtro</span></div>${tableHtml(analytics.collaborators, true)}</div>
+              ${funnelAdminHtml()}
               ${rankingHtml}`;
             const expedienteHtml = `
               ${filtersHtml}
@@ -2596,7 +3256,10 @@
                 ${chartHtml}
               </div>
               <div class="hx-card"><div class="hx-card-head"><strong>Detalle del corte</strong><span>${analytics.collaborators.length} colaboradores</span></div>${tableHtml(analytics.collaborators, false)}</div>`;
-            const visibleAlerts = alerts.filter(a => state.adminAlertFilter === 'todas'
+            const anomalyAlerts = F.adminAnomalies(state.partnerRegistry)
+              .filter(a => !alerts.some(x => x.id === a.id));
+            const allAlerts = F.adminUrgency([...alerts, ...anomalyAlerts], entries);
+            const visibleAlerts = allAlerts.filter(a => state.adminAlertFilter === 'todas'
               || (state.adminAlertFilter === 'decisiones' && a.kind === 'decision')
               || (state.adminAlertFilter === 'datos' && a.kind !== 'decision'));
             const pendientesHtml = `
@@ -2604,12 +3267,13 @@
               <div class="hx-segment hx-alert-filters" role="group" aria-label="Tipo de pendiente">
                 ${[['todas','Todas'],['decisiones','Decisiones'],['datos','Datos']].map(([v,l]) => `<button type="button" data-admin-alert-filter="${v}" class="${state.adminAlertFilter === v ? 'is-active' : ''}">${l}</button>`).join('')}
               </div>
+              ${funnelAdminHtml()}
               <div class="hx-alert-list">${visibleAlerts.length ? visibleAlerts.map(a => {
                 const read = state.adminReadAlerts.includes(a.id);
                 return `<article class="hx-alert ${read ? 'is-read' : ''}">
                   <button type="button" data-admin-open="${escHtml(a.entryKey)}" class="hx-alert-main">
                     <span class="hx-alert-icon">${ic(a.kind === 'decision' ? 'bell' : 'alert','w-4 h-4')}</span>
-                    <span><strong>${escHtml(a.title)}</strong><small>${escHtml(a.detail)}</small></span>
+                    <span><strong>${escHtml(a.title)}</strong><small>${escHtml(a.detail)}</small><small>Urgencia ${escHtml(a.severity || 'baja')} · ${a.urgencyScore || 0}${a.urgencyReasons && a.urgencyReasons.length ? ' · ' + escHtml(a.urgencyReasons.join(', ')) : ''}</small></span>
                     ${read ? '' : '<i aria-label="No leída"></i>'}
                   </button>
                   <button type="button" data-admin-alert-read="${escHtml(a.id)}" class="hx-read-btn">${read ? 'Marcar no leída' : 'Marcar leída'}</button>
@@ -2673,16 +3337,19 @@
               });
               if (state.adminFocus && state.adminFocus.key === selected.key) {
                 const mapEl = document.getElementById('admin-focus-map');
-                const adminMapToken = String(window.HX_MAPBOX_TOKEN || '').trim();
-                if (mapEl && window.mapboxgl && adminMapToken) {
-                  try {
-                    window.mapboxgl.accessToken = adminMapToken;
-                    const focusMap = new window.mapboxgl.Map({
-                      container: mapEl, style: state.glassTheme === 'day' ? 'mapbox://styles/mapbox/light-v11' : 'mapbox://styles/mapbox/dark-v11',
-                      center: [state.adminFocus.lng, state.adminFocus.lat], zoom: 14, interactive: false, attributionControl: false
-                    });
-                    new window.mapboxgl.Marker({ color: '#000000' }).setLngLat([state.adminFocus.lng, state.adminFocus.lat]).addTo(focusMap);
-                  } catch (_) { /* queda el respaldo con coordenadas */ }
+                if (mapEl) {
+                  ensureMapProvider().then((provider) => {
+                    if (!provider || !mapEl.isConnected) return;
+                    try {
+                      if (provider.name === 'mapbox') provider.gl.accessToken = provider.token;
+                      const focusMap = new provider.gl.Map({
+                        container: mapEl, style: mapStyleUrl(provider, state.glassTheme !== 'day'),
+                        center: [state.adminFocus.lng, state.adminFocus.lat], zoom: 14, interactive: false, attributionControl: false
+                      });
+                      miniMaps.push(focusMap);
+                      new provider.gl.Marker({ color: '#000000' }).setLngLat([state.adminFocus.lng, state.adminFocus.lat]).addTo(focusMap);
+                    } catch (_) { /* queda el respaldo con coordenadas */ }
+                  });
                 }
               }
               box.querySelectorAll('[data-admin-evidence]').forEach(b => b.addEventListener('click', () => {
@@ -2691,16 +3358,16 @@
                   const [field, label] = req.evidence[Number(b.dataset.adminEvidence)] || ['', 'Evidencia'];
                   const fileName = String((selected.line.evidence || {})[field] || '');
                   const media = gallery.find(m => m.name === fileName || m.fileName === fileName);
-                  state.adminEvidence = { title: label, fileName, src: media && media.dataUrl ? media.dataUrl : '' };
+                  state.adminEvidence = { title: label, fileName, src: ((selected.line.evidenceFiles || {})[field] || {}).url || ((selected.line.evidenceFiles || {})[field] || {}).dataUrl || mediaSrc(media) };
                 } else {
                   const media = (selected.service.media || [])[Number(b.dataset.adminEvidence)] || {};
-                  state.adminEvidence = { title: 'Foto del servicio', fileName: media.name || 'Archivo del servicio', src: media.dataUrl || '' };
+                  state.adminEvidence = { title: 'Foto del servicio', fileName: media.name || 'Archivo del servicio', src: mediaSrc(media) };
                 }
                 rerender();
               }));
               box.querySelectorAll('[data-admin-gallery]').forEach(b => b.addEventListener('click', () => {
                 const media = gallery[Number(b.dataset.adminGallery)] || {};
-                state.adminEvidence = { title: media.name || 'Foto del colaborador', fileName: media.name || '', src: media.dataUrl || '' };
+                state.adminEvidence = { title: media.name || 'Foto del colaborador', fileName: media.name || '', src: mediaSrc(media) };
                 rerender();
               }));
               const saveCommission = (value) => {
@@ -2724,8 +3391,8 @@
                 if (res.ok) {
                   savePartnerRegistry();
                   state.adminReasonKey = ''; state.adminReasonAction = '';
-                  state.adminNotice = decision === 'accept' ? selected.name + ' quedó ACTIVO y publicado.'
-                    : decision === 'pause' ? selected.name + ' quedó PAUSADO.'
+                  state.adminNotice = decision === 'accept' ? selected.name + ' quedó activo y publicado.'
+                    : decision === 'pause' ? selected.name + ' quedó pausado.'
                     : selected.name + ' volvió a borrador con el motivo registrado.';
                 } else state.adminNotice = res.error || 'No se pudo aplicar la decisión.';
                 rerender();
@@ -2863,10 +3530,10 @@
                 <div class="font-bold">${label}</div>
                 <span class="lg-pill px-2.5 py-1 rounded-full font-bold">${media.length}/12</span>
               </div>
-              <div class="lg-muted">Estas fotos se muestran en tu ficha pública cuando ${catTitle(line.categoryId)} está ACTIVE. La portada es la primera que ve el viajero.</div>
+              <div class="lg-muted">Estas fotos se muestran en tu ficha pública cuando ${catTitle(line.categoryId)} está activa. La portada es la primera que ve el viajero.</div>
               ${media.length ? `<div class="grid grid-cols-3 gap-2">
                 ${media.map(m => `<div class="relative">
-                  <img src="${m.dataUrl}" alt="${escHtml(m.name)}" class="w-full h-20 object-cover rounded-2xl" />
+                  <img src="${escHtml(mediaSrc(m))}" alt="${escHtml(m.name)}" class="w-full h-20 object-cover rounded-2xl" />
                   ${m.cover ? '<span class="absolute top-1 left-1 lg-pill-active px-2 py-0.5 rounded-full font-bold text-[10px]">PORTADA</span>' : ''}
                   <div class="flex gap-1 mt-1">
                     ${m.cover ? '' : `<button data-media-cover="${line.categoryId}:${m.id}" class="media-cover-btn flex-1 py-1 rounded-full lg-fab font-bold text-[11px]">Portada</button>`}
@@ -2937,7 +3604,7 @@
               </div>
               ${state.draftMedia.length ? `<div class="grid grid-cols-3 gap-2">
                 ${state.draftMedia.map((m, i) => `<div class="relative">
-                  ${m.kind === 'video' ? `<video src="${m.src}" muted playsinline class="w-full h-20 object-cover rounded-2xl"></video>` : `<img src="${m.src}" alt="" class="w-full h-20 object-cover rounded-2xl" />`}
+                  ${m.kind === 'video' ? `<video src="${escHtml(mediaSrc(m))}" muted playsinline class="w-full h-20 object-cover rounded-2xl"></video>` : `<img src="${escHtml(mediaSrc(m))}" alt="" class="w-full h-20 object-cover rounded-2xl" />`}
                   ${i === 0 ? '<span class="absolute top-1 left-1 lg-pill-active px-2 py-0.5 rounded-full font-bold text-[10px]">PORTADA</span>' : ''}
                   <button data-remove-draft-media="${i}" class="remove-draft-media-btn w-full mt-1 py-1 rounded-full lg-fab font-bold text-[11px]">Quitar</button>
                 </div>`).join('')}
@@ -2962,6 +3629,8 @@
             ${photosHtml}`;
           const reservasView = `
             ${moduleHead('Reservas y calendario', 'Pases emitidos para tus servicios, en tiempo real')}
+            ${analytics.pendingCount ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="alert">Tienes ${analytics.pendingCount} reserva(s) pendiente(s) de aceptación. Acéptalas o recházalas aquí; el explorador verá el cambio en su HYPE WALLET.</div>` : ''}
+            ${state.dashNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.dashNotice)}</div>` : ''}
             <div class="grid grid-cols-2 gap-2 text-center">
               <div class="lg-float-card rounded-2xl p-3"><div class="font-bold text-lg">${analytics.todayCount}</div><div class="lg-muted">Reservas hoy</div></div>
               <div class="lg-float-card rounded-2xl p-3"><div class="font-bold text-lg">${analytics.passes.length}</div><div class="lg-muted">Pases emitidos</div></div>
@@ -2973,15 +3642,20 @@
                   <div class="lg-float-card rounded-2xl p-3.5 space-y-1">
                     <div class="flex items-center justify-between gap-2">
                       <span class="font-bold">${escHtml(pass.name)}</span>
-                      <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${escHtml(pass.status)}</span>
+                      <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${escHtml(F.passStatusLabel(pass))}</span>
                     </div>
                     <div class="lg-muted">${escHtml(pass.type)} · ${escHtml(pass.schedule || '')}</div>
                     <div class="lg-muted">Folio <strong>${escHtml(pass.folio)}</strong> · ${escHtml(pass.explorerName || 'Explorador')} · Pago: ${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'} · ${moneyMXN(pass.reportPrice != null ? pass.reportPrice : pass.price)}</div>
+                    ${pass.decisionStatus === 'pendiente' ? `<div class="grid grid-cols-2 gap-2 pt-1">
+                      <button type="button" data-reservation-decision="${escHtml(pass.folio)}:rechazada" class="py-2.5 rounded-full lg-pill font-bold">Rechazar</button>
+                      <button type="button" data-reservation-decision="${escHtml(pass.folio)}:aceptada" class="py-2.5 rounded-full font-bold" style="background:#12805c;color:#FFFFFF">Aceptar reserva</button>
+                    </div>` : ''}
                   </div>`).join('')}
               </div>`).join('')
-              : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Sin reservas todavía. Cuando un explorador reserve uno de tus servicios, su pase aparecerá aquí al momento.</div>'}`;
+              : `<div class="hx-empty-action"><strong>Sin reservas todavía</strong><span>Cuando un explorador reserve uno de tus servicios activos, su pase aparecerá aquí al momento.</span><button type="button" data-progress-module="servicios" class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Revisar mis servicios</button></div>`}`;
           const ingresosView = `
             ${moduleHead('Ingresos y analítica', 'Desde tus pases reales, sin cifras inventadas')}
+            ${incomeCutHtml(analytics, myAccount)}
             <div class="grid grid-cols-2 gap-2 text-center">
               <div class="lg-float-card rounded-2xl p-3"><div class="font-bold text-base">${moneyMXN(analytics.totalReport)}</div><div class="lg-muted">Reservado (tu precio)</div></div>
               <div class="lg-float-card rounded-2xl p-3"><div class="font-bold text-base">${moneyMXN(analytics.net)}</div><div class="lg-muted">Neto para ti</div></div>
@@ -3014,24 +3688,38 @@
               <div class="lg-muted">Un pase usado no puede volver a entrar.</div>
             </div>
             <div class="lg-float-card rounded-3xl p-4 space-y-3">
-              <div class="font-bold text-sm inline-flex items-center gap-2">${ic('users', 'w-5 h-5')}Tu staff de escaneo</div>
-              <div class="lg-muted">El staff solo escanea pases: no ve ingresos ni finanzas.</div>
+              <div class="font-bold text-sm inline-flex items-center gap-2">${ic('users', 'w-5 h-5')}Tu staff y flotilla</div>
+              <div class="lg-muted">Escaneo solo verifica pases. Conductor de flotilla solo opera su unidad asignada y ve sus viajes/ganancias; no ve ingresos de la flotilla ni precios.</div>
+              <div class="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de trabajador">
+                <button type="button" data-staff-role="staff-escaneo" aria-pressed="${state.staffRole === 'staff-escaneo'}" class="py-2.5 rounded-full font-bold ${state.staffRole === 'staff-escaneo' ? 'lg-pill-active' : 'lg-fab'}">Escaneo</button>
+                <button type="button" data-staff-role="conductor-flotilla" aria-pressed="${state.staffRole === 'conductor-flotilla'}" class="py-2.5 rounded-full font-bold ${state.staffRole === 'conductor-flotilla' ? 'lg-pill-active' : 'lg-fab'}">Conductor de flotilla</button>
+              </div>
               ${myAccount.staff.length ? myAccount.staff.map(st => `
                 <div class="lg-fab rounded-2xl p-3 flex items-center gap-2.5">
                   <span class="flex-1 min-w-0"><span class="font-bold block truncate">${escHtml(st.name)}</span>
-                  <span class="lg-muted block truncate">${escHtml(st.email || st.whatsapp)} · Solo escaneo</span></span>
+                  <span class="lg-muted block truncate">${escHtml(st.email || st.whatsapp)} · ${st.role === 'conductor-flotilla' ? 'Conductor de flotilla · ' + escHtml(st.serviceType || 'HYPE GO') + ' · ' + escHtml(st.vehicle || st.unitId || 'Unidad por asignar') + (st.plates ? ' · ' + escHtml(st.plates) : '') : 'Solo escaneo'} · ${st.active === false ? 'Inactivo' : 'Activo'}</span></span>
                   <button data-remove-staff="${st.id}" class="remove-staff-btn px-3.5 py-2 rounded-full lg-pill font-bold shrink-0">Quitar</button>
                 </div>`).join('')
                 : '<div class="lg-fab rounded-2xl p-3 text-center font-semibold">Sin staff todavía.</div>'}
               <label class="block space-y-1"><span class="font-semibold">Nombre</span>
                 <input id="staff-name" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
-              <label class="block space-y-1"><span class="font-semibold">Correo o WhatsApp</span>
-                <input id="staff-contact" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="correo@ejemplo.com o 7441234567" /></label>
-              <button id="add-staff-btn" class="w-full py-3 rounded-full lg-pill-active font-bold">Agregar staff</button>
+              <label class="block space-y-1"><span class="font-semibold">${state.staffRole === 'conductor-flotilla' ? 'Correo del conductor' : 'Correo o WhatsApp'}</span>
+                <input id="staff-contact" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="correo@ejemplo.com${state.staffRole === 'conductor-flotilla' ? '' : ' o 7441234567'}" /></label>
+              ${state.staffRole === 'conductor-flotilla' ? `
+              <div class="flex flex-wrap gap-1.5" role="group" aria-label="Tipo HYPE TAXI">
+                ${H.TAXI_TYPES.map(t => `<button type="button" data-staff-service-type="${t.id}" aria-pressed="${state.staffServiceType === t.id}" class="px-3 py-2.5 rounded-full font-bold ${state.staffServiceType === t.id ? 'lg-pill-active' : 'lg-fab'}">${t.id}</button>`).join('')}
+              </div>
+              <label class="block space-y-1"><span class="font-semibold">Unidad asignada</span>
+                <input id="staff-unit" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="Ej. Unidad 1" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Vehículo</span>
+                <input id="staff-vehicle" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="Marca y modelo" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Placas</span>
+                <input id="staff-plates" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="Placas de la unidad" /></label>` : ''}
+              <button id="add-staff-btn" class="w-full py-3 rounded-full lg-pill-active font-bold">${state.staffRole === 'conductor-flotilla' ? 'Agregar conductor de flotilla' : 'Agregar staff'}</button>
             </div>`;
           const driverLine = driverLineOf(myAccount);
-          const driverCardHtml = driverLine ? `
-            <div class="lg-float-card rounded-3xl p-4 space-y-3">
+          const driverCardHtml = hasDriverAccess(myAccount) ? `
+            <div class="lg-float-card hx-driver-glass rounded-3xl p-4 space-y-3">
               <div class="flex items-center justify-between gap-2">
                 <div class="font-bold text-sm inline-flex items-center gap-2">
                   <span style="color:#000000;background:#FFFFFF;" class="w-8 h-8 rounded-full inline-flex items-center justify-center border border-black/20">${ic('taxi', 'w-5 h-5')}</span>
@@ -3040,17 +3728,29 @@
                 <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0" style="color:${state.driverOnline ? '#12805c' : 'inherit'}">${state.driverOnline ? 'En línea' : 'Fuera de línea'}</span>
               </div>
               <div class="lg-muted">${state.driverOnline
-                ? (driverLine.status === 'ACTIVE'
+                ? ((driverLine && driverLine.status === 'ACTIVE') || state.fleetAssignment
                     ? 'Compartiendo tu ubicación en tiempo real: los exploradores te ven en el mapa.'
-                    : 'Ubicación activa en tu dispositivo. Se mostrará en el mapa público cuando tu línea HYPE TAXI esté ACTIVE.')
+                    : 'Ubicación activa en tu dispositivo. Se mostrará en el mapa público cuando tu línea HYPE TAXI esté activa.')
                 : 'Ponte en línea para compartir tu ubicación en tiempo real con los usuarios.'}</div>
+              ${(() => {
+                const uid = state.cloudUser && state.cloudUser.uid;
+                const incomingNow = state.driverOnline ? (state.driverTrips || []).find(t => t.status === 'SOLICITADO' && !(t.rejectedBy || []).includes(uid) && F.requestSecondsLeft(t) > 0) : null;
+                const activeNow = driverActiveTrip();
+                const completedNow = (state.driverTrips || []).find(t => t.id === state.completedTripId && t.status === 'COMPLETADO')
+                  || (state.driverTrips || []).filter(t => t.status === 'COMPLETADO').sort((a,b)=>(b.completedAt||0)-(a.completedAt||0))[0];
+                const step = F.driverStep({ online: state.driverOnline, incomingTrip: incomingNow, activeTrip: activeNow, completedTrip: !activeNow && !incomingNow ? completedNow : null, cameraOpen: state.driverQrCameraOpen });
+                const labels = ['Fuera de línea','Buscando','Solicitud','En camino','Esperando','Verificación QR','En viaje','Completado'];
+                return `<div class="hx-driver-steps" aria-label="Paso ${step.step} de 8: ${escHtml(step.label)}">${labels.map((label,i)=>`<span class="${i+1===step.step?'is-active':i+1<step.step?'is-done':''}"><b>${i+1}</b>${label}</span>`).join('')}</div>`;
+              })()}
               ${state.driverCoords && state.driverOnline ? `<div class="lg-muted">Ubicación compartida en vivo.</div>` : ''}
               ${state.driverError ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="alert">${escHtml(state.driverError)}</div>` : ''}
               ${state.tripNotice ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.tripNotice)}</div>` : ''}
               ${(() => {
                 const uid = state.cloudUser && state.cloudUser.uid;
                 const incoming = state.driverOnline ? (state.driverTrips || []).filter(t =>
-                  t.status === 'SOLICITADO' && !(t.rejectedBy || []).includes(uid)) : [];
+                  t.status === 'SOLICITADO' && !(t.rejectedBy || []).includes(uid) && F.requestSecondsLeft(t) > 0) : [];
+                const completed = (state.driverTrips || []).find(t => t.id === state.completedTripId && t.status === 'COMPLETADO')
+                  || (state.driverTrips || []).filter(t => t.status === 'COMPLETADO').sort((a,b)=>(b.completedAt||0)-(a.completedAt||0))[0];
                 const active = driverActiveTrip();
                 const dist = (t) => {
                   const eta = window.HypeServices.tripEta(state.driverCoords,
@@ -3063,6 +3763,8 @@
                     <div class="font-bold">Nueva solicitud · ${escHtml(t.serviceType)}</div>
                     <div><span class="font-bold">A</span> ${escHtml(t.originText)}<br><span class="font-bold">B</span> ${escHtml(t.destText)}</div>
                     <div class="lg-muted">${t.people} ${t.people === 1 ? 'persona' : 'personas'} · ${escHtml(t.explorerName || 'Explorador')}</div>
+                    <div class="font-bold" role="timer">Tienes ${F.requestSecondsLeft(t)} s para aceptar</div>
+                    ${fareBreakdownHtml(t.fare != null ? t.fare : driverFareFor(myAccount, t.serviceType), true)}
                     ${dist(t)}
                     <div class="grid grid-cols-2 gap-2">
                       <button data-trip-reject="${t.id}" class="trip-reject-btn py-2.5 rounded-full lg-pill font-bold">Rechazar</button>
@@ -3074,14 +3776,33 @@
                     <div class="font-bold">${escHtml(tripStatusLabel(active))} · ${escHtml(active.serviceType)}</div>
                     <div><span class="font-bold">A</span> ${escHtml(active.originText)}<br><span class="font-bold">B</span> ${escHtml(active.destText)}</div>
                     <div class="lg-muted">${active.people} ${active.people === 1 ? 'persona' : 'personas'} · ${escHtml(active.explorerName || 'Explorador')} · Compartiendo tu ubicación con el explorador.</div>
+                    ${fareBreakdownHtml(active.fare, true)}
+                    ${active.status === 'LLEGO' ? `<div class="font-bold" role="timer">Esperando al explorador · ${Math.floor(F.waitingSeconds(active)/60)}:${String(F.waitingSeconds(active)%60).padStart(2,'0')}</div>
+                      ${state.driverQrMessage ? `<div id="driver-qr-message" class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.driverQrMessage)}</div>` : '<div id="driver-qr-message"></div>'}
+                      ${active.qrVerifiedAt ? '<div class="font-bold">QR verificado. Ya puedes iniciar el viaje.</div>' : `<div class="grid grid-cols-2 gap-2">
+                        <button type="button" data-driver-qr-open="${active.id}" class="py-2.5 rounded-full lg-pill-active font-bold">Escanear QR</button>
+                        <button type="button" data-trip-no-show="${active.id}" class="py-2.5 rounded-full lg-pill font-bold">No se presentó</button>
+                      </div>
+                      <div class="flex gap-2">
+                        <input id="driver-qr-manual" class="flex-1 min-w-0 lg-float-card rounded-full px-4 py-3 outline-none font-semibold" placeholder="O escribe el folio HX-XXXXXX" autocomplete="off" value="${escHtml(state.driverQrManual)}" />
+                        <button type="button" data-driver-qr-manual="${active.id}" class="px-5 py-3 rounded-full lg-fab font-bold shrink-0">Verificar</button>
+                      </div>`}` : ''}
                     <div class="grid grid-cols-2 gap-2">
                       <button data-trip-cancel="${active.id}" class="trip-cancel-btn py-2.5 rounded-full lg-pill font-bold">Cancelar</button>
                       ${active.status === 'EN_CAMINO' ? `<button data-trip-next="${active.id}" data-next="LLEGO" class="trip-next-btn py-2.5 rounded-full lg-pill-active font-bold">Ya llegué</button>`
-                        : active.status === 'LLEGO' ? `<button data-trip-next="${active.id}" data-next="EN_VIAJE" class="trip-next-btn py-2.5 rounded-full lg-pill-active font-bold">Iniciar viaje</button>`
+                        : active.status === 'LLEGO' ? `<button data-trip-next="${active.id}" data-next="EN_VIAJE" ${active.qrVerifiedAt ? '' : 'disabled'} class="trip-next-btn py-2.5 rounded-full lg-pill-active font-bold disabled:opacity-40">Iniciar viaje</button>`
                         : `<button data-trip-next="${active.id}" data-next="COMPLETADO" class="trip-next-btn py-2.5 rounded-full lg-pill-active font-bold">Completar viaje</button>`}
                     </div>
+                  </div>` : ''}
+                ${!active && completed ? `<div class="lg-fab rounded-2xl p-3.5 space-y-2">
+                    <div class="font-bold">Viaje completado · ${escHtml(completed.serviceType)}</div>
+                    <div class="lg-muted">${escHtml(completed.originText)} → ${escHtml(completed.destText)}</div>
+                    ${fareBreakdownHtml(completed.fare, false)}
+                    ${completed.explorerRatingByDriver ? `<div class="font-bold">Calificaste al explorador: ${completed.explorerRatingByDriver} de 5</div>` : `<div class="lg-muted">Califica al explorador</div>
+                    <div class="hx-rating-row">${[1,2,3,4,5].map(n=>`<button type="button" data-rate-driver-trip="${completed.id}:${n}" class="hx-rating-btn" aria-label="${n} de 5">${n}</button>`).join('')}</div>`}
                   </div>` : ''}`;
               })()}
+              ${notificationHtml(true)}
               <button id="driver-toggle" aria-pressed="${state.driverOnline}" class="w-full py-3 rounded-full font-bold active:scale-[0.98] transition ${state.driverOnline ? 'lg-fab' : 'lg-pill-active'}">${state.driverOnline ? 'Salir de línea' : 'Ponerme en línea'}</button>
             </div>` : '';
           const mesasLine = myAccount.lines['mesas-clubes'];
@@ -3179,9 +3900,71 @@
                   </div>`).join('')}
               </div>`).join('')
               : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no registras platillos. Agrega el primero con su precio con IVA.</div>'}` : '';
+          const driverTripsMine = (state.driverTrips || []).filter(t => !state.cloudUser || t.driverUid === state.cloudUser.uid || t.status === 'SOLICITADO');
+          const driverEarnings = F.driverEarnings(driverTripsMine);
+          const driverRating = F.ratingSummary(driverTripsMine, 'driverRatingByExplorer');
+          const driverProfile = myAccount.driverProfile || {};
+          const fleet = state.fleetAssignment || {};
+          const driverSectionHtml = state.driverSection === 'viajes' ? `
+            <div class="lg-float-card hx-driver-glass rounded-3xl p-4 space-y-3">
+              <div class="font-bold text-sm">Mis viajes</div>
+              ${driverTripsMine.length ? driverTripsMine.map(t => `<div class="lg-fab rounded-2xl p-3 space-y-1">
+                  <div class="flex justify-between gap-2"><strong>${escHtml(t.serviceType)}</strong><span>${escHtml(F.tripStatusLabel(t.status))}</span></div>
+                  <div class="lg-muted">${escHtml(t.originText)} → ${escHtml(t.destText)}</div>
+                  <div class="lg-muted">${t.fare != null ? 'Recibes ' + moneyMXN(t.fare) + ' · Final ' + moneyMXN(t.finalPrice) : 'Precio por confirmar'}</div>
+                </div>`).join('')
+                : `<div class="hx-empty-action"><strong>Sin viajes todavía</strong><span>Ponte en línea para recibir solicitudes.</span><button type="button" data-driver-go="conductor" class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Ir a Conductor</button></div>`}
+            </div>`
+            : state.driverSection === 'ganancias' ? `
+            <div class="lg-float-card hx-driver-glass rounded-3xl p-4 space-y-3">
+              <div class="font-bold text-sm">Mis ganancias</div>
+              <div class="grid grid-cols-2 gap-2 text-center">
+                <div class="lg-fab rounded-2xl p-3"><div class="font-bold">${moneyMXN(driverEarnings.driverAmount)}</div><div class="lg-muted">Recibes tú</div></div>
+                <div class="lg-fab rounded-2xl p-3"><div class="font-bold">${driverEarnings.completed}</div><div class="lg-muted">Viajes completados</div></div>
+                <div class="lg-fab rounded-2xl p-3"><div class="font-bold">${moneyMXN(driverEarnings.commissionAmount)}</div><div class="lg-muted">Comisión Hype 5%</div></div>
+                <div class="lg-fab rounded-2xl p-3"><div class="font-bold">${moneyMXN(driverEarnings.finalPrice)}</div><div class="lg-muted">Total exploradores</div></div>
+              </div>
+              ${driverEarnings.unconfirmed ? `<div class="lg-muted">${driverEarnings.unconfirmed} viaje(s) completado(s) con precio por confirmar no se suman como ingreso.</div>` : ''}
+              <div class="lg-muted">La comisión se suma encima de tu tarifa; tú recibes íntegra tu tarifa.</div>
+            </div>`
+            : state.driverSection === 'mis-datos' ? `
+            <div class="lg-float-card hx-driver-glass rounded-3xl p-4 space-y-3">
+              <div class="font-bold text-sm">Mis datos de conductor</div>
+              ${state.dashNotice ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.dashNotice)}</div>` : ''}
+              <div class="lg-fab rounded-2xl p-3"><strong>Calificación</strong><div class="lg-muted">${escHtml(driverRating.label)}</div></div>
+              <div class="lg-fab rounded-2xl p-3"><strong>Viajes y ganancias propias</strong><div class="lg-muted">${driverEarnings.completed} completado(s) · Recibes ${moneyMXN(driverEarnings.driverAmount)}</div></div>
+              ${fleet.role === 'conductor-flotilla' ? `<div class="lg-fab rounded-2xl p-3"><strong>Unidad asignada por tu flotilla</strong><div class="lg-muted">${escHtml(fleet.serviceType || 'HYPE GO')} · ${escHtml(fleet.vehicle || fleet.unitId || 'Unidad por asignar')}${fleet.plates ? ' · ' + escHtml(fleet.plates) : ''}</div></div>` : ''}
+              <label class="block space-y-1"><span class="font-semibold">Unidad</span><input id="driver-unit" value="${escHtml(driverProfile.unitId || fleet.unitId || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Vehículo</span><input id="driver-vehicle" value="${escHtml(driverProfile.vehicle || fleet.vehicle || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="Marca y modelo" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Placas</span><input id="driver-plates" value="${escHtml(driverProfile.plates || fleet.plates || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Zona de operación</span><input id="driver-zone" value="${escHtml(driverProfile.zone || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Método de pago / cobro</span><input id="driver-payout" value="${escHtml(driverProfile.payoutMethod || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" placeholder="Ej. Efectivo / transferencia por definir" /></label>
+              <div class="space-y-2">
+                <div class="font-bold">Documentos</div>
+                ${[['license','Licencia'],['permit','Permiso'],['insurance','Seguro']].map(([field,label]) => `
+                  <div class="lg-fab rounded-2xl p-3 space-y-2">
+                    <div class="flex justify-between gap-2"><strong>${label}</strong><span class="lg-muted">${driverProfile[field + 'Name'] ? escHtml(driverProfile[field + 'Name']) : 'Sin cargar'}</span></div>
+                    ${driverProfile[field + 'Url'] ? `<a href="${escHtml(driverProfile[field + 'Url'])}" target="_blank" rel="noopener" class="font-bold underline">Ver documento</a>` : ''}
+                    <label class="block w-full py-2.5 rounded-full lg-pill-active font-bold text-center cursor-pointer">Cargar ${label.toLowerCase()}<input data-driver-doc="${field}" type="file" accept="image/*,.pdf" class="hidden" /></label>
+                  </div>`).join('')}
+              </div>
+              <button id="driver-profile-save" class="w-full py-3 rounded-full lg-pill-active font-bold">Guardar Mis datos</button>
+              ${notificationHtml(true)}
+              ${isFleetWorkerOnly(myAccount) ? '' : '<button type="button" data-go-dashboard class="w-full py-3 rounded-full lg-fab font-bold">Volver a mi panel de colaborador</button>'}
+            </div>`
+            : (driverCardHtml || `<div class="hx-empty-action"><strong>Modo conductor no activo</strong><span>Agrega la categoría HYPE TAXI en la entrevista o pide a tu flotilla que te asigne una unidad.</span><button type="button" data-go-interview class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Ir a entrevista</button></div>`);
           const conductorView = `
-            ${moduleHead('Conductor', 'Tu ubicación solo se publica con línea ACTIVE y En línea')}
-            ${driverCardHtml || '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Agrega la categoría HYPE TAXI en la entrevista para activar el modo conductor.</div>'}`;
+            ${moduleHead('Conductor', 'Tu ubicación solo se publica con línea activa y En línea')}
+            ${modeHintHtml()}
+            ${driverSectionHtml}
+            ${state.driverQrCameraOpen ? `<div class="hx-qr-camera" role="dialog" aria-label="Verificación QR">
+              <video id="driver-qr-video" playsinline muted></video>
+              <div class="hx-qr-frame" aria-hidden="true"><i></i></div>
+              <div class="hx-qr-camera-actions">
+                <div id="driver-qr-message" class="lg-float-island rounded-2xl p-3 font-semibold">${escHtml(state.driverQrMessage || 'Apunta al QR del explorador para verificar que es tu viaje.')}</div>
+                <button type="button" id="driver-qr-minimize" class="py-3 px-5 rounded-full lg-pill-active font-bold">Minimizar cámara</button>
+              </div>
+            </div>` : ''}`;
           const homeView = `
             <div class="grid grid-cols-4 gap-2 text-center">
               <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${analytics.todayCount}</div><div class="lg-muted">Reservas hoy</div></div>
@@ -3190,6 +3973,9 @@
               <div class="lg-float-card rounded-2xl p-2.5"><div class="font-bold text-base">${analytics.passes.length}</div><div class="lg-muted">Pases emitidos</div></div>
             </div>
             ${state.dashNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.dashNotice)}</div>` : ''}
+            ${modeHintHtml()}
+            ${progressHtml(myAccount)}
+            ${analytics.pendingCount ? `<div class="lg-float-card rounded-2xl p-3 space-y-2" role="alert"><strong>${analytics.pendingCount} reserva(s) pendiente(s)</strong><button type="button" data-progress-module="reservas" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Aceptar o rechazar ahora</button></div>` : ''}
             ${driverCardHtml}
             ${!hasAnything ? '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no agregas categorías. Empieza la entrevista con Aura o publica tu primer servicio.</div>' : ''}
             ${lines.length ? `<div class="lg-float-card rounded-2xl p-3.5 space-y-2">
@@ -3250,15 +4036,28 @@
             H.setLinePaused(myAccount, b.dataset.toggleLine, line.status !== 'SUSPENDED');
             savePartnerRegistry(); renderAfterPhone();
           }));
+          box.querySelectorAll('[data-staff-role]').forEach(b => b.addEventListener('click', () => {
+            state.staffRole = b.dataset.staffRole; renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-staff-service-type]').forEach(b => b.addEventListener('click', () => {
+            state.staffServiceType = b.dataset.staffServiceType; renderAfterPhone();
+          }));
           document.getElementById('add-staff-btn')?.addEventListener('click', () => {
             const contact = (document.getElementById('staff-contact')?.value || '').trim();
             const res = H.addStaff(myAccount, {
               name: document.getElementById('staff-name')?.value || '',
               email: contact.includes('@') ? contact : '',
-              whatsapp: contact.includes('@') ? '' : contact
+              whatsapp: contact.includes('@') ? '' : contact,
+              role: state.staffRole,
+              serviceType: state.staffServiceType,
+              unitId: document.getElementById('staff-unit')?.value || '',
+              vehicle: document.getElementById('staff-vehicle')?.value || '',
+              plates: document.getElementById('staff-plates')?.value || ''
             });
             state.staffNotice = res.ok
-              ? res.member.name + ' quedó en tu staff de escaneo.'
+              ? res.member.name + (res.member.role === 'conductor-flotilla'
+                  ? ' quedó como conductor de flotilla con unidad asignada.'
+                  : ' quedó en tu staff de escaneo.')
               : res.error;
             if (res.ok) savePartnerRegistry();
             renderAfterPhone();
@@ -3281,19 +4080,28 @@
           document.getElementById('menu-photo-input')?.addEventListener('change', async (e) => {
             syncMenuDraft();
             const file = e.target.files?.[0];
-            if (file) state.menuDraft.photo = await shrinkImageFile(file, 640);
+            if (file) {
+              const uploaded = await uploadImageWithFallback(file, { purpose: 'platillo', categoryId: 'mesas-clubes', visibility: 'public' }, 640);
+              if (uploaded) { state.menuDraft.photo = uploaded.src; state.menuNotice = uploaded.notice; }
+            }
             renderAfterPhone();
           });
-          document.getElementById('menu-photo-menu-input')?.addEventListener('change', (e) => {
+          const saveMenuPhotoEvidence = async (file) => {
+            const uploaded = await uploadDurable(file, { purpose: 'menu-impreso', categoryId: 'mesas-clubes', visibility: 'private', kind: 'image' });
+            H.addLineEvidence(myAccount, 'mesas-clubes', 'menuPhoto', file.name,
+              uploaded ? { name: file.name, url: uploaded.url, path: uploaded.path, kind: 'image', uploadedAt: new Date().toISOString() } : { name: file.name });
+            state.menuNotice = uploaded ? 'Foto del menú guardada en la nube.' : 'Foto del menú registrada. Storage no está disponible todavía: puede no tener vista previa en la nube.';
+            savePartnerRegistry();
+          };
+          document.getElementById('menu-photo-menu-input')?.addEventListener('change', async (e) => {
             const file = e.target.files?.[0];
-            if (file) H.addLineEvidence(myAccount, 'mesas-clubes', 'menuPhoto', file.name);
-            savePartnerRegistry(); renderAfterPhone();
+            if (file) await saveMenuPhotoEvidence(file);
+            renderAfterPhone();
           });
-          document.getElementById('menu-ocr-input')?.addEventListener('change', (e) => {
+          document.getElementById('menu-ocr-input')?.addEventListener('change', async (e) => {
             const file = e.target.files?.[0];
             if (!file) return;
-            H.addLineEvidence(myAccount, 'mesas-clubes', 'menuPhoto', file.name);
-            savePartnerRegistry();
+            await saveMenuPhotoEvidence(file);
             runMenuOcr(file, myAccount);
           });
           const syncOcrItems = () => {
@@ -3370,12 +4178,32 @@
           }));
 
           document.getElementById('driver-toggle')?.addEventListener('click', async () => {
-            if (state.driverOnline) { await stopDriverMode(); renderAfterPhone(); }
+            if (state.driverOnline) { stopDriverQrCamera(); state.driverQrCameraOpen = false; await stopDriverMode(); renderAfterPhone(); }
             else { setupTripSubscriptions(myAccount); startDriverMode(myAccount); }
           });
+          box.querySelectorAll('[data-driver-go]').forEach(b => b.addEventListener('click', () => {
+            state.driverShell = true; state.dashModule = 'conductor'; state.driverSection = b.dataset.driverGo; renderAfterPhone();
+          }));
           box.querySelectorAll('.trip-accept-btn').forEach(b => b.addEventListener('click', async () => {
-            const res = await window.HXCloud.cloud.acceptTrip(b.dataset.tripAccept, myAccount.name, state.driverCoords);
+            const trip = (state.driverTrips || []).find(t => t.id === b.dataset.tripAccept);
+            const fare = trip && trip.fare != null ? trip.fare : driverFareFor(myAccount, trip && trip.serviceType);
+            const passFolio = trip && trip.passFolio ? trip.passFolio : H.makeFolio();
+            const fleet = state.fleetAssignment || {};
+            const profile = myAccount.driverProfile || {};
+            const res = await window.HXCloud.cloud.acceptTrip(b.dataset.tripAccept, myAccount.name, state.driverCoords, {
+              fare, passFolio,
+              fleetOwnerUid: fleet.ownerUid || '',
+              unitId: fleet.unitId || profile.unitId || '',
+              vehicle: fleet.vehicle || profile.vehicle || '',
+              plates: fleet.plates || profile.plates || ''
+            });
+            if (res.ok && trip) {
+              Object.assign(trip, { status: 'EN_CAMINO', driverUid: state.cloudUser && state.cloudUser.uid,
+                driverName: myAccount.name, fare, passFolio, acceptedAt: Date.now() });
+              trackFunnel('paga', { categoryId: 'movilidad', serviceId: trip.serviceType, paymentMethod: 'efectivo' });
+            }
             state.tripNotice = res.ok ? 'Viaje aceptado. El explorador ya ve tu taxi en camino.'
+              : res.reason === 'expired' ? 'Esa solicitud venció a los 15 segundos.'
               : 'Ese viaje ya lo aceptó otro conductor.';
             renderAfterPhone();
           }));
@@ -3385,13 +4213,103 @@
             renderAfterPhone();
           }));
           box.querySelectorAll('.trip-next-btn').forEach(b => b.addEventListener('click', async () => {
-            await window.HXCloud.cloud.updateTrip(b.dataset.tripNext, { status: b.dataset.next });
+            const trip = (state.driverTrips || []).find(t => t.id === b.dataset.tripNext);
+            const next = b.dataset.next;
+            if (next === 'EN_VIAJE' && !(trip && trip.qrVerifiedAt)) {
+              state.driverQrMessage = 'Primero verifica el QR correcto del explorador. Sin QR verificado no inicia el viaje.';
+              state.driverQrCameraOpen = true;
+              renderAfterPhone(); return;
+            }
+            const patch = { status: next };
+            if (next === 'LLEGO') patch.arrivedAt = Date.now();
+            if (next === 'COMPLETADO') patch.completedAt = Date.now();
+            try {
+              await window.HXCloud.cloud.updateTrip(b.dataset.tripNext, patch);
+              if (trip) Object.assign(trip, patch);
+              if (next === 'LLEGO') {
+                state.driverSection = 'conductor';
+                state.driverQrCameraOpen = true;
+                state.driverQrMessage = 'Llegaste. Apunta al QR del explorador para verificar que es tu viaje.';
+              }
+              if (next === 'COMPLETADO') {
+                state.completedTripId = b.dataset.tripNext;
+                state.driverQrCameraOpen = false; stopDriverQrCamera();
+                state.tripNotice = 'Viaje completado. Revisa el desglose y califica al explorador.';
+              }
+            } catch (_) {
+              state.tripNotice = navigator.onLine === false
+                ? 'Sin señal: el cambio no se sincronizó todavía.'
+                : 'No se pudo actualizar el viaje. Inténtalo de nuevo.';
+            }
             renderAfterPhone();
           }));
           box.querySelectorAll('.trip-cancel-btn').forEach(b => b.addEventListener('click', async () => {
+            stopDriverQrCamera(); state.driverQrCameraOpen = false;
             await window.HXCloud.cloud.updateTrip(b.dataset.tripCancel,
               { status: 'CANCELADO', cancelledBy: 'conductor', cancelReason: '' });
             renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-trip-no-show]').forEach(b => b.addEventListener('click', async () => {
+            const now = Date.now();
+            stopDriverQrCamera(); state.driverQrCameraOpen = false;
+            try {
+              await window.HXCloud.cloud.updateTrip(b.dataset.tripNoShow,
+                { status: 'CANCELADO', cancelledBy: 'conductor', cancelReason: 'no-show', noShowAt: now });
+              window.HXCloud.cloud.recordTripEvent(b.dataset.tripNoShow, { type: 'no-show', reason: 'explorador-no-se-presento' });
+              const trip = (state.driverTrips || []).find(t => t.id === b.dataset.tripNoShow);
+              if (trip) Object.assign(trip, { status: 'CANCELADO', cancelledBy: 'conductor', cancelReason: 'no-show', noShowAt: now });
+              state.tripNotice = 'Viaje cancelado por no presentación. Quedó registrado.';
+            } catch (_) { state.tripNotice = 'No se pudo registrar la no presentación. Inténtalo con señal.'; }
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-driver-qr-open]').forEach(b => b.addEventListener('click', () => {
+            state.driverQrCameraOpen = true;
+            state.driverQrMessage = 'Apunta al QR del explorador para verificar que es tu viaje.';
+            renderAfterPhone();
+          }));
+          document.getElementById('driver-qr-minimize')?.addEventListener('click', () => {
+            stopDriverQrCamera(); state.driverQrCameraOpen = false;
+            state.driverQrMessage = 'Cámara minimizada. Sigues esperando al explorador; puedes escanear o escribir el folio.';
+            renderAfterPhone();
+          });
+          box.querySelectorAll('[data-driver-qr-manual]').forEach(b => b.addEventListener('click', () => {
+            state.driverQrManual = document.getElementById('driver-qr-manual')?.value || '';
+            verifyDriverQr(state.driverQrManual);
+          }));
+          document.getElementById('driver-qr-manual')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { state.driverQrManual = e.target.value; verifyDriverQr(e.target.value); }
+          });
+          box.querySelectorAll('[data-rate-driver-trip]').forEach(b => b.addEventListener('click', async () => {
+            const [tripId, rating] = String(b.dataset.rateDriverTrip || '').split(':');
+            const trip = (state.driverTrips || []).find(t => t.id === tripId);
+            if (trip) trip.explorerRatingByDriver = Number(rating);
+            try { await window.HXCloud.cloud.updateTrip(tripId, { explorerRatingByDriver: Number(rating) }); } catch (_) {}
+            state.tripNotice = 'Calificación guardada.';
+            renderAfterPhone();
+          }));
+          document.getElementById('driver-profile-save')?.addEventListener('click', () => {
+            myAccount.driverProfile = {
+              ...(myAccount.driverProfile || {}),
+              unitId: document.getElementById('driver-unit')?.value || '',
+              vehicle: document.getElementById('driver-vehicle')?.value || '',
+              plates: document.getElementById('driver-plates')?.value || '',
+              zone: document.getElementById('driver-zone')?.value || '',
+              payoutMethod: document.getElementById('driver-payout')?.value || ''
+            };
+            state.dashNotice = 'Mis datos de conductor guardados.';
+            savePartnerRegistry(); renderAfterPhone();
+          });
+          box.querySelectorAll('[data-driver-doc]').forEach(input => input.addEventListener('change', async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            const field = input.dataset.driverDoc;
+            const uploaded = await uploadDurable(file, { purpose: 'documento-conductor', categoryId: 'movilidad', visibility: 'private', kind: file.type.startsWith('image/') ? 'image' : 'document' });
+            myAccount.driverProfile = { ...(myAccount.driverProfile || {}),
+              [field + 'Name']: file.name,
+              [field + 'Url']: uploaded ? uploaded.url : '',
+              [field + 'Path']: uploaded ? uploaded.path : '' };
+            state.dashNotice = uploaded ? 'Documento guardado en la nube.' : 'Documento registrado por nombre. Storage no está disponible todavía: no quedó vista previa en la nube.';
+            savePartnerRegistry(); renderAfterPhone();
           }));
 
           const syncDraftFields = () => {
@@ -3444,10 +4362,15 @@
             const files = [...(e.target.files || [])].slice(0, Math.max(0, 6 - state.draftMedia.length));
             for (const file of files) {
               if (file.type.startsWith('video/')) {
-                state.draftMedia.push({ kind: 'video', src: URL.createObjectURL(file), name: file.name });
+                const uploaded = await uploadDurable(file, { purpose: 'servicio', categoryId: state.draftCategory, visibility: 'public', kind: 'video' });
+                if (uploaded) state.draftMedia.push({ kind: 'video', src: uploaded.url, url: uploaded.url, path: uploaded.path, name: file.name });
+                else {
+                  state.draftMedia.push({ kind: 'video', src: URL.createObjectURL(file), name: file.name });
+                  state.draftError = 'Storage no está disponible todavía: ese video solo vive en esta sesión y no sobrevivirá al recargar.';
+                }
               } else if (file.type.startsWith('image/')) {
-                const dataUrl = await shrinkImageFile(file, 640);
-                if (dataUrl) state.draftMedia.push({ kind: 'image', src: dataUrl, name: file.name });
+                const uploaded = await uploadImageWithFallback(file, { purpose: 'servicio', categoryId: state.draftCategory, visibility: 'public' }, 640);
+                if (uploaded) state.draftMedia.push(uploaded);
               }
             }
             renderAfterPhone();
@@ -3609,8 +4532,12 @@
           box.querySelectorAll('.media-upload').forEach(input => input.addEventListener('change', async () => {
             const cat = input.dataset.mediaUpload;
             for (const file of [...input.files].slice(0, 12)) {
-              const dataUrl = await shrinkImage(file);
-              if (dataUrl) H.addMedia(myAccount, cat, { name: file.name, dataUrl });
+              const uploaded = await uploadImageWithFallback(file, { purpose: 'galeria', categoryId: cat, visibility: 'public' }, 900);
+              if (uploaded) H.addMedia(myAccount, cat, uploaded);
+              else {
+                const dataUrl = await shrinkImage(file);
+                if (dataUrl) H.addMedia(myAccount, cat, { name: file.name, dataUrl });
+              }
             }
             savePartnerRegistry(); renderAfterPhone();
           }));
@@ -4381,6 +5308,32 @@
           <p class="lg-muted">Soy tu concierge de Hype Xperience en Acapulco. Esto puedo hacer por ti:</p>
           <ul class="space-y-1.5">${caps.map(c => `<li class="flex gap-2"><span class="shrink-0">${ic('check', 'w-4 h-4')}</span><span>${c}</span></li>`).join('')}</ul>
           ${state.auraMessages.slice(-4).map(m => `<div class="${m.from === 'aura' ? 'lg-float-card' : 'lg-pill-active'} rounded-2xl px-3 py-2 ${m.from === 'user' ? 'ml-10' : 'mr-6'}">${escHtml(m.text)}</div>`).join('')}
+          ${state.auraQuery ? (state.auraResults.length ? `<div class="space-y-2">
+              <div class="font-bold">Opciones reales para ti</div>
+              ${state.auraResults.map(r => {
+                const c = r.card;
+                const fav = !!(currentAccount() && (currentAccount().favorites || []).includes(c.id));
+                return `<article class="lg-float-card rounded-2xl p-3.5 space-y-2">
+                  <div class="font-bold">${escHtml(c.name)}</div>
+                  <div class="lg-muted">${escHtml(c.type)} · ${escHtml(c.categoryTitle)}${c.zone ? ' · ' + escHtml(c.zone) : ''}${c.schedule ? '<br>' + escHtml(c.schedule) : ''}</div>
+                  <div class="font-bold">${c.finalPrice != null ? moneyMXN(c.finalPrice) + (c.unit ? ' ' + escHtml(c.unit) : '') : 'Precio por confirmar'}</div>
+                  ${r.reasons && r.reasons.length ? `<div class="lg-muted">${escHtml(r.reasons.join(' · '))}</div>` : ''}
+                  <div class="grid grid-cols-[1fr_auto] gap-2">
+                    <button data-reserve-card="${escHtml(c.id)}" class="reserve-card-btn py-2.5 rounded-full lg-pill-active font-bold">Reservar</button>
+                    <button data-favorite-card="${escHtml(c.id)}" aria-pressed="${fav}" class="hx-favorite-btn px-4 py-2.5 rounded-full lg-fab font-bold">${ic('heart', 'w-4 h-4')} Favorito</button>
+                  </div>
+                  <button data-aura-open="${escHtml(c.id)}" class="w-full py-2.5 rounded-full lg-fab font-bold">Ver en Servicios</button>
+                </article>`;
+              }).join('')}
+            </div>` : `<div class="hx-empty-action">
+              <strong>Sin opciones activas para ese plan todavía</strong>
+              <span>No invento negocios ni precios. Prueba otra categoría, zona o plan.</span>
+              <button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Ver servicios activos</button>
+            </div>`) : ''}
+          ${!hasSession ? '' : `<div class="flex flex-wrap gap-1.5">
+              ${['Quiero un yate', 'Una mesa para cenar', 'Jet ski y banana', 'Un hotel en Diamante'].map(q =>
+                `<button data-aura-quick="${q}" class="aura-quick-btn lg-pill px-3 py-2 rounded-full font-semibold">${q}</button>`).join('')}
+            </div>`}
           ${!hasSession ? `
             <div class="flex flex-wrap gap-1.5">
               ${['Quiero un yate', 'Una mesa para cenar', 'Jet ski y banana', 'Un hotel en Diamante'].map(q =>
@@ -4428,11 +5381,14 @@
                   class="svc-option-btn w-12 h-12 rounded-full flex items-center justify-center ${state.selectedServiceOption === item ? 'lg-pill-active' : 'lg-float-card'}">${ic(OPTION_ICONS[item] || 'sparkles', 'w-6 h-6')}</button>`).join('')}
             </div>
             <p class="lg-muted"><span class="font-bold" style="color:inherit">${escHtml(state.selectedServiceOption)}</span> · ${escHtml(H.SERVICE_OPTION_META[state.selectedServiceOption] || '')}</p>
+            ${acc ? favoritesHtml(acc) : ''}
+            ${acc ? repeatHtml(acc) : ''}
             ${cards.length
               ? `<div class="space-y-3">${cards.map(c => svcCardHtml(c, 'explorer')).join('')}</div>`
-              : `<div class="lg-float-card rounded-2xl p-3.5 space-y-1">
-                   <div class="font-bold">Sin servicios activos de ${cat.title} todavía</div>
-                   <div class="lg-muted">Cuando un colaborador publique un servicio activo en esta categoría, aparecerá aquí en su propia tarjeta.</div>
+              : `<div class="hx-empty-action">
+                   <strong>Sin servicios activos de ${cat.title} todavía</strong>
+                   <span>Cuando un colaborador publique un servicio activo en esta categoría, aparecerá aquí en su propia tarjeta.</span>
+                   <button type="button" data-open-taxi class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Pedir HYPE TAXI</button>
                  </div>`}
             <button id="services-collab-cta" class="w-full py-3 rounded-full lg-pill-active font-bold">${isCollab ? 'Abrir mi panel de colaborador' : 'Soy Colaborador · Crear Cuenta'}</button>
           </div>
@@ -4443,9 +5399,12 @@
       const taxiCards = H.publicServiceCards(state.partnerRegistry)
         .filter(c => c.categoryId === 'movilidad' && c.type === state.taxiType);
       const bypro = state.taxiType === 'HYPE BY PRO';
+      const selectedDriver = window.HypeServices.driverPins(state.driverLocations)
+        .find(d => d.id === state.selectedDriverId) || null;
+      const fare = taxiFareForRequest(selectedDriver);
       const summary = state.taxiDest
-        ? `<span class="font-bold">${escHtml(state.taxiOrigin)} → ${escHtml(state.taxiDest)}</span><br>${escHtml(state.taxiType)}${bypro ? (state.byproMode === 'punto' ? ' · Punto a punto en ' + state.byproVehicle : ' · Chófer a disposición') : ''} · ${state.taxiPeople} ${state.taxiPeople === 1 ? 'persona' : 'personas'}. El precio final se calcula con la ruta real antes de confirmar.`
-        : 'El precio final se calcula con la ruta real antes de confirmar.';
+        ? `<span class="font-bold">${escHtml(state.taxiOrigin)} → ${escHtml(state.taxiDest)}</span><br>${escHtml(state.taxiType)}${bypro ? (state.byproMode === 'punto' ? ' · Punto a punto en ' + state.byproVehicle : ' · Chófer a disposición') : ''} · ${state.taxiPeople} ${state.taxiPeople === 1 ? 'persona' : 'personas'}.`
+        : 'Elige destino y revisa el precio antes de pedir.';
       if (state.taxiConfirmed) {
         return `
         <div class="absolute inset-0 bg-black/35 z-[600] flex flex-col justify-end p-2.5 pb-[86px] pointer-events-auto hx-sheet-wrap">
@@ -4528,6 +5487,7 @@
               <div class="font-bold">Colaboradores disponibles</div>
               <div class="space-y-3">${taxiCards.map(c => svcCardHtml(c, 'explorer')).join('')}</div>` : ''}
             <p class="lg-muted">${summary}</p>
+            ${fareBreakdownHtml(fare, false)}
             <div class="grid grid-cols-[1fr_1.25fr] gap-2">
               <button id="taxi-mesa" class="py-3 rounded-full lg-fab font-bold">Mesa + Taxi</button>
               <button id="taxi-confirm" ${state.taxiDest.trim() && !state.tripBusy ? '' : 'disabled'} class="py-3 rounded-full lg-pill-active font-bold disabled:opacity-40">${state.tripBusy ? 'Enviando…' : 'Pedir taxi'}</button>
@@ -4548,11 +5508,16 @@
               <button id="close-wallet" class="absolute right-0 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar HYPE WALLET">${ic('close', 'w-4 h-4')}</button>
             </div>
             <p class="lg-muted">Tus pases con QR viven aquí. Al llegar, muestra el pase y el colaborador lo escanea para verificar tu acceso.</p>
+            ${navigator.onLine === false ? '<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">Sin señal: estás viendo tus pases guardados en este dispositivo. Se sincronizarán al volver la señal.</div>' : ''}
+            ${cloudStatusHtml()}
+            ${acc ? favoritesHtml(acc) : ''}
+            ${acc ? repeatHtml(acc) : ''}
             ${passes.length
               ? passes.map(p => passCardHtml(p)).join('')
-              : `<div class="lg-float-card rounded-2xl p-3.5 space-y-1">
-                   <div class="font-bold">Sin pases todavía</div>
-                   <div class="lg-muted">Reserva un servicio y tu pase con QR se agregará aquí en automático.</div>
+              : `<div class="hx-empty-action">
+                   <strong>Sin pases todavía</strong>
+                   <span>Reserva un servicio activo y tu pase con QR se agregará aquí en automático.</span>
+                   <button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Explorar servicios</button>
                  </div>`}
           </div>
         </div>`;
@@ -4631,6 +5596,9 @@
         </div>
         <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
+          ${modeHintHtml()}
+          ${liveStatusHtml()}
+          ${state.cloudStatus === 'error-guardado' || navigator.onLine === false ? cloudStatusHtml() : ''}
           ${(() => {
             const t = myActiveTrip();
             if (!t) return state.tripNotice && hasSession
@@ -4642,7 +5610,9 @@
               <div class="font-bold text-sm inline-flex items-center gap-1.5"><span style="color:#000000;background:#FFFFFF;" class="w-6 h-6 rounded-full inline-flex items-center justify-center border border-black/20">${ic('taxi', 'w-3.5 h-3.5')}</span>${escHtml(tripStatusLabel(t))}</div>
               <div class="lg-muted">${escHtml(t.serviceType)}${t.driverName ? ' · ' + escHtml(t.driverName) : ''} · ${escHtml(t.originText)} → ${escHtml(t.destText)}</div>
               ${t.status === 'EN_CAMINO' ? `<div class="font-semibold">${eta.km == null ? 'Calculando distancia…' : 'Tu taxi está a ' + eta.text}</div>` : ''}
-              <div class="lg-muted">El precio final se calcula con la ruta real antes de confirmar. Tu pase QR queda en HYPE WALLET al aceptar el conductor.</div>
+              ${fareBreakdownHtml(t.fare, true)}
+              ${t.status === 'SOLICITADO' && F.requestSecondsLeft(t) <= 0 ? '<div class="font-semibold">La solicitud venció sin aceptación. Cancélala y pide otro taxi.</div>' : ''}
+              <div class="lg-muted">Tu pase QR queda en HYPE WALLET al aceptar el conductor.</div>
               <button id="trip-cancel-mine" class="w-full py-2.5 rounded-full lg-fab font-bold">Cancelar viaje</button>
             </div>`;
           })()}
@@ -4743,28 +5713,33 @@
       auraInput?.addEventListener('focus', () => { if (!state.auraOpen) { state.auraOpen = true; renderAfterPhone(); } });
       auraInput?.addEventListener('click', () => { if (!state.auraOpen) { state.auraOpen = true; renderAfterPhone(); } });
       auraInput?.addEventListener('input', () => { state.auraDraft = auraInput.value; });
-      const sendAura = () => {
-        const text = (auraInput ? auraInput.value : state.auraDraft).trim();
-        if (!text) { if (!state.auraOpen) { state.auraOpen = true; renderAfterPhone(); } return; }
+      const runAura = (text) => {
+        const query = String(text || '').trim();
+        if (!query) { if (!state.auraOpen) { state.auraOpen = true; renderAfterPhone(); } return; }
+        state.auraOpen = true;
         state.auraDraft = '';
-        state.auraMessages.push({ from: 'user', text });
-        if (!hasSession) {
-          state.intent = text;
-          state.auraMessages.push({ from: 'aura', text: 'Perfecto: ' + text.charAt(0).toLowerCase() + text.slice(1) + '. Te muestro las opciones en el mapa y conservo tu plan para cuando crees tu cuenta.' });
-        } else {
-          state.intent = text;
-          state.auraMessages.push({ from: 'aura', text: 'Perfecto: ' + text.charAt(0).toLowerCase() + text.slice(1) + '. Revisa Servicios o pídeme un taxi y lo armamos.' });
-        }
+        state.auraQuery = query;
+        state.intent = query;
+        const accAura = currentAccount();
+        const repeatIds = accAura ? F.repeatCandidates(accAura.passes || [], H.publicServiceCards(state.partnerRegistry)).map(r => r.card.id) : [];
+        state.auraResults = F.auraRecommendations(H.publicServiceCards(state.partnerRegistry), query, {
+          userCoords: state.usingLiveGps ? state.userCoords : null,
+          favoriteIds: accAura ? accAura.favorites || [] : [],
+          repeatIds
+        });
+        const intent = F.auraIntent(query);
+        trackFunnel('busca', { categoryId: intent.categories[0] || '', resultCount: state.auraResults.length });
+        state.auraMessages.push({ from: 'user', text: query });
+        state.auraMessages.push({ from: 'aura', text: state.auraResults.length
+          ? 'Encontré ' + state.auraResults.length + ' opción(es) activa(s) en el catálogo real. Elige una para reservar o verla en Servicios.'
+          : 'Todavía no hay opciones activas para ese plan. No invento negocios ni precios; prueba otra categoría o zona.' });
         renderAfterPhone();
       };
+      const sendAura = () => runAura(auraInput ? auraInput.value : state.auraDraft);
       q('#aura-search-submit')?.addEventListener('click', sendAura);
       auraInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendAura(); });
       q('#aura-close')?.addEventListener('click', () => { state.auraOpen = false; renderAfterPhone(); });
-      qa('.aura-quick-btn').forEach(b => b.addEventListener('click', () => {
-        state.intent = b.dataset.auraQuick;
-        state.auraMessages.push({ from: 'aura', text: 'Perfecto: ' + b.dataset.auraQuick.toLowerCase() + '. Conservo tu plan; crea tu cuenta y seguimos donde ibas.' });
-        renderAfterPhone();
-      }));
+      qa('.aura-quick-btn').forEach(b => b.addEventListener('click', () => runAura(b.dataset.auraQuick)));
       q('#aura-go-register')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
       q('#aura-go-login')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'login'; setScreen('auth'); });
 
@@ -4889,6 +5864,11 @@
         box.insertAdjacentHTML('beforeend', hxChromeHtml());
         bindHxChrome(box);
       }
+      bindFeatureButtons(box);
+      renderQrCodes(box);
+      if (state.driverQrCameraOpen && state.screen === 'partner-dashboard') {
+        requestAnimationFrame(() => startDriverQrCamera());
+      }
       renderPickerOverlay(box);
       const nextScrollEl = box.querySelector('[data-scroll-keep]');
       if (nextScrollEl) {
@@ -5008,9 +5988,6 @@
     // sin mezclarse con mi wallet (cuenta contenedora parcial, no se sube).
     function syncIssuedIntoRegistry(ownerId, issued) {
       const holderId = 'cloud-issued-' + ownerId;
-      const known = new Set(state.partnerRegistry.flatMap(a => (a.passes || []).map(p => p.folio)));
-      const fresh = (issued || []).filter(p => !known.has(p.folio));
-      if (!fresh.length) return;
       let holder = state.partnerRegistry.find(a => a.id === holderId);
       if (!holder) {
         holder = { id: holderId, name: '', email: '', whatsapp: '', lines: {}, media: {},
@@ -5018,13 +5995,24 @@
           audit: [], _cloudPartial: true };
         state.partnerRegistry.push(holder);
       }
-      holder.passes = window.HXCloud.mergePasses(holder.passes, fresh, null);
+      holder.passes = window.HXCloud.mergePasses(holder.passes, issued || [], null);
+      // Refleja decisiones/uso en cualquier copia local del mismo folio.
+      for (const incoming of issued || []) {
+        for (const acc of state.partnerRegistry) {
+          const local = (acc.passes || []).find(p => p.folio === incoming.folio);
+          if (local && acc.id !== holderId) Object.assign(local, incoming);
+        }
+      }
     }
     function navigateAfterCloudAuth() {
       const pending = state.pendingAuth;
       state.pendingAuth = null;
       state.authMessage = '';
       if (urlParams.get('admin') === '1') { setScreen('admin-review'); return; }
+      if (isFleetWorkerOnly(currentAccount())) {
+        state.driverShell = true; state.dashModule = 'conductor'; state.driverSection = 'conductor';
+        state.accountMode = 'aliado'; setScreen('partner-dashboard'); return;
+      }
       if (!pending) {
         // Sesión restaurada al recargar: si sigue en la pantalla de acceso,
         // entra al mapa liberado en vez de quedarse en "Conectando…".
@@ -5059,7 +6047,9 @@
         // Sin sesión en nube no se confía la sesión local: invitado explora,
         // y lo local queda guardado para migrar al iniciar sesión.
         state.session = null;
-        state.cloudStatus = 'guardado';
+        state.fleetAssignment = null;
+        state.driverShell = false;
+        state.cloudStatus = navigator.onLine === false ? 'sin-senal' : 'guardado';
         renderPhones();
         return;
       }
@@ -5114,6 +6104,12 @@
         state.profileAllergies = (account.profile.allergies || []).slice();
         state.checkedBookingProfileAllergies = state.profileAllergies.slice();
         state.cloudReady = true;
+        if (cloud.loadFleetAssignment) {
+          state.fleetAssignment = await cloud.loadFleetAssignment(account.email || user.email);
+        }
+        if (isAdmin && cloud.loadFunnelEvents) {
+          state.funnelCloudEvents = await cloud.loadFunnelEvents(500);
+        }
         // Primera escritura (crea documentos / sube migración).
         await cloud.saveAccount(account, { allyIsNew: !account._existsInCloud, migratedFromLocalId: account.migratedFromLocalId });
         account._existsInCloud = true;
@@ -5123,15 +6119,49 @@
       } catch (_) {
         state.cloudReady = false;
         state.authMessage = '';
-        state.cloudStatus = 'sin-conexion';
-        state.cloudNotice = 'No se pudo cargar tu cuenta de la nube. Revisa tu conexión; tus datos locales siguen en este dispositivo.';
+        state.cloudStatus = navigator.onLine === false ? 'sin-senal' : 'error-guardado';
+        state.cloudNotice = navigator.onLine === false
+          ? 'Sin señal: tus datos locales siguen en este dispositivo y se sincronizarán al volver la señal.'
+          : 'Hubo un error al cargar tu cuenta de la nube. Tus datos locales siguen en este dispositivo; reintenta cuando puedas.';
       }
       navigateAfterCloudAuth();
     }
-    function initCloud() {
+    function refreshCloudData() {
       if (!state.cloudEnabled || !window.HXCloud) return;
       const cloud = window.HXCloud.cloud;
-      cloud.onStatus((s) => { state.cloudStatus = s; });
+      cloud.loadPublicCatalog().then((catalog) => {
+        for (const acc of catalog) {
+          if (state.cloudUser && acc.id === state.cloudUser.uid) continue;
+          const existing = state.partnerRegistry.find(a => a.id === acc.id);
+          if (!existing) state.partnerRegistry.push(acc);
+          else if (existing._cloudPartial) upsertAccount(acc);
+        }
+        cacheOfflineSnapshot();
+        renderPhones();
+      }).catch(() => {});
+      const acc = currentAccount();
+      if (state.cloudUser && acc) setupTripSubscriptions(acc);
+    }
+    function initCloud() {
+      trackFunnel('entra', {});
+      window.addEventListener('offline', () => {
+        state.cloudStatus = 'sin-senal';
+        cacheOfflineSnapshot();
+        renderAfterPhone();
+      });
+      window.addEventListener('online', async () => {
+        state.cloudStatus = 'guardando';
+        renderAfterPhone();
+        if (window.HXCloud && window.HXCloud.cloud.retrySave) {
+          const res = await window.HXCloud.cloud.retrySave();
+          state.cloudStatus = res.ok ? 'guardado' : 'error-guardado';
+        }
+        refreshCloudData();
+        renderAfterPhone();
+      });
+      if (!state.cloudEnabled || !window.HXCloud) return;
+      const cloud = window.HXCloud.cloud;
+      cloud.onStatus((s) => { state.cloudStatus = navigator.onLine === false ? 'sin-senal' : s; });
       // Catálogo público ACTIVE: el invitado ve negocios reales desde
       // cualquier lugar, sin cuenta.
       cloud.loadPublicCatalog().then((catalog) => {
@@ -5141,8 +6171,11 @@
           if (!existing) state.partnerRegistry.push(acc);
           else if (existing._cloudPartial) upsertAccount(acc);
         }
+        cacheOfflineSnapshot();
         renderPhones();
-      }).catch(() => {});
+      }).catch(() => {
+        state.cloudStatus = navigator.onLine === false ? 'sin-senal' : state.cloudStatus;
+      });
       // Conductores en línea en vivo para el mapa (también sin cuenta).
       cloud.subscribeDriverLocations((rows) => {
         state.driverLocations = rows;
@@ -5150,6 +6183,14 @@
       });
       cloud.onAuth((user, isAdmin) => { handleCloudUser(user, isAdmin); });
     }
+
+    setInterval(() => {
+      if (state.screen !== 'partner-dashboard' || state.dashModule !== 'conductor' || state.driverSection !== 'conductor') return;
+      const uid = state.cloudUser && state.cloudUser.uid;
+      const incoming = state.driverOnline && (state.driverTrips || []).some(t => t.status === 'SOLICITADO' && !(t.rejectedBy || []).includes(uid));
+      const active = driverActiveTrip();
+      if (incoming || (active && active.status === 'LLEGO')) renderAfterPhone();
+    }, 1000);
 
     renderPhones();
     initCloud();

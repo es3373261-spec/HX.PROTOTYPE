@@ -19,7 +19,12 @@ test('solicitud de viaje sin precio inventado y estado inicial', () => {
   assert.equal(t.status, 'SOLICITADO');
   assert.equal(t.driverUid, '');
   assert.equal('price' in t, false);
-  assert.equal('fare' in t, false);
+  assert.equal(t.fare, null);
+  assert.equal(t.commissionPct, 5);
+  assert.equal(t.commissionAmount, null);
+  assert.equal(t.finalPrice, null);
+  assert.equal(t.fareStatus, 'por-confirmar');
+  assert.equal(t.requestExpiresAt, t.createdAt + 15000);
 });
 
 test('transiciones de estados del viaje', () => {

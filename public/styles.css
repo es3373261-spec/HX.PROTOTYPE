@@ -794,3 +794,114 @@ body {
 .hx-account-avatar-wrap{position:relative;display:inline-flex;flex:0 0 auto}
 .hx-account-avatar-wrap .cam-badge{position:absolute;right:-3px;bottom:-3px;width:30px;height:30px;border-radius:50%;background:#48484a;color:#fff;display:grid;place-items:center;border:2px solid rgba(255,255,255,.85);z-index:2;cursor:pointer;padding:0}
 .avatar-cam-btn img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+
+/* ===== Sistema visual unificado 2026-12-20 =====
+   Liquid glass claro/oscuro, texto de datos mínimo 12px, acciones 14px
+   donde es viable, objetivos táctiles 44px y foco visible. */
+:root {
+  --hx-data-size: 12px;
+  --hx-action-size: 14px;
+  --hx-touch: 44px;
+  --hx-focus: #0a84ff;
+}
+.lg-day .lg-float-card, .lg-day .lg-float-island {
+  background: linear-gradient(145deg, rgba(255,255,255,.82), rgba(255,255,255,.58));
+  border-color: rgba(255,255,255,.92);
+  color: #111113;
+}
+.lg-day .lg-fab, .lg-day .lg-pill {
+  background: linear-gradient(145deg, rgba(255,255,255,.88), rgba(255,255,255,.62));
+  border-color: rgba(255,255,255,.94);
+  color: #111113;
+}
+.lg-day .lg-muted { color: rgba(45,45,52,.82); }
+.lg-day .lg-subtle { color: rgba(45,45,52,.72); }
+.lg-night .lg-muted { color: rgba(235,235,245,.78); }
+.lg-night .lg-subtle { color: rgba(235,235,245,.68); }
+button, input, textarea, [role="button"] { font-size: max(var(--hx-data-size), 1em); }
+button { min-height: var(--hx-touch); }
+button:not(.hx-bottom-nav-btn):not(.hx-top-btn):not(.hx-icon-btn):not(.hx-avatar):not(.hx-home-avatar) {
+  font-size: var(--hx-action-size);
+}
+input, textarea { min-height: var(--hx-touch); font-size: 14px; }
+.hx-top-btn, .hx-icon-btn, .hx-avatar, .hx-home-avatar {
+  width: var(--hx-touch); height: var(--hx-touch); min-width: var(--hx-touch); min-height: var(--hx-touch);
+}
+.hx-home-title { font-size: 13px; }
+@media (max-width: 480px) { .hx-home-title { font-size: 12px; } }
+.hx-status, .hx-kpi span, .hx-kpi small, .hx-card-head span,
+.hx-table th, .hx-chart-col span, .hx-chart-col small, .hx-nav-badge,
+.hx-read-btn, .svc-state { font-size: 12px; }
+.hx-segment button, .hx-select, .hx-contact-btn, .hx-view-btn,
+.hx-step-btn, .hx-save-btn, .hx-profile-menu-item { min-height: var(--hx-touch); font-size: 14px; }
+.hx-search input { font-size: 14px; }
+.hx-search-clear { width: var(--hx-touch); height: var(--hx-touch); }
+:focus-visible {
+  outline: 3px solid var(--hx-focus) !important;
+  outline-offset: 2px !important;
+}
+.hx-empty-state {
+  border-radius: 24px; padding: 16px; text-align: center;
+  display: grid; gap: 8px; justify-items: center;
+}
+.hx-empty-state strong { font-size: 14px; }
+.hx-empty-state p { margin: 0; font-size: 12px; opacity: .78; }
+.hx-empty-state button { min-height: var(--hx-touch); padding: 0 18px; border-radius: 999px; font-weight: 800; }
+.hx-progress { height: 10px; border-radius: 999px; overflow: hidden; background: rgba(120,120,128,.22); }
+.hx-progress > i { display: block; height: 100%; border-radius: inherit; background: currentColor; transition: width .3s ease; }
+.hx-mode-hint {
+  position: relative; z-index: 850; margin: 8px 12px 0; padding: 12px 14px;
+  border-radius: 22px; display: flex; gap: 10px; align-items: center;
+  pointer-events: auto; font-size: 12px;
+}
+.hx-mode-hint strong { display: block; font-size: 14px; }
+.hx-mode-hint button { margin-left: auto; padding: 0 14px; border-radius: 999px; font-weight: 800; }
+.hx-live-status, .hx-connection-status {
+  border-radius: 22px; padding: 12px 14px; display: flex; gap: 10px;
+  align-items: center; pointer-events: auto; font-size: 12px;
+}
+.hx-live-status strong, .hx-connection-status strong { font-size: 14px; }
+.hx-favorite-btn[aria-pressed="true"] { color: var(--hx-red); }
+.hx-driver-steps { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
+.hx-driver-step {
+  min-height: 44px; border-radius: 16px; padding: 7px 6px; text-align: center;
+  background: rgba(120,120,128,.14); font-size: 12px; font-weight: 750; opacity: .68;
+}
+.hx-driver-step.is-active { opacity: 1; outline: 2px solid currentColor; outline-offset: -2px; }
+.hx-driver-glass {
+  background: linear-gradient(145deg, rgba(0,0,0,.40), rgba(0,0,0,.24));
+  backdrop-filter: blur(30px) saturate(225%);
+  -webkit-backdrop-filter: blur(30px) saturate(225%);
+  border: 1px solid rgba(255,255,255,.42);
+}
+.lg-day .hx-driver-glass {
+  background: linear-gradient(145deg, rgba(255,255,255,.56), rgba(255,255,255,.34));
+  border-color: rgba(255,255,255,.9);
+}
+.hx-qr-camera {
+  position: fixed; inset: 0; z-index: 1200; background: #000; color: #fff;
+  display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+.hx-qr-camera video { width: 100%; height: 100%; min-height: 0; object-fit: cover; border-radius: 28px; background: #111; }
+.hx-qr-frame {
+  position: relative; min-height: 0; border-radius: 28px; overflow: hidden;
+  border: 1px solid rgba(255,255,255,.42);
+}
+.hx-qr-frame::after {
+  content: ""; position: absolute; left: 12%; right: 12%; top: 50%; height: 2px;
+  background: #30d158; box-shadow: 0 0 18px rgba(48,209,88,.9);
+  animation: hxQrScan 1.6s ease-in-out infinite alternate;
+}
+@keyframes hxQrScan { from { transform: translateY(-90px); } to { transform: translateY(90px); } }
+.hx-qr-camera-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hx-qr-camera-actions button { border-radius: 999px; padding: 0 16px; font-weight: 850; }
+.hx-rating-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.hx-rating-btn { width: var(--hx-touch); height: var(--hx-touch); border-radius: 50%; font-size: 18px; }
+.hx-rating-btn[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
+.hx-aura-result { display: grid; gap: 8px; }
+.hx-aura-result-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.hx-aura-result-actions button { border-radius: 999px; padding: 0 16px; font-weight: 850; }
+@media (prefers-reduced-motion: reduce) {
+  .hx-qr-frame::after { animation: none; }
+  .hx-progress > i { transition: none; }
+}

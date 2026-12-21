@@ -14,6 +14,10 @@
 //  admins/{uid}                solo consola; habilita el panel One By Pro
 //  audit/{id}                  solo admin
 //  trips/{id}                  viaje HYPE TAXI en tiempo real
+//  allies/{uid}/fleetWorkers/{email} trabajador de flotilla asignado
+//  users/{uid}/devices/{id}    token FCM privado del dispositivo
+//  funnelEvents/{id}           embudo sin datos sensibles
+//  tripEvents/{id}             QR/no-show/calificación auditables
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -44,7 +48,8 @@
     const interview = {};
     const lines = {};
     for (const line of Object.values(acc.lines || {})) {
-      interview[line.categoryId] = { answers: line.answers || {}, evidence: line.evidence || {} };
+      interview[line.categoryId] = { answers: line.answers || {}, evidence: line.evidence || {},
+        evidenceFiles: line.evidenceFiles || {} };
       const answersPublic = {};
       for (const k of PUBLIC_ANSWER_KEYS) if (line.answers && line.answers[k]) answersPublic[k] = line.answers[k];
       lines[line.categoryId] = {
@@ -60,23 +65,36 @@
     const mediaDocs = [];
     for (const [categoryId, list] of Object.entries(acc.media || {})) {
       for (const m of list || []) {
-        if (!isDataImage(m.dataUrl)) { droppedMedia.push(m.id || m.name || categoryId); continue; }
-        if (byteLen(m.dataUrl) > MAX_DOC_BYTES) { droppedMedia.push(m.id || m.name); continue; }
-        mediaDocs.push({ id: m.id, categoryId, serviceId: '', kind: 'image', name: m.name || 'foto.jpg', dataUrl: m.dataUrl, cover: !!m.cover });
+        const src = m.url || m.src || m.dataUrl || '';
+        const kind = m.kind === 'video' ? 'video' : 'image';
+        if (isBlobUrl(src) || !src) { droppedMedia.push(m.id || m.name || categoryId); continue; }
+        if (isDataImage(src) && byteLen(src) > MAX_DOC_BYTES) { droppedMedia.push(m.id || m.name); continue; }
+        if (!isDataImage(src) && !/^https?:\/\//.test(src)) { droppedMedia.push(m.id || m.name || categoryId); continue; }
+        mediaDocs.push({ id: m.id, categoryId, serviceId: '', kind,
+          name: m.name || (kind === 'video' ? 'video.mp4' : 'foto.jpg'),
+          dataUrl: isDataImage(src) ? src : '', url: /^https?:\/\//.test(src) ? src : '',
+          path: m.path || '', cover: !!m.cover });
       }
     }
     const services = {};
     for (const svc of acc.services || []) {
       const mediaIds = [];
       (svc.media || []).forEach((m, i) => {
-        if (m.kind === 'video' || isBlobUrl(m.src)) { droppedMedia.push(svc.id + ':video'); return; }
-        if (isDataImage(m.src)) {
-          if (byteLen(m.src) > MAX_DOC_BYTES) { droppedMedia.push(svc.id + ':' + i); return; }
+        const src = m.url || m.src || '';
+        const kind = m.kind === 'video' ? 'video' : 'image';
+        if (isBlobUrl(src) || !src) { droppedMedia.push(svc.id + ':' + kind); return; }
+        if (isDataImage(src)) {
+          if (byteLen(src) > MAX_DOC_BYTES) { droppedMedia.push(svc.id + ':' + i); return; }
           const id = svc.id + '-media-' + i;
-          mediaDocs.push({ id, categoryId: svc.categoryId, serviceId: svc.id, kind: 'image', name: m.name || 'foto.jpg', dataUrl: m.src, cover: i === 0 });
+          mediaDocs.push({ id, categoryId: svc.categoryId, serviceId: svc.id, kind: 'image',
+            name: m.name || 'foto.jpg', dataUrl: src, url: '', path: m.path || '', cover: i === 0 });
           mediaIds.push(id);
-        } else if (m.src) {
-          mediaIds.push('ext:' + m.src);
+        } else if (/^https?:\/\//.test(src)) {
+          const id = svc.id + '-media-' + i;
+          mediaDocs.push({ id, categoryId: svc.categoryId, serviceId: svc.id, kind,
+            name: m.name || (kind === 'video' ? 'video.mp4' : 'foto.jpg'),
+            dataUrl: '', url: src, path: m.path || '', cover: i === 0 });
+          mediaIds.push(id);
         }
       });
       const { media, ...rest } = svc;
@@ -91,6 +109,8 @@
       user: {
         name: acc.name || '', email: acc.email || '', whatsapp: acc.whatsapp || '',
         profile, staff: acc.staff || [], audit: acc.audit || [], interview,
+        favorites: acc.favorites || [], driverProfile: acc.driverProfile || {},
+        payoutSchedule: acc.payoutSchedule || '',
         menuItems: (acc.menuItems || []).map(m => (m.photo && byteLen(m.photo) > MAX_DOC_BYTES) ? { ...m, photo: '' } : m),
         termsVersion: acc.termsVersion || '', termsAcceptedAt: acc.termsAcceptedAt || '',
         marketingOptIn: !!acc.marketingOptIn,
@@ -101,10 +121,18 @@
         ownerUid: uid, name: acc.name || '', whatsapp: acc.whatsapp || '',
         tieneLineaActiva,
         menuItems: (lines['mesas-clubes'] && lines['mesas-clubes'].status === ACTIVE) ? (acc.menuItems || []) : [],
-        staffEmails: (acc.staff || []).map(s => s.email).filter(Boolean),
+        staffEmails: (acc.staff || []).filter(s => s.active !== false).map(s => s.email).filter(Boolean),
+        scanStaffEmails: (acc.staff || []).filter(s => s.active !== false && (s.role || 'staff-escaneo') === 'staff-escaneo').map(s => s.email).filter(Boolean),
         updatedAt: o.now || new Date().toISOString()
       },
       lines, services, media: mediaDocs,
+      fleetWorkers: (acc.staff || []).filter(st => st.email).map(st => ({
+        id: String(st.email).toLowerCase(), ownerUid: uid,
+        email: String(st.email).toLowerCase(), name: st.name || '',
+        role: st.role || 'staff-escaneo', serviceType: st.serviceType || 'HYPE GO',
+        unitId: st.unitId || '', vehicle: st.vehicle || '', plates: st.plates || '',
+        active: st.active !== false, updatedAt: o.now || new Date().toISOString()
+      })),
       passes: (acc.passes || []).map(p => passToCloudDoc(p, acc)),
       droppedMedia
     };
@@ -125,7 +153,9 @@
       if (m.serviceId) {
         (mediaByService[m.serviceId] = mediaByService[m.serviceId] || []).push(m);
       } else {
-        (media[m.categoryId] = media[m.categoryId] || []).push({ id: m.id, name: m.name, dataUrl: m.dataUrl, cover: !!m.cover });
+        (media[m.categoryId] = media[m.categoryId] || []).push({ id: m.id, name: m.name,
+          kind: m.kind || 'image', src: m.url || m.dataUrl || '', url: m.url || '',
+          path: m.path || '', dataUrl: m.dataUrl || '', cover: !!m.cover });
       }
     }
     const lines = {};
@@ -134,7 +164,7 @@
       lines[line.categoryId] = {
         categoryId: line.categoryId, status: line.status || 'DRAFT',
         answers: { ...(line.answersPublic || {}), ...(priv.answers || {}) },
-        evidence: priv.evidence || {},
+        evidence: priv.evidence || {}, evidenceFiles: priv.evidenceFiles || {},
         submittedAt: line.submittedAt || '', activatedAt: line.activatedAt || '',
         declineReason: line.declineReason || '',
         commissionPct: line.commissionPct != null ? line.commissionPct : null
@@ -145,7 +175,8 @@
       const mediaList = (mediaIds || []).map(id => {
         if (String(id).startsWith('ext:')) return { kind: 'image', src: String(id).slice(4), name: '' };
         const m = (mediaByService[svc.id] || []).find(x => x.id === id);
-        return m ? { kind: 'image', src: m.dataUrl, name: m.name || '' } : null;
+        return m ? { kind: m.kind || 'image', src: m.url || m.dataUrl || '', url: m.url || '',
+          path: m.path || '', name: m.name || '' } : null;
       }).filter(Boolean);
       return { ...rest, ownerId: uid, media: mediaList };
     });
@@ -158,6 +189,8 @@
       lines, media, services,
       passes: (d.passes || []).map(p => ({ ...p, explorerId: p.explorerUid || p.explorerId, _cloudSynced: true })),
       staff: user.staff || [],
+      favorites: user.favorites || [], driverProfile: user.driverProfile || {},
+      payoutSchedule: user.payoutSchedule || '',
       menuItems: user.menuItems || ally.menuItems || [],
       profile: user.profile || { photo: '', birthday: '', phone: '', allergies: [] },
       termsVersion: user.termsVersion || '',
@@ -217,6 +250,9 @@
     if (!cloud.profile.phone && lp.phone) cloud.profile.phone = lp.phone;
     if (!(cloud.profile.allergies || []).length && (lp.allergies || []).length) cloud.profile.allergies = lp.allergies.slice();
     if (!(cloud.menuItems || []).length && (local.menuItems || []).length) cloud.menuItems = local.menuItems;
+    cloud.favorites = [...new Set([...(cloud.favorites || []), ...(local.favorites || [])])];
+    cloud.driverProfile = { ...(local.driverProfile || {}), ...(cloud.driverProfile || {}) };
+    if (!cloud.payoutSchedule && local.payoutSchedule) cloud.payoutSchedule = local.payoutSchedule;
     cloud.lines = cloud.lines || {};
     for (const [cat, line] of Object.entries(local.lines || {})) {
       if (!cloud.lines[cat]) cloud.lines[cat] = { ...line };
@@ -224,6 +260,7 @@
         // Respuestas/evidencia locales completan; estado y comisión: nube.
         cloud.lines[cat].answers = { ...(line.answers || {}), ...(cloud.lines[cat].answers || {}) };
         cloud.lines[cat].evidence = { ...(line.evidence || {}), ...(cloud.lines[cat].evidence || {}) };
+        cloud.lines[cat].evidenceFiles = { ...(line.evidenceFiles || {}), ...(cloud.lines[cat].evidenceFiles || {}) };
       }
     }
     cloud.media = cloud.media || {};
@@ -354,10 +391,37 @@
     return !!actor.email && (staffEmails || []).includes(actor.email);
   }
 
+  function canDecideReservation(actor, pass, staffEmails) {
+    if (!actor || !pass || pass.decisionStatus !== 'pendiente') return false;
+    return !!actor.isAdmin || actor.uid === pass.ownerId
+      || (!!actor.email && (staffEmails || []).includes(actor.email));
+  }
+  function canFleetAction(actor, action, assignment) {
+    if (!actor) return false;
+    if (actor.isAdmin || actor.isFleetOwner) return true;
+    if (!assignment || assignment.active === false) return false;
+    if (assignment.role === 'conductor-flotilla') {
+      return ['ponerse-en-linea', 'aceptar-viaje', 'escanear-qr', 'ver-viajes-propios',
+        'ver-ganancias-propias', 'ver-mis-datos'].includes(action);
+    }
+    return assignment.role === 'staff-escaneo' && action === 'escanear-qr';
+  }
+  function sanitizeFunnelEvent(input) {
+    const i = input || {};
+    if (!['entra', 'busca', 'reserva', 'paga', 'repite'].includes(i.type)) return null;
+    const clean = (v, max) => String(v || '').replace(/[^\w\-:. ]/g, '').slice(0, max || 80);
+    return { type: i.type, at: i.at || new Date().toISOString(),
+      sessionId: clean(i.sessionId, 64), accountUid: clean(i.accountUid, 128),
+      categoryId: clean(i.categoryId, 64), serviceId: clean(i.serviceId, 128),
+      resultCount: Number.isFinite(Number(i.resultCount)) ? Math.max(0, Math.min(999, Number(i.resultCount))) : null,
+      paymentMethod: ['efectivo', 'tarjeta'].includes(i.paymentMethod) ? i.paymentMethod : '' };
+  }
+
   // ---------- Motor de sincronización (navegador, Firebase compat) ----------
   const cloud = {
-    enabled: false, auth: null, db: null, user: null, isAdmin: false,
+    enabled: false, auth: null, db: null, user: null, isAdmin: false, config: null,
     status: 'local', listeners: [], saveTimer: null, pendingSave: null,
+    lastSaveGetter: null, scriptPromises: {},
     setStatus(s) { this.status = s; this.listeners.forEach(fn => { try { fn(s); } catch (_) {} }); },
     onStatus(fn) { this.listeners.push(fn); },
     init(config) {
@@ -365,6 +429,7 @@
         this.enabled = false; this.setStatus('local'); return false;
       }
       try {
+        this.config = config;
         if (!window.firebase.apps.length) window.firebase.initializeApp(config);
         this.auth = window.firebase.auth();
         this.db = window.firebase.firestore();
@@ -409,6 +474,126 @@
     },
     async resetPassword(email) { await this.auth.sendPasswordResetEmail(email); },
     async signOut() { if (this.enabled) await this.auth.signOut(); },
+    loadFirebaseScript(name) {
+      if (typeof window === 'undefined' || !window.firebase) return Promise.reject(new Error('firebase'));
+      if (window.firebase[name]) return Promise.resolve(window.firebase[name]);
+      if (!this.scriptPromises[name]) {
+        const files = { storage: 'firebase-storage-compat.js', messaging: 'firebase-messaging-compat.js' };
+        this.scriptPromises[name] = new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://www.gstatic.com/firebasejs/10.14.1/' + files[name];
+          script.onload = () => window.firebase[name] ? resolve(window.firebase[name]) : reject(new Error(name));
+          script.onerror = () => reject(new Error(name));
+          document.head.appendChild(script);
+        });
+      }
+      return this.scriptPromises[name];
+    },
+    async uploadFile(file, opts) {
+      const o = opts || {};
+      if (!this.enabled || !this.user || !file) return { ok: false, reason: 'local' };
+      if (!this.config || !this.config.storageBucket) return { ok: false, reason: 'sin-bucket' };
+      try {
+        await this.loadFirebaseScript('storage');
+        const clean = (v) => String(v || '').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'archivo';
+        const visibility = o.visibility === 'public' ? 'public' : 'private';
+        const path = [visibility, this.user.uid, clean(o.purpose || 'media'),
+          clean(o.categoryId || 'general'), Date.now() + '-' + clean(file.name || 'archivo')].join('/');
+        const ref = window.firebase.storage().ref(path);
+        const snapshot = await ref.put(file, {
+          contentType: file.type || 'application/octet-stream',
+          customMetadata: { ownerUid: this.user.uid, visibility,
+            categoryId: String(o.categoryId || ''), serviceId: String(o.serviceId || ''),
+            kind: String(o.kind || '') }
+        });
+        const url = await snapshot.ref.getDownloadURL();
+        return { ok: true, url, path, name: file.name || 'archivo', kind: o.kind || '' };
+      } catch (error) {
+        return { ok: false, reason: 'storage', error: String(error && error.code || error || '') };
+      }
+    },
+    async registerPushDevice(opts) {
+      const o = opts || {};
+      const vapidKey = String(o.vapidKey || (typeof window !== 'undefined' && window.HX_FCM_VAPID_KEY) || '').trim();
+      if (!this.enabled || !this.user) return { ok: false, reason: 'sin-sesion', message: 'Inicia sesión para activar notificaciones.' };
+      if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator)) {
+        return { ok: false, reason: 'sin-soporte', message: 'Este navegador no permite notificaciones push web.' };
+      }
+      if (!vapidKey) {
+        return { ok: false, reason: 'falta-vapid',
+          message: 'Falta configurar la clave pública VAPID Web Push en Firebase Console; todavía no se puede registrar este dispositivo.' };
+      }
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') return { ok: false, reason: 'permiso-denegado', message: 'No se concedió permiso para notificaciones.' };
+        await this.loadFirebaseScript('messaging');
+        const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+        const messaging = window.firebase.messaging();
+        const token = await messaging.getToken({ vapidKey, serviceWorkerRegistration: registration });
+        if (!token) return { ok: false, reason: 'sin-token', message: 'Firebase no entregó token para este dispositivo.' };
+        let deviceId = '';
+        try {
+          deviceId = localStorage.getItem('hx_device_id') || '';
+          if (!deviceId) {
+            deviceId = 'dev-' + Math.random().toString(36).slice(2, 12);
+            localStorage.setItem('hx_device_id', deviceId);
+          }
+        } catch (_) { deviceId = 'dev-' + Math.random().toString(36).slice(2, 12); }
+        await this.db.collection('users').doc(this.user.uid).collection('devices').doc(deviceId).set({
+          token, platform: 'web', enabled: true,
+          userAgent: String(navigator.userAgent || '').slice(0, 180),
+          createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+        }, { merge: true });
+        if (messaging.onMessage) messaging.onMessage((payload) => {
+          if (typeof o.onMessage === 'function') o.onMessage(payload);
+        });
+        return { ok: true, deviceId, message: 'Notificaciones activadas en este dispositivo.' };
+      } catch (error) {
+        return { ok: false, reason: 'fcm', message: 'No se pudieron activar las notificaciones en este dispositivo.' };
+      }
+    },
+    async loadFleetAssignment(email) {
+      if (!this.enabled || !this.user) return null;
+      const target = String(email || this.user.email || '').trim().toLowerCase();
+      if (!target) return null;
+      try {
+        const snap = await this.db.collectionGroup('fleetWorkers').where('email', '==', target).get();
+        let found = null;
+        snap.forEach(doc => { if (!found && doc.data().active !== false) found = { id: doc.id, ...doc.data() }; });
+        return found;
+      } catch (_) { return null; }
+    },
+    async recordFunnelEvent(event) {
+      const clean = sanitizeFunnelEvent(event);
+      if (!clean || !this.enabled || !this.user) return { ok: false, skipped: true };
+      try {
+        await this.db.collection('funnelEvents').add({ ...clean, accountUid: this.user.uid });
+        return { ok: true };
+      } catch (_) { return { ok: false }; }
+    },
+    async loadFunnelEvents(limit) {
+      if (!this.enabled || !this.isAdmin) return [];
+      try {
+        const snap = await this.db.collection('funnelEvents')
+          .orderBy('at', 'desc').limit(Math.max(1, Math.min(1000, Number(limit) || 500))).get();
+        const rows = []; snap.forEach(d => rows.push({ id: d.id, ...d.data() }));
+        return rows;
+      } catch (_) { return []; }
+    },
+    async recordTripEvent(tripId, event) {
+      if (!this.enabled || !this.user || !tripId) return { ok: false, skipped: true };
+      const e = event || {};
+      try {
+        await this.db.collection('tripEvents').add({
+          tripId, actorUid: this.user.uid,
+          type: String(e.type || 'evento').slice(0, 64),
+          reason: String(e.reason || '').slice(0, 120),
+          folio: String(e.folio || '').slice(0, 32),
+          at: Date.now()
+        });
+        return { ok: true };
+      } catch (_) { return { ok: false }; }
+    },
 
     // Conductor HYPE TAXI en línea: posición en tiempo real. publicVisible
     // solo true con línea movilidad ACTIVE (las reglas lo verifican), así
@@ -422,6 +607,10 @@
         lat: Number(data.lat), lng: Number(data.lng),
         online: true,
         publicVisible: data.publicVisible === true,
+        fleetOwnerUid: String(data.fleetOwnerUid || ''),
+        unitId: String(data.unitId || '').slice(0, 80),
+        vehicle: String(data.vehicle || '').slice(0, 120),
+        plates: String(data.plates || '').slice(0, 32),
         updatedAt: Date.now()
       }, { merge: true });
       return { ok: true };
@@ -486,7 +675,40 @@
       ];
       return () => unsubs.forEach(u => { try { u(); } catch (_) {} });
     },
-    async acceptTrip(tripId, driverName, coords) {
+    subscribeMyPasses(onChange) {
+      if (!this.enabled || !this.user) return () => {};
+      return this.db.collection('passes').where('explorerUid', '==', this.user.uid)
+        .onSnapshot((snap) => {
+          const rows = []; snap.forEach(d => rows.push(d.data()));
+          onChange(rows);
+        }, () => {});
+    },
+    subscribeIssuedPasses(onChange) {
+      if (!this.enabled || !this.user) return () => {};
+      return this.db.collection('passes').where('ownerId', '==', this.user.uid)
+        .onSnapshot((snap) => {
+          const rows = []; snap.forEach(d => rows.push(d.data()));
+          onChange(rows);
+        }, () => {});
+    },
+    async decideReservation(folio, decision, reason) {
+      if (!this.enabled || !this.user || !folio) return { ok: false, reason: 'local' };
+      const ref = this.db.collection('passes').doc(folio);
+      let result = { ok: false, reason: 'invalid' };
+      await this.db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return;
+        const pass = snap.data();
+        if (pass.decisionStatus !== 'pendiente') { result = { ok: false, reason: 'decided', pass }; return; }
+        const patch = { decisionStatus: decision, decisionAt: new Date().toISOString(),
+          decisionReason: String(reason || '').slice(0, 240) };
+        if (decision === 'rechazada') patch.status = 'Cancelado';
+        tx.update(ref, patch);
+        result = { ok: true, pass: { ...pass, ...patch } };
+      });
+      return result;
+    },
+    async acceptTrip(tripId, driverName, coords, extra) {
       if (!this.enabled || !this.user) return { ok: false, reason: 'local' };
       const ref = this.db.collection('trips').doc(tripId);
       let result = { ok: false, reason: 'taken' };
@@ -496,12 +718,26 @@
         const trip = snap.data();
         if (trip.status !== 'SOLICITADO' || trip.driverUid) { result = { ok: false, reason: 'taken' }; return; }
         const now = Date.now();
+        if (trip.requestExpiresAt && now > Number(trip.requestExpiresAt)) {
+          result = { ok: false, reason: 'expired' }; return;
+        }
+        const e = extra || {};
+        const fare = trip.fare != null ? Number(trip.fare) : (Number(e.fare) > 0 ? Number(e.fare) : null);
+        const commissionAmount = fare == null ? null : Math.round(fare * 5) / 100;
         tx.update(ref, {
           status: 'EN_CAMINO', driverUid: this.user.uid,
           driverName: String(driverName || '').slice(0, 80),
           driverLat: coords && Number.isFinite(Number(coords.lat)) ? Number(coords.lat) : null,
           driverLng: coords && Number.isFinite(Number(coords.lng)) ? Number(coords.lng) : null,
-          driverLocationAt: coords ? now : 0, acceptedAt: now, updatedAt: now
+          driverLocationAt: coords ? now : 0, acceptedAt: now, updatedAt: now,
+          fare, commissionPct: 5, commissionAmount,
+          finalPrice: fare == null ? null : Math.round((fare + commissionAmount) * 100) / 100,
+          fareStatus: fare == null ? 'por-confirmar' : 'confirmado',
+          passFolio: String(e.passFolio || trip.passFolio || ''),
+          fleetOwnerUid: String(e.fleetOwnerUid || ''),
+          unitId: String(e.unitId || '').slice(0, 80),
+          vehicle: String(e.vehicle || '').slice(0, 120),
+          plates: String(e.plates || '').slice(0, 32)
         });
         result = { ok: true };
       });
@@ -635,6 +871,10 @@
         const { id, ...rest } = m;
         batch.set(allyRef.collection('media').doc(id), rest, { merge: true });
       }
+      for (const worker of docs.fleetWorkers || []) {
+        const { id, ...rest } = worker;
+        batch.set(allyRef.collection('fleetWorkers').doc(id), rest, { merge: true });
+      }
       await batch.commit();
       // Pases fuera del batch: crear los nuevos una sola vez; si el
       // colaborador ya lo marcó usado, reescribirlo está prohibido por
@@ -653,6 +893,14 @@
             await this.db.collection('passes').doc(p.folio)
               .update({ status: 'Usado', usedAt: p.usedAt || new Date().toISOString() });
           } catch (_) { /* ya estaba usado */ }
+        } else if (p.decisionStatus && p.decisionStatus !== 'pendiente') {
+          try {
+            const patch = { decisionStatus: p.decisionStatus,
+              decisionAt: p.decisionAt || new Date().toISOString(),
+              decisionReason: p.decisionReason || '' };
+            if (p.decisionStatus === 'rechazada') patch.status = 'Cancelado';
+            await this.db.collection('passes').doc(p.folio).update(patch);
+          } catch (_) { /* ya estaba decidido */ }
         }
       }
       // Borra en la nube lo que el dueño eliminó en su panel. Solo el
@@ -668,6 +916,7 @@
         await prune('services', new Set(Object.keys(docs.services)));
         await prune('lines', new Set(Object.keys(docs.lines)));
         await prune('media', new Set(docs.media.map(m => m.id)));
+        await prune('fleetWorkers', new Set((docs.fleetWorkers || []).map(w => w.id)));
       } catch (_) {}
       return { ok: true, droppedMedia: docs.droppedMedia };
     },
@@ -676,20 +925,42 @@
     queueSave(getAccounts) {
       if (!this.enabled || !this.user) return;
       this.pendingSave = getAccounts;
+      this.lastSaveGetter = getAccounts;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        this.setStatus('sin-senal');
+        return;
+      }
       this.setStatus('guardando');
       clearTimeout(this.saveTimer);
-      this.saveTimer = setTimeout(async () => {
-        const accounts = this.pendingSave ? this.pendingSave() : [];
-        this.pendingSave = null;
-        // Una cuenta que falle no corta a las demás: la aceptación del
-        // admin se guarda aunque otra cuenta del registro dé error.
-        let failed = false;
-        for (const acc of accounts) {
-          try { await this.saveAccount(acc); } catch (_) { failed = true; }
-        }
-        this.setStatus(failed || (typeof navigator !== 'undefined' && navigator.onLine === false)
-          ? 'sin-conexion' : 'guardado');
-      }, 800);
+      this.saveTimer = setTimeout(() => { this.flushSave(); }, 800);
+    },
+    async flushSave() {
+      const getter = this.pendingSave || this.lastSaveGetter;
+      if (!getter) return { ok: true };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        this.pendingSave = getter;
+        this.setStatus('sin-senal');
+        return { ok: false, reason: 'sin-senal' };
+      }
+      this.pendingSave = null;
+      this.setStatus('guardando');
+      const accounts = getter() || [];
+      let failed = false;
+      for (const acc of accounts) {
+        try { await this.saveAccount(acc); } catch (_) { failed = true; }
+      }
+      if (failed) {
+        this.pendingSave = getter;
+        this.setStatus('error-guardado');
+        return { ok: false, reason: 'error-guardado' };
+      }
+      this.setStatus('guardado');
+      return { ok: true };
+    },
+    async retrySave() {
+      if (!this.lastSaveGetter && !this.pendingSave) return { ok: true };
+      this.pendingSave = this.pendingSave || this.lastSaveGetter;
+      return this.flushSave();
     },
 
     // Escaneo en cualquier dispositivo: trae el pase por folio y lo marca
@@ -703,6 +974,10 @@
         const snap = await tx.get(ref);
         if (!snap.exists) { result = { ok: false, reason: 'invalid', pass: null }; return; }
         const pass = snap.data();
+        if (pass.decisionStatus === 'pendiente') { result = { ok: false, reason: 'pending', pass }; return; }
+        if (pass.decisionStatus === 'rechazada' || /cancel|rechaz/i.test(String(pass.status || ''))) {
+          result = { ok: false, reason: 'cancelled', pass }; return;
+        }
         if (pass.status === 'Usado') { result = { ok: false, reason: 'used', pass }; return; }
         const usedAt = new Date().toISOString();
         tx.update(ref, { status: 'Usado', usedAt });
@@ -717,6 +992,7 @@
     accountToCloudDocs, cloudDocsToAccount, catalogAccountsFromDocs,
     mergeLocalIntoCloud, mergePasses, findLocalToMigrate, passToCloudDoc, prepareForFirstCloudSave, accountsToSave,
     canReadUserDoc, canReadOffer, canOwnerSetStatus, canSetCommission, canMarkPassUsed,
+    canDecideReservation, canFleetAction, sanitizeFunnelEvent,
     cloud
   };
 });

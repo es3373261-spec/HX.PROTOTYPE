@@ -17,8 +17,42 @@ service cloud.firestore {
     }
     function staffEmailsOf(uid) {
       return exists(/databases/$(database)/documents/allies/$(uid))
-        ? get(/databases/$(database)/documents/allies/$(uid)).data.get('staffEmails', [])
+        ? get(/databases/$(database)/documents/allies/$(uid)).data.get(
+            'scanStaffEmails',
+            get(/databases/$(database)/documents/allies/$(uid)).data.get('staffEmails', []))
         : [];
+    }
+    function authEmail() {
+      return signedIn() && request.auth.token.email is string
+        ? request.auth.token.email : '';
+    }
+    function fleetWorkerPath(ownerUid) {
+      return /databases/$(database)/documents/allies/$(ownerUid)/fleetWorkers/$(authEmail());
+    }
+    function fleetDriverEligible(ownerUid, serviceType) {
+      return signedIn()
+        && ownerUid is string && ownerUid.size() > 0
+        && authEmail().size() > 0
+        && exists(fleetWorkerPath(ownerUid))
+        && get(fleetWorkerPath(ownerUid)).data.get('active', false) == true
+        && get(fleetWorkerPath(ownerUid)).data.get('role', '') == 'conductor-flotilla'
+        && get(fleetWorkerPath(ownerUid)).data.get('serviceType', '') == serviceType
+        && lineActive(ownerUid, 'movilidad');
+    }
+    function validTaxiFare(data) {
+      return data.get('commissionPct', 5) == 5
+        && ((data.get('fare', null) == null
+             && data.get('commissionAmount', null) == null
+             && data.get('finalPrice', null) == null
+             && data.get('fareStatus', 'por-confirmar') == 'por-confirmar')
+            || (data.get('fare', null) is number && data.fare > 0
+             && data.get('commissionAmount', null) is number
+             && data.commissionAmount >= data.fare * 0.049
+             && data.commissionAmount <= data.fare * 0.051
+             && data.get('finalPrice', null) is number
+             && data.finalPrice >= data.fare * 1.049
+             && data.finalPrice <= data.fare * 1.051
+             && data.get('fareStatus', '') == 'confirmado'));
     }
 
     // Perfil privado: datos personales, alergias, entrevista, staff.
@@ -27,6 +61,18 @@ service cloud.firestore {
       allow create: if isOwner(uid);
       allow update: if isOwner(uid) || isAdmin();
       allow delete: if isAdmin();
+
+      // Token FCM privado por dispositivo: nunca público.
+      match /devices/{deviceId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if isOwner(uid)
+          && request.resource.data.token is string
+          && request.resource.data.token.size() > 20
+          && request.resource.data.token.size() < 4096
+          && request.resource.data.get('platform', 'web') == 'web'
+          && request.resource.data.get('enabled', true) is bool;
+        allow delete: if isOwner(uid) || isAdmin();
+      }
     }
 
     // Ficha del colaborador. tieneLineaActiva solo lo cambia admin
@@ -98,8 +144,32 @@ service cloud.firestore {
                     || (exists(/databases/$(database)/documents/allies/$(uid))
                         && get(/databases/$(database)/documents/allies/$(uid)).data.get('tieneLineaActiva', false) == true);
         allow create, update: if (isOwner(uid) || isAdmin())
-                              && request.resource.data.dataUrl is string
-                              && request.resource.data.dataUrl.size() < 900000;
+                              && request.resource.data.get('kind', 'image') in ['image', 'video']
+                              && ((request.resource.data.get('dataUrl', '') is string
+                                   && request.resource.data.get('dataUrl', '').size() > 0
+                                   && request.resource.data.get('dataUrl', '').size() < 900000)
+                                  || (request.resource.data.get('url', '') is string
+                                      && request.resource.data.get('url', '').size() > 0
+                                      && request.resource.data.get('url', '').size() < 2048));
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+
+      // Trabajador de flotilla/staff: lo administra el dueño de la línea.
+      // El trabajador solo lee su asignación; no ve ingresos de flotilla,
+      // precios ni datos de otros trabajadores.
+      match /fleetWorkers/{email} {
+        allow read: if isOwner(uid) || isAdmin() || authEmail() == email;
+        allow create, update: if (isOwner(uid) || isAdmin())
+          && request.resource.data.ownerUid == uid
+          && request.resource.data.email == email
+          && request.resource.data.role in ['staff-escaneo', 'conductor-flotilla']
+          && request.resource.data.get('serviceType', 'HYPE GO')
+             in ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO']
+          && request.resource.data.get('active', true) is bool
+          && request.resource.data.get('name', '').size() <= 100
+          && request.resource.data.get('unitId', '').size() <= 80
+          && request.resource.data.get('vehicle', '').size() <= 120
+          && request.resource.data.get('plates', '').size() <= 32;
         allow delete: if isOwner(uid) || isAdmin();
       }
     }
@@ -111,14 +181,29 @@ service cloud.firestore {
       allow read: if isAdmin()
                   || (signedIn() && (request.auth.uid == resource.data.explorerUid
                                      || request.auth.uid == resource.data.ownerId
-                                     || request.auth.token.email in staffEmailsOf(resource.data.ownerId)));
+                                     || authEmail() in staffEmailsOf(resource.data.ownerId)));
       allow create: if signedIn()
                     && request.resource.data.explorerUid == request.auth.uid
-                    && request.resource.data.status == 'Activo';
+                    && request.resource.data.status == 'Activo'
+                    && request.resource.data.get('decisionStatus', 'pendiente')
+                       in ['pendiente', 'aceptada'];
       allow update: if isAdmin()
+                    // Aceptar/rechazar reserva: dueño o staff de escaneo.
                     || (signedIn()
                         && (request.auth.uid == resource.data.ownerId
-                            || request.auth.token.email in staffEmailsOf(resource.data.ownerId))
+                            || authEmail() in staffEmailsOf(resource.data.ownerId))
+                        && resource.data.get('decisionStatus', 'pendiente') == 'pendiente'
+                        && ((request.resource.data.decisionStatus == 'aceptada'
+                             && request.resource.data.status == 'Activo')
+                            || (request.resource.data.decisionStatus == 'rechazada'
+                                && request.resource.data.status == 'Cancelado'))
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['decisionStatus', 'decisionAt', 'decisionReason', 'status']))
+                    // Marcar usado una sola vez, solo si fue aceptada.
+                    || (signedIn()
+                        && (request.auth.uid == resource.data.ownerId
+                            || authEmail() in staffEmailsOf(resource.data.ownerId))
+                        && resource.data.get('decisionStatus', 'aceptada') == 'aceptada'
                         && resource.data.status == 'Activo'
                         && request.resource.data.status == 'Usado'
                         && request.resource.data.diff(resource.data).affectedKeys()
@@ -144,7 +229,10 @@ service cloud.firestore {
         && request.resource.data.online is bool
         && request.resource.data.publicVisible is bool
         && (request.resource.data.publicVisible == false
-            || (request.resource.data.online == true && lineActive(uid, 'movilidad')))
+            || (request.resource.data.online == true
+                && (lineActive(uid, 'movilidad')
+                    || fleetDriverEligible(request.resource.data.get('fleetOwnerUid', ''),
+                                           request.resource.data.get('serviceType', 'HYPE GO')))))
         && (!('lat' in request.resource.data)
             || (request.resource.data.lat is number
                 && request.resource.data.lat >= -90 && request.resource.data.lat <= 90))
@@ -153,7 +241,11 @@ service cloud.firestore {
                 && request.resource.data.lng >= -180 && request.resource.data.lng <= 180))
         && request.resource.data.get('serviceType', 'HYPE GO')
              in ['HYPE GO', 'HYPE CONFORT', 'HYPE BY PRO']
-        && request.resource.data.get('name', '').size() <= 80;
+        && request.resource.data.get('name', '').size() <= 80
+        && request.resource.data.get('fleetOwnerUid', '').size() <= 128
+        && request.resource.data.get('unitId', '').size() <= 80
+        && request.resource.data.get('vehicle', '').size() <= 120
+        && request.resource.data.get('plates', '').size() <= 32;
       allow delete: if isOwner(uid) || isAdmin();
     }
 
@@ -169,9 +261,15 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/driverLocations/$(uid)).data.get('online', false) == true
           && get(/databases/$(database)/documents/driverLocations/$(uid)).data.get('serviceType', '') == resource.data.serviceType;
       }
+      function driverLocationData(uid) {
+        return get(/databases/$(database)/documents/driverLocations/$(uid)).data;
+      }
       function eligibleDriver() {
-        return signedIn() && lineActive(request.auth.uid, 'movilidad')
+        return signedIn()
           && driverOnline(request.auth.uid)
+          && (lineActive(request.auth.uid, 'movilidad')
+              || fleetDriverEligible(driverLocationData(request.auth.uid).get('fleetOwnerUid', ''),
+                                     resource.data.serviceType))
           && resource.data.status == 'SOLICITADO'
           && (resource.data.requestedDriverUid == ''
               || resource.data.requestedDriverUid == request.auth.uid)
@@ -196,6 +294,8 @@ service cloud.firestore {
                     && request.resource.data.destText is string
                     && request.resource.data.destText.size() > 0
                     && request.resource.data.destText.size() <= 160
+                    && validTaxiFare(request.resource.data)
+                    && request.resource.data.get('requestExpiresAt', 0) is number
                     && request.resource.data.get('rejectedBy', []).size() == 0;
       allow update: if isAdmin()
         // Explorador cancela su viaje (no completado).
@@ -208,8 +308,11 @@ service cloud.firestore {
             && request.auth.uid != resource.data.explorerUid
             && request.resource.data.status == 'EN_CAMINO'
             && request.resource.data.driverUid == request.auth.uid
+            && validTaxiFare(request.resource.data)
             && changedOnly(['status', 'driverUid', 'driverName', 'driverLat', 'driverLng',
-                            'driverLocationAt', 'acceptedAt', 'updatedAt']))
+                            'driverLocationAt', 'acceptedAt', 'updatedAt', 'fare',
+                            'commissionPct', 'commissionAmount', 'finalPrice', 'fareStatus',
+                            'passFolio', 'fleetOwnerUid', 'unitId', 'vehicle', 'plates']))
         // Conductor rechaza: se suma a rejectedBy y la solicitud se abre.
         || (eligibleDriver()
             && request.resource.data.status == 'SOLICITADO'
@@ -220,15 +323,40 @@ service cloud.firestore {
             && request.resource.data.get('rejectedBy', [])
                .hasAll(resource.data.get('rejectedBy', []))
             && changedOnly(['rejectedBy', 'requestedDriverUid', 'updatedAt']))
-        // Conductor asignado avanza estados o cancela.
+        // Conductor asignado avanza estados o cancela. Iniciar exige QR
+        // verificado; no-show queda registrado al cancelar desde LLEGO.
         || (signedIn() && request.auth.uid == resource.data.driverUid
             && ((resource.data.status == 'EN_CAMINO'
                  && request.resource.data.status in ['LLEGO', 'CANCELADO'])
                 || (resource.data.status == 'LLEGO'
-                    && request.resource.data.status in ['EN_VIAJE', 'CANCELADO'])
+                    && ((request.resource.data.status == 'EN_VIAJE'
+                         && resource.data.get('qrVerifiedAt', 0) > 0)
+                        || request.resource.data.status == 'CANCELADO'))
                 || (resource.data.status == 'EN_VIAJE'
                     && request.resource.data.status in ['COMPLETADO', 'CANCELADO']))
-            && changedOnly(['status', 'cancelReason', 'cancelledBy', 'updatedAt']))
+            && changedOnly(['status', 'cancelReason', 'cancelledBy', 'updatedAt',
+                            'arrivedAt', 'noShowAt', 'completedAt',
+                            'explorerRatingByDriver']))
+        // Verificación QR en espera: correcto marca verificado/usado;
+        // incorrecto solo agrega intento y no cambia el estado.
+        || (signedIn() && request.auth.uid == resource.data.driverUid
+            && resource.data.status == 'LLEGO'
+            && request.resource.data.status == 'LLEGO'
+            && changedOnly(['qrVerifiedAt', 'qrUsedAt', 'qrAttempts', 'updatedAt']))
+        // Calificación del conductor al explorador tras completar.
+        || (signedIn() && request.auth.uid == resource.data.driverUid
+            && resource.data.status == 'COMPLETADO'
+            && request.resource.data.status == 'COMPLETADO'
+            && request.resource.data.get('explorerRatingByDriver', 0) >= 1
+            && request.resource.data.get('explorerRatingByDriver', 0) <= 5
+            && changedOnly(['explorerRatingByDriver', 'updatedAt']))
+        // Calificación del explorador al conductor tras completar.
+        || (signedIn() && request.auth.uid == resource.data.explorerUid
+            && resource.data.status == 'COMPLETADO'
+            && request.resource.data.status == 'COMPLETADO'
+            && request.resource.data.get('driverRatingByExplorer', 0) >= 1
+            && request.resource.data.get('driverRatingByExplorer', 0) <= 5
+            && changedOnly(['driverRatingByExplorer', 'updatedAt']))
         // Conductor asignado publica su ubicación del viaje.
         || (signedIn() && request.auth.uid == resource.data.driverUid
             && resource.data.status in ['EN_CAMINO', 'LLEGO', 'EN_VIAJE']
@@ -239,6 +367,52 @@ service cloud.firestore {
             && request.resource.data.driverLng >= -180 && request.resource.data.driverLng <= 180
             && changedOnly(['driverLat', 'driverLng', 'driverLocationAt', 'updatedAt']));
       allow delete: if isAdmin();
+    }
+
+    // Embudo sin datos sensibles: cada quien crea los suyos, admin lee.
+    match /funnelEvents/{id} {
+      allow read: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.accountUid == request.auth.uid
+        && request.resource.data.type in ['entra', 'busca', 'reserva', 'paga', 'repite']
+        && request.resource.data.keys().hasOnly(['type', 'at', 'sessionId', 'accountUid',
+             'categoryId', 'serviceId', 'resultCount', 'paymentMethod'])
+        && request.resource.data.get('sessionId', '').size() <= 64
+        && request.resource.data.get('categoryId', '').size() <= 64
+        && request.resource.data.get('serviceId', '').size() <= 128
+        && request.resource.data.get('paymentMethod', '') in ['', 'efectivo', 'tarjeta'];
+      allow update, delete: if isAdmin();
+    }
+
+    // Eventos auditables del viaje: QR correcto/incorrecto, no-show, etc.
+    match /tripEvents/{id} {
+      function tripData() {
+        return get(/databases/$(database)/documents/trips/$(resource.data.tripId)).data;
+      }
+      function newTripData() {
+        return get(/databases/$(database)/documents/trips/$(request.resource.data.tripId)).data;
+      }
+      allow read: if isAdmin()
+        || (signedIn() && (request.auth.uid == tripData().explorerUid
+                           || request.auth.uid == tripData().driverUid));
+      allow create: if signedIn()
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.tripId is string
+        && request.resource.data.type is string
+        && request.resource.data.type.size() <= 64
+        && request.resource.data.get('reason', '').size() <= 120
+        && request.resource.data.get('folio', '').size() <= 32
+        && (isAdmin()
+            || request.auth.uid == newTripData().explorerUid
+            || request.auth.uid == newTripData().driverUid);
+      allow update, delete: if isAdmin();
+    }
+
+    // Consulta collectionGroup para que el trabajador descubra su asignación
+    // por correo sin poder leer asignaciones ajenas.
+    match /{path=**}/fleetWorkers/{email} {
+      allow read: if isAdmin() || authEmail() == email
+                  || (signedIn() && resource.data.ownerUid == request.auth.uid);
     }
 
     match /audit/{id} {
