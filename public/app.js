@@ -89,7 +89,7 @@
       'Jet ski': 'jetski', 'Paracaídas': 'parachute', 'Banana': 'banana', 'Buceo': 'dive',
       'Paseo en lancha': 'boat', 'Esquiar': 'ski', 'Snorkel': 'snorkel', 'Kayak': 'kayak',
       'Paddle': 'paddle', 'Camastros': 'lounger', 'Acceso por día': 'ticket', 'Club de playa': 'umbrella',
-      'Boletos QR': 'qr', 'Conciertos': 'music', 'Fiestas': 'party', 'Hoteles': 'bed',
+      'Antros': 'party', 'Conciertos': 'music', 'Fiestas': 'party', 'Hoteles': 'bed',
       'Villas': 'house', 'Casas': 'house', 'Departamentos': 'building'
     };
 
@@ -695,6 +695,10 @@
       walletTearingFolio: '',
       walletPassSeen: {},
       selectedServiceOption: 'Restaurantes',
+      cfFlippedId: '', cfSlide: 0, cfHints: false, cfOverlay: '', cfCatFade: false,
+      cfBooking: { date: 'Hoy', time: '11:00', people: 2, camastros: 1, nights: 1,
+        allergies: [], level: 'Principiante', zone: 'General', tableId: '', unitId: '', unitFilter: 'Todos' },
+      pendingBooking: null,
       homeNav: 'Servicios',
       taxiOrigin: '',
       taxiDest: '',
@@ -727,6 +731,7 @@
       interviewBoardingActive: 'boarding-1',
       draftDays: ['L', 'M', 'X', 'J', 'V', 'S', 'D'],
       draftMedia: [],
+      draftSpot: { tableBookingEnabled: false, tableCounts: {}, tableCapacity: 4, unitCounts: {} },
       editingServiceId: '',
       draftError: '',
       dashNotice: '',
@@ -1317,7 +1322,7 @@
           { id: 'collab:reservas', icon: 'calendar', label: 'Reservas' },
           { id: 'collab:ingresos', icon: 'trend', label: 'Ingresos' }
         ];
-        if (acc && acc.lines['mesas-clubes']) items.push({ id: 'collab:menu', icon: 'utensils', label: 'Menú' });
+        if (acc && (acc.lines['mesas-clubes'] || acc.lines['playa-day-pass'])) items.push({ id: 'collab:menu', icon: 'utensils', label: 'Menú' });
         items.push({ id: 'collab:staff', icon: 'scan', label: 'Staff' });
         if (hasDriverAccess(acc)) items.push({ id: 'collab:conductor', icon: 'taxi', label: 'Conductor' });
         const active = state.screen === 'partner-interview' ? 'aura' : (state.dashModule || 'panel');
@@ -1345,10 +1350,10 @@
         ] };
       }
       if (!acc) {
-        return { active: state.screen === 'account' ? 'cuenta' : 'explorar', items: [
+        return { active: 'explorar', items: [
           { id: 'explorer:explorar', icon: 'pin', label: 'Explorar', activeId: 'explorar' },
-          { id: 'explorer:acceso', icon: 'user', label: 'Acceso', activeId: 'acceso' },
-          { id: 'explorer:cuenta', icon: 'users', label: 'Cuenta', activeId: 'cuenta' }
+          { id: 'explorer:servicios', icon: 'grid', label: 'Servicios', activeId: 'servicios' },
+          { id: 'explorer:wallet', icon: 'wallet', label: 'Wallet', activeId: 'wallet' }
         ] };
       }
       let active = 'explorar';
@@ -1357,12 +1362,11 @@
       else if (state.walletOpen) active = 'wallet';
       else if (state.quickTaxiSheet) active = 'taxi';
       else if (state.hxDrawerOpen) active = 'servicios';
+      if (active === 'cuenta' || active === 'taxi') active = 'explorar';
       return { active, items: [
         { id: 'explorer:explorar', icon: 'pin', label: 'Explorar', activeId: 'explorar' },
         { id: 'explorer:servicios', icon: 'grid', label: 'Servicios', activeId: 'servicios' },
-        { id: 'explorer:wallet', icon: 'wallet', label: 'Wallet', activeId: 'wallet' },
-        { id: 'explorer:taxi', icon: 'taxi', label: 'Taxi', activeId: 'taxi' },
-        { id: 'explorer:cuenta', icon: 'user', label: 'Cuenta', activeId: 'cuenta' }
+        { id: 'explorer:wallet', icon: 'wallet', label: 'Wallet', activeId: 'wallet' }
       ] };
     }
     function hxChromeHtml() {
@@ -1414,6 +1418,10 @@
       }
       // Explorador
       state.driverShell = false;
+      if (!currentAccount() && (dest === 'servicios' || dest === 'wallet' || dest === 'taxi')) {
+        state.intent = dest === 'taxi' ? 'Pedir HYPE TAXI' : dest === 'wallet' ? 'Ver mi HYPE Wallet' : 'Ver Servicios y reservar';
+        state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); return;
+      }
       if (dest === 'cuenta') { state.hxDrawerOpen = false; state.walletOpen = false; state.quickTaxiSheet = false; setScreen('account'); return; }
       if (dest === 'acceso') { state.authIntent = 'explorer'; setScreen('auth'); return; }
       state.homeNav = dest === 'servicios' ? 'Servicios' : dest === 'wallet' ? 'HYPE WALLET' : dest === 'taxi' ? 'Taxi' : 'Explorar';
@@ -1602,6 +1610,7 @@
             <div class="hx-pass-service">${escHtml(pass.name)}</div>
             <div class="hx-pass-type">${escHtml(pass.type || '')}${pass.schedule ? ' · ' + escHtml(pass.schedule) : ''}</div>
             ${pass.boardingPointLabel ? `<div class="hx-pass-boarding">${ic('anchor', 'w-4 h-4')}<span><strong>Punto de abordaje:</strong> ${escHtml(pass.boardingPointLabel)}${pass.boardingPointZone ? ' · ' + escHtml(pass.boardingPointZone) : ''}</span></div>` : ''}
+            ${pass.bookingSummary ? `<div class="hx-pass-boarding">${ic('calendar', 'w-4 h-4')}<span><strong>Tu reserva:</strong> ${escHtml(pass.bookingSummary)}</span></div>` : ''}
             <div class="hx-pass-grid">
               <div><div class="hx-pass-label">PAGO</div><div class="hx-pass-value">${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'}</div></div>
               <div><div class="hx-pass-label">PRECIO FINAL</div><div class="hx-pass-value">${price != null ? moneyMXN(price) + (pass.unit ? ' ' + escHtml(pass.unit) : '') : 'Por confirmar'}</div></div>
@@ -1645,7 +1654,7 @@
       if (window.QRCode) paint();
       else loadQrCode().then(paint);
     }
-    function reserveCardById(cardId, boardingPointId) {
+    function reserveCardById(cardId, boardingPointId, booking) {
       const acc = currentAccount();
       const card = H.publicServiceCards(state.partnerRegistry).find(c => c.id === cardId);
       if (!card) return;
@@ -1665,6 +1674,7 @@
       const selectedPoint = H.selectBoardingPoint(card, boardingPointId || '');
       state.pendingBoardingPointId = selectedPoint ? selectedPoint.id : '';
       state.pendingReserveCardId = cardId;
+      state.pendingBooking = booking || null;
       state.hxDrawerOpen = false; state.quickTaxiSheet = false; state.walletOpen = false;
       if (state.screen !== 'home') setScreen('home'); else renderAfterPhone();
     }
@@ -1674,7 +1684,8 @@
       if (!acc || !card) { state.pendingReserveCardId = ''; renderAfterPhone(); return; }
       const res = H.createPass(state.partnerRegistry, acc.id, card, {
         paymentMethod: state.payMethod,
-        boardingPointId: state.pendingBoardingPointId
+        boardingPointId: state.pendingBoardingPointId,
+        booking: state.pendingBooking || {}
       });
       if (!res.ok) { state.searchFeedback = res.error; renderAfterPhone(); return; }
       savePartnerRegistry();
@@ -1684,6 +1695,7 @@
       state.repeatPending = false;
       state.pendingReserveCardId = '';
       state.pendingBoardingPointId = '';
+      state.pendingBooking = null;
       state.walletOpen = true; state.homeNav = 'HYPE WALLET'; state.walletTab = 'proximos'; state.walletDetailFolio = res.pass.folio;
       state.searchFeedback = 'Reserva enviada para ' + card.name + ' · ' + res.pass.folio + ' en tu HYPE WALLET · Pago: ' + (state.payMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta') + ' · Pendiente de aceptación del colaborador.';
       renderAfterPhone();
@@ -1721,6 +1733,7 @@
               <span><span class="font-bold block">${escHtml(card.name)}</span><span class="lg-muted">${escHtml(card.type)}${card.schedule ? ' · ' + escHtml(card.schedule) : ''}</span></span>
               <span class="font-bold text-sm shrink-0">${moneyMXN(card.finalPrice != null ? card.finalPrice : card.price)}${card.unit ? ' ' + escHtml(card.unit) : ''}</span>
             </div>
+            ${state.pendingBooking && H.normalizeBooking(card, state.pendingBooking, state.partnerRegistry).ok ? `<div class="lg-float-card rounded-2xl p-3 font-semibold">${escHtml(H.normalizeBooking(card, state.pendingBooking, state.partnerRegistry).booking.summary)}</div>` : ''}
             ${boardingHtml}
             ${methodBtn('efectivo', 'wallet', 'Efectivo', 'Pagas al colaborador al llegar.')}
             ${methodBtn('tarjeta', 'card', 'Tarjeta', 'Pago simulado en el prototipo, sin datos reales.')}
@@ -4716,6 +4729,37 @@
                   aria-label="Mapa real de Acapulco. Toca para marcar la ubicación del servicio"></div>
                 <div class="lg-muted">${state.draftFields.lat && state.draftFields.lng ? 'Ubicación marcada en el mapa.' : 'Toca el mapa para marcar dónde está tu servicio.'}</div>
               </div>`}
+
+              ${H.TABLE_ZONES[state.draftType] ? `
+              <div class="lg-float-card rounded-2xl p-3 space-y-2.5">
+                <div class="font-bold">Reserva por mesa</div>
+                <div class="lg-muted">Si la habilitas, el explorador elige su mesa en tu plano por zonas. Si no, la reserva es general y asignas mesa al llegar.</div>
+                <button type="button" id="draft-table-toggle" aria-pressed="${!!state.draftSpot.tableBookingEnabled}"
+                  class="w-full py-2.5 rounded-full font-bold ${state.draftSpot.tableBookingEnabled ? 'lg-pill-active' : 'lg-fab'}">
+                  ${state.draftSpot.tableBookingEnabled ? 'Reserva por mesa habilitada' : 'Habilitar reserva por mesa'}</button>
+                ${state.draftSpot.tableBookingEnabled ? `
+                <div class="grid grid-cols-3 gap-2">
+                  ${H.TABLE_ZONES[state.draftType].map(z => `<label class="block space-y-1"><span class="font-semibold">Mesas ${z}</span>
+                    <input data-draft-table-zone="${z}" type="number" min="0" max="60" inputmode="numeric"
+                      value="${state.draftSpot.tableCounts[z] || ''}" placeholder="0"
+                      class="w-full lg-fab rounded-2xl px-3 py-2.5 outline-none font-semibold" /></label>`).join('')}
+                </div>
+                <label class="block space-y-1"><span class="font-semibold">Personas por mesa</span>
+                  <input id="draft-table-cap" type="number" min="1" max="20" inputmode="numeric"
+                    value="${state.draftSpot.tableCapacity || 4}"
+                    class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>` : ''}
+              </div>` : ''}
+              ${state.draftType === 'Camastros' ? `
+              <div class="lg-float-card rounded-2xl p-3 space-y-2.5">
+                <div class="font-bold">Unidades en el mapa de playa</div>
+                <div class="lg-muted">Declara cuántas unidades tienes de cada tipo; el explorador las elige por su ubicación en el mapa.</div>
+                <div class="grid grid-cols-3 gap-2">
+                  ${H.CAMASTRO_TYPES.map(t => `<label class="block space-y-1"><span class="font-semibold">${t}</span>
+                    <input data-draft-unit-type="${t}" type="number" min="0" max="60" inputmode="numeric"
+                      value="${state.draftSpot.unitCounts[t] || ''}" placeholder="0"
+                      class="w-full lg-fab rounded-2xl px-3 py-2.5 outline-none font-semibold" /></label>`).join('')}
+                </div>
+              </div>` : ''}
               ${state.draftMedia.length ? `<div class="grid grid-cols-3 gap-2">
                 ${state.draftMedia.map((m, i) => `<div class="relative">
                   ${m.kind === 'video' ? `<video src="${escHtml(mediaSrc(m))}" muted playsinline class="w-full h-20 object-cover rounded-2xl"></video>` : `<img src="${escHtml(mediaSrc(m))}" alt="" class="w-full h-20 object-cover rounded-2xl" />`}
@@ -4792,7 +4836,8 @@
                       <span class="lg-pill px-2.5 py-1 rounded-full font-bold shrink-0">${escHtml(F.passStatusLabel(pass))}</span>
                     </div>
                     <div class="lg-muted">${escHtml(pass.type)} · ${escHtml(pass.schedule || '')}</div>
-                    ${pass.boardingPointLabel ? `<div class="hx-pass-boarding">${ic('anchor', 'w-4 h-4')}<span><strong>Punto de abordaje:</strong> ${escHtml(pass.boardingPointLabel)}${pass.boardingPointZone ? ' · ' + escHtml(pass.boardingPointZone) : ''}</span></div>` : ''}
+                    ${pass.bookingSummary ? `<div class="lg-muted font-semibold">${escHtml(pass.bookingSummary)}</div>` : ''}
+        ${pass.boardingPointLabel ? `<div class="hx-pass-boarding">${ic('anchor', 'w-4 h-4')}<span><strong>Punto de abordaje:</strong> ${escHtml(pass.boardingPointLabel)}${pass.boardingPointZone ? ' · ' + escHtml(pass.boardingPointZone) : ''}</span></div>` : ''}
                     <div class="lg-muted">Folio <strong>${escHtml(pass.folio)}</strong> · ${escHtml(pass.explorerName || 'Explorador')} · Pago: ${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'} · ${moneyMXN(pass.reportPrice != null ? pass.reportPrice : pass.price)}</div>
                     ${pass.decisionStatus === 'pendiente' ? `<div class="grid grid-cols-2 gap-2 pt-1">
                       <button type="button" data-reservation-decision="${escHtml(pass.folio)}:rechazada" class="py-2.5 rounded-full lg-pill font-bold">Rechazar</button>
@@ -5890,6 +5935,20 @@
           box.querySelectorAll('.draft-type-btn').forEach(b => b.addEventListener('click', () => {
             syncDraftFields(); state.draftType = b.dataset.draftType; renderAfterPhone();
           }));
+          document.getElementById('draft-table-toggle')?.addEventListener('click', () => {
+            syncDraftFields();
+            state.draftSpot.tableBookingEnabled = !state.draftSpot.tableBookingEnabled;
+            renderAfterPhone();
+          });
+          box.querySelectorAll('[data-draft-table-zone]').forEach(input => input.addEventListener('input', () => {
+            state.draftSpot.tableCounts[input.dataset.draftTableZone] = Number(input.value) || 0;
+          }));
+          document.getElementById('draft-table-cap')?.addEventListener('input', (e) => {
+            state.draftSpot.tableCapacity = Number(e.target.value) || 4;
+          });
+          box.querySelectorAll('[data-draft-unit-type]').forEach(input => input.addEventListener('input', () => {
+            state.draftSpot.unitCounts[input.dataset.draftUnitType] = Number(input.value) || 0;
+          }));
           document.getElementById('draft-open24')?.addEventListener('click', () => { syncDraftFields(); state.draftFields.open24 = true; renderAfterPhone(); });
           document.getElementById('draft-fix-schedule')?.addEventListener('click', () => { state.draftError = 'Corrige la hora de inicio o de término.'; renderAfterPhone(); });
           box.querySelectorAll('.draft-day-btn').forEach(b => b.addEventListener('click', () => {
@@ -5944,7 +6003,11 @@
               lng: state.draftFields.lng ? Number(state.draftFields.lng) : null,
               boardingPoints: state.draftCategory === 'mar-tours'
                 ? H.migrateBoardingPoints(state.draftBoardingPoints) : [],
-              media: state.draftMedia.slice()
+              media: state.draftMedia.slice(),
+              tableBookingEnabled: !!state.draftSpot.tableBookingEnabled,
+              tableCounts: { ...state.draftSpot.tableCounts },
+              tableCapacity: Number(state.draftSpot.tableCapacity) || 4,
+              unitCounts: { ...state.draftSpot.unitCounts }
             };
             const wasEditing = !!state.editingServiceId;
             const res = wasEditing
@@ -5980,6 +6043,9 @@
               detail: svc.detail || '', cap: svc.cap || '', zone: svc.zone || '',
               lat: svc.lat != null ? String(svc.lat) : '', lng: svc.lng != null ? String(svc.lng) : ''
             };
+            state.draftSpot = { tableBookingEnabled: !!svc.tableBookingEnabled,
+              tableCounts: { ...(svc.tableCounts || {}) }, tableCapacity: svc.tableCapacity || 4,
+              unitCounts: { ...(svc.unitCounts || {}) } };
             state.draftDays = (svc.days || []).slice();
             state.draftMedia = (svc.media || []).slice();
             state.editingServiceId = svc.id;
@@ -6849,47 +6915,203 @@
         </div>`;
     }
 
+    // ===== Servicios Cover Flow v15 (Pedro 2026-12-21) =====
+    // Hoja entre el nombre de la app y la barra de navegación (visible),
+    // sin ×: la raya se arrastra hacia abajo. Deslizar ↔ cambia de
+    // categoría (también con la tarjeta girada, que regresa al frente);
+    // scroll ↕ cambia de tipo/servicio; tocar gira a la reserva sin
+    // chatbot; tocar un espacio vacío del reverso regresa. Solo tarjetas
+    // ACTIVE reales; el tipo sin oferta activa se muestra honesto.
+    const CF_TIMES = {
+      'mesas-clubes': ['13:00', '15:00', '19:00', '21:00'],
+      'mar-tours': ['07:00', '09:00', '11:00', '16:00'],
+      'playa-day-pass': ['09:00', '11:00', '13:00'],
+      'eventos': ['18:00', '20:00', '22:00'],
+      'estancias-villa': ['13:00', '15:00', '17:00']
+    };
+    function cfDeckItems(cat) {
+      const cards = H.publicServiceCards(state.partnerRegistry).filter(c => c.categoryId === cat.id);
+      const items = [];
+      for (const type of cat.items) {
+        const ofType = cards.filter(c => c.type === type);
+        if (ofType.length) ofType.forEach(card => items.push({ key: card.id, type, card }));
+        else items.push({ key: 'empty:' + cat.id + ':' + type, type, card: null });
+      }
+      return items;
+    }
+    function cfChips(values, field, current) {
+      return `<div class="cf-chips">${values.map(v => `
+        <button type="button" data-cf-chip="${field}|${escHtml(v)}" aria-pressed="${current === v}"
+          class="cf-chip ${current === v ? 'is-on' : ''}">${escHtml(v)}</button>`).join('')}</div>`;
+    }
+    function cfStepper(label, field, value) {
+      return `<div class="cf-label">${label}</div>
+        <div class="cf-step"><button type="button" data-cf-step="${field}|-1" aria-label="Quitar">−</button>
+        <b>${value}</b><button type="button" data-cf-step="${field}|1" aria-label="Agregar">+</button></div>`;
+    }
+    function cfBackHtml(cat, item) {
+      const b = state.cfBooking;
+      const card = item.card;
+      const fields = H.bookingFieldsFor(cat.id, item.type);
+      if (!card) {
+        return `<div class="cf-back">
+          <h3 class="cf-svc-name">${escHtml(item.type)}</h3>
+          <p class="lg-muted">${escHtml(H.SERVICE_OPTION_META[item.type] || '')}</p>
+          <div class="hx-empty-action">
+            <strong>Sin servicios activos de ${escHtml(item.type)} todavía</strong>
+            <span>Cuando un colaborador publique un servicio activo de este tipo, aparecerá aquí con su foto y precio final.</span>
+            <button type="button" data-open-taxi class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Pedir HYPE TAXI</button>
+          </div>
+          <div class="cf-backnote">Toca un espacio vacío para volver</div>
+        </div>`;
+      }
+      const boarding = H.completeBoardingPoints(card);
+      const menu = H.menuSectionsFor(card);
+      const plan = H.tablePlanFor(card, H.occupiedSpotIds(state.partnerRegistry, card.id, b.date));
+      const units = H.camastroUnitsFor(card, H.occupiedSpotIds(state.partnerRegistry, card.id, b.date));
+      const loc = H.serviceLocationFor(card);
+      return `<div class="cf-back">
+        <h3 class="cf-svc-name">${escHtml(card.name)}</h3>
+        <p class="lg-muted">${escHtml(item.type)}${card.zone ? ' · ' + escHtml(card.zone) : ''}${card.schedule ? ' · ' + escHtml(card.schedule) : ''}</p>
+        <div class="cf-price">${card.finalPrice != null ? moneyMXN(card.finalPrice) + (card.unit ? ' ' + escHtml(card.unit) : '') : 'Precio por confirmar'}</div>
+        <div class="cf-rowbtns">
+          ${menu.eligible ? `<button type="button" class="cf-chip is-on" data-cf-overlay="menu">${item.type === 'Restaurantes' ? 'Ver menú del restaurante' : item.type === 'Club de playa' ? 'Ver menú del beach club' : 'Ver carta'}</button>` : ''}
+          ${plan.eligible ? `<button type="button" class="cf-chip" data-cf-overlay="tables">Mesas disponibles</button>` : ''}
+          ${units.eligible ? `<button type="button" class="cf-chip is-on" data-cf-overlay="units">Ver mapa de camastros</button>` : ''}
+          ${loc.eligible ? `<button type="button" class="cf-chip" data-cf-overlay="loc">Ver ubicación en el mapa</button>` : ''}
+        </div>
+        ${b.tableId ? `<p class="lg-muted">Mesa elegida: <b>${escHtml(b.tableId)}</b></p>` : ''}
+        ${b.unitId ? `<p class="lg-muted">Unidad elegida: <b>${escHtml(b.unitId)}</b></p>` : ''}
+        <div class="cf-label">Fecha</div>${cfChips(['Hoy', 'Mañana', 'Otro día'], 'date', b.date)}
+        <div class="cf-label">${cat.id === 'estancias-villa' ? 'Llegada' : 'Hora'}</div>${cfChips(CF_TIMES[cat.id] || ['11:00'], 'time', b.time)}
+        ${cfStepper(fields.peopleLabel, 'people', b.people)}
+        ${fields.fields.includes('alergias') ? `<div class="cf-label">Alergias</div>
+          <div class="cf-chips">${['Ninguna', 'Mariscos', 'Nueces', 'Lácteos', 'Gluten', 'Otra'].map(a => `
+            <button type="button" data-cf-allergy="${a}" aria-pressed="${a === 'Ninguna' ? !b.allergies.length : b.allergies.includes(a)}"
+              class="cf-chip ${(a === 'Ninguna' ? !b.allergies.length : b.allergies.includes(a)) ? 'is-on' : ''}">${a}</button>`).join('')}</div>` : ''}
+        ${fields.fields.includes('abordaje') && boarding.length ? `<div class="cf-label">Punto de abordaje</div>
+          <div class="cf-chips">${boarding.map(pt => `
+            <button type="button" data-cf-boarding="${escHtml(pt.id)}" aria-pressed="${state.pendingBoardingPointId === pt.id}"
+              class="cf-chip ${state.pendingBoardingPointId === pt.id ? 'is-on' : ''}">${escHtml(pt.label)}</button>`).join('')}</div>` : ''}
+        ${fields.fields.includes('nivel') ? `<div class="cf-label">Nivel</div>${cfChips(['Principiante', 'Con experiencia'], 'level', b.level)}` : ''}
+        ${fields.fields.includes('camastros') ? cfStepper('Camastros', 'camastros', b.camastros) : ''}
+        ${fields.fields.includes('zona') ? `<div class="cf-label">Zona</div>${cfChips(['General', 'VIP'], 'zone', b.zone)}` : ''}
+        ${fields.fields.includes('noches') ? cfStepper('Noches', 'nights', b.nights) : ''}
+        <button type="button" class="cf-confirm" data-cf-confirm="${escHtml(card.id)}">Confirmar</button>
+        <div class="cf-backnote">Toca un espacio vacío para volver</div>
+      </div>`;
+    }
+    function cfOverlayHtml(cat, item) {
+      const card = item && item.card;
+      if (!card || !state.cfOverlay) return '';
+      const b = state.cfBooking;
+      const close = (label) => `<div class="cf-actions"><button type="button" class="cf-confirm" data-cf-close-overlay>${label}</button></div>`;
+      if (state.cfOverlay === 'menu') {
+        const menu = H.menuSectionsFor(card);
+        return `<div class="cf-overlay" role="dialog" aria-label="Carta del negocio">
+          <h3 class="cf-overlay-title">${item.type === 'Restaurantes' ? 'Menú del restaurante' : item.type === 'Club de playa' ? 'Menú del beach club' : 'Carta'}</h3>
+          <p class="lg-muted">${escHtml(card.name)} · precios del negocio. Si llevan comisión Hype sumada sigue sin decidirse.</p>
+          ${menu.hasMenu ? menu.sections.map(sec => `<div class="cf-msec">${escHtml(sec.title)}</div>
+            ${sec.items.map(i => `<div class="cf-mitem"><span>${escHtml(i.name)}${i.desc ? `<small>${escHtml(i.desc)}</small>` : ''}</span><b>${i.price != null ? moneyMXN(i.price) : 'Por confirmar'}</b></div>`).join('')}`).join('')
+          : `<div class="hx-empty-action"><strong>Este negocio aún no cargó su carta</strong>
+              <span>Cuando la suba desde la foto de su menú impreso, aparecerá aquí por secciones con sus precios.</span></div>`}
+          ${close('Volver a la reserva')}</div>`;
+      }
+      if (state.cfOverlay === 'tables') {
+        const plan = H.tablePlanFor(card, H.occupiedSpotIds(state.partnerRegistry, card.id, b.date));
+        if (!plan.enabled) {
+          return `<div class="cf-overlay" role="dialog" aria-label="Mesas disponibles">
+            <h3 class="cf-overlay-title">Mesas disponibles</h3>
+            <p class="lg-muted">Este negocio no habilitó la reserva por mesa. Tu reserva se hace general y el negocio te asigna mesa al llegar.</p>
+            ${close('Volver a la reserva')}</div>`;
+        }
+        const sel = plan.tables.find(t => t.id === b.tableId);
+        return `<div class="cf-overlay" role="dialog" aria-label="Plano de mesas">
+          <h3 class="cf-overlay-title">Mesas disponibles</h3>
+          <p class="lg-muted">Plano del negocio por zonas. Toca una mesa libre para elegirla.</p>
+          <div class="cf-plano">${plan.zones.map((z, i) => `<span class="cf-pzone" style="top:${6 + i * 32}%">${escHtml(z)}</span>`).join('')}
+            ${plan.tables.map(t => `<button type="button" class="cf-tbl ${t.occupied ? 'is-occ' : ''} ${b.tableId === t.id ? 'is-sel' : ''}"
+              data-cf-table="${t.id}" ${t.occupied ? 'disabled' : ''} style="left:${t.x}%;top:${t.y}%">${t.id}<small>${t.cap} pers.</small></button>`).join('')}
+          </div>
+          <div class="cf-legend"><span>Libre: blanca</span><span>Ocupada: gris</span><span>Tu mesa: dorada</span></div>
+          <p class="lg-muted">${sel ? `Mesa ${sel.id} · ${escHtml(sel.zone)} · hasta ${sel.cap} personas.` : 'Toca una mesa libre para elegirla.'}</p>
+          ${close(sel ? 'Reservar la mesa ' + sel.id : 'Volver a la reserva')}</div>`;
+      }
+      if (state.cfOverlay === 'units') {
+        const plan = H.camastroUnitsFor(card, H.occupiedSpotIds(state.partnerRegistry, card.id, b.date));
+        const sel = plan.units.find(u => u.id === b.unitId);
+        return `<div class="cf-overlay" role="dialog" aria-label="Mapa de camastros">
+          <h3 class="cf-overlay-title">Mapa de camastros</h3>
+          <p class="lg-muted">El proveedor marcó dónde está cada unidad: silla sola, sombrilla con mesa o toldo sin sombrilla.</p>
+          <div class="cf-chips">${['Todos', ...H.CAMASTRO_TYPES].map(f => `
+            <button type="button" data-cf-unitfilter="${escHtml(f)}" aria-pressed="${b.unitFilter === f}"
+              class="cf-chip ${b.unitFilter === f ? 'is-on' : ''}">${escHtml(f)}</button>`).join('')}</div>
+          ${plan.units.length ? `<div class="cf-beach"><span class="cf-sea">Mar</span><span class="cf-sand">Arena</span>
+            ${plan.units.map(u => `<button type="button" class="cf-unit ${u.occupied ? 'is-occ' : ''} ${b.unitId === u.id ? 'is-sel' : ''} ${b.unitFilter !== 'Todos' && b.unitFilter !== u.type ? 'is-dim' : ''}"
+              data-cf-unit="${escHtml(u.id)}" ${u.occupied ? 'disabled' : ''} style="left:${u.x}%;top:${u.y}%">${escHtml(u.id)}<small>${escHtml(u.type)}</small></button>`).join('')}
+          </div>
+          <div class="cf-legend"><span>Libre: blanca</span><span>Ocupada: oscura</span><span>Tu unidad: dorada</span></div>
+          <p class="lg-muted">${sel ? `${escHtml(sel.id)} · ${escHtml(sel.type)} · hasta ${sel.cap} persona(s).` : 'Toca una unidad libre para elegirla por su ubicación.'}</p>`
+          : `<div class="hx-empty-action"><strong>El proveedor aún no marcó sus camastros</strong>
+              <span>Cuando ubique cada unidad en el mapa, podrás elegirla por su lugar. Mientras, reserva por cantidad.</span></div>`}
+          ${close(sel ? 'Reservar ' + sel.id + ' · ' + sel.type : 'Volver a la reserva')}</div>`;
+      }
+      if (state.cfOverlay === 'loc') {
+        const loc = H.serviceLocationFor(card);
+        return `<div class="cf-overlay" role="dialog" aria-label="Ubicación en el mapa">
+          <h3 class="cf-overlay-title">Ubicación en el mapa</h3>
+          ${loc.hasPin ? `<p class="lg-muted">Pin marcado por el proveedor${loc.label ? ': <b>' + escHtml(loc.label) + '</b>' : ''}${loc.zone ? ' · ' + escHtml(loc.zone) : ''}.</p>
+            <div class="cf-locmap"><div class="cf-locpin"><i></i>${escHtml(loc.label || card.name)}</div></div>
+            <button type="button" class="cf-chip is-on" data-cf-loc-focus>Ver en el mapa de Explorar</button>`
+          : `<div class="hx-empty-action"><strong>El proveedor aún no marcó su ubicación</strong>
+              <span>Cuando ponga su pin en el mapa, lo verás aquí y en Explorar.</span></div>`}
+          ${close('Volver a la reserva')}</div>`;
+      }
+      return '';
+    }
     function servicesSheetHtml() {
       const cat = H.EXPLORER_CATEGORIES.find(c => c.id === state.selectedCategory) || H.EXPLORER_CATEGORIES[0];
-      const cards = H.publicServiceCards(state.partnerRegistry)
-        .filter(c => c.categoryId === cat.id)
-        .sort((a, b) => (b.type === state.selectedServiceOption) - (a.type === state.selectedServiceOption));
+      const items = cfDeckItems(cat);
       const acc = currentAccount();
       const isCollab = acc && (Object.keys(acc.lines).length > 0 || acc.services.length > 0);
+      const flippedItem = items.find(i => i.key === state.cfFlippedId) || null;
       return `
-        <div class="absolute inset-0 bg-black/35 z-[600] flex flex-col justify-end p-2.5 pb-[86px] pointer-events-auto hx-sheet-wrap">
-          <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[92%] overflow-y-auto">
-            <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
-            <div class="relative flex items-center justify-center min-h-[36px]">
-              <span class="flex-1"></span>
-              <button id="close-services" class="absolute right-0 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar servicios">${ic('close', 'w-4 h-4')}</button>
-            </div>
-            <div class="grid grid-cols-5 gap-1.5">
-              ${H.EXPLORER_CATEGORIES.map(c => `
-                <button data-svc-cat="${c.id}" aria-pressed="${state.selectedCategory === c.id}" aria-label="${c.title}" title="${c.title}"
-                  class="svc-cat-btn py-3 rounded-2xl flex items-center justify-center ${state.selectedCategory === c.id ? 'lg-pill-active' : 'lg-float-card'}">${ic(c.icon, 'w-6 h-6')}</button>`).join('')}
-            </div>
-            <div>
-              <div class="font-bold text-sm">${cat.title}</div>
-              <div class="lg-muted">${cat.desc}</div>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              ${cat.items.map(item => `
-                <button data-svc-option="${escHtml(item)}" aria-pressed="${state.selectedServiceOption === item}" aria-label="${escHtml(item)}" title="${escHtml(item)}"
-                  class="svc-option-btn w-12 h-12 rounded-full flex items-center justify-center ${state.selectedServiceOption === item ? 'lg-pill-active' : 'lg-float-card'}">${ic(OPTION_ICONS[item] || 'sparkles', 'w-6 h-6')}</button>`).join('')}
-            </div>
-            <p class="lg-muted"><span class="font-bold" style="color:inherit">${escHtml(state.selectedServiceOption)}</span> · ${escHtml(H.SERVICE_OPTION_META[state.selectedServiceOption] || '')}</p>
-            ${acc ? favoritesHtml(acc) : ''}
-            ${acc ? repeatHtml(acc) : ''}
-            ${cards.length
-              ? `<div class="space-y-3">${cards.map(c => svcCardHtml(c, 'explorer')).join('')}</div>`
-              : `<div class="hx-empty-action">
-                   <strong>Sin servicios activos de ${cat.title} todavía</strong>
-                   <span>Cuando un colaborador publique un servicio activo en esta categoría, aparecerá aquí en su propia tarjeta.</span>
-                   <button type="button" data-open-taxi class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Pedir HYPE TAXI</button>
-                 </div>`}
-            <button id="services-collab-cta" class="w-full py-3 rounded-full lg-pill-active font-bold">${isCollab ? 'Abrir mi panel de colaborador' : 'Soy Colaborador · Crear Cuenta'}</button>
+        <div class="hx-cover-sheet pointer-events-auto" id="hx-cover-sheet" role="dialog" aria-label="Servicios">
+          <div class="cf-dragzone" id="cf-dragzone" aria-label="Arrastra hacia abajo para cerrar Servicios"><div class="cf-grab"></div></div>
+          <div class="cf-head">
+            <span class="cf-catpill ${state.cfCatFade ? 'cf-fade' : ''}" id="cf-cat-name">${escHtml(cat.title)}</span>
+            <button type="button" id="cf-hints-btn" class="cf-qbtn" aria-label="Ver instrucciones" aria-pressed="${state.cfHints}">?</button>
           </div>
+          <div class="cf-deck" id="cf-deck">
+            ${items.map((item, idx) => {
+              const card = item.card;
+              const cover = card && (card.cover || (card.media && card.media[0]));
+              const coverSrc = cover ? (cover.url || cover.src || cover.dataUrl || '') : '';
+              const flipped = state.cfFlippedId === item.key;
+              return `<div class="cf-slide" data-cf-slide="${idx}" data-cf-type="${escHtml(item.type)}">
+                <div class="cf-flip ${flipped ? 'is-flipped' : ''}"><div class="cf-inner">
+                  <button type="button" class="cf-face cf-front" data-cf-flip="${escHtml(item.key)}" data-cf-idx="${idx}"
+                    aria-label="${escHtml(card ? card.name : item.type)}">
+                    ${coverSrc && cover.kind !== 'video' ? `<img class="cf-ph" src="${escHtml(coverSrc)}" alt="" />`
+                      : coverSrc ? `<video class="cf-ph" src="${escHtml(coverSrc)}" muted playsinline preload="metadata"></video>`
+                      : `<span class="cf-front-icon">${ic(OPTION_ICONS[item.type] || 'sparkles', 'w-16 h-16')}</span>`}
+                    <span class="cf-info">
+                      <span class="cf-svc-name">${escHtml(card ? card.name : item.type)}</span>
+                      <span class="cf-front-meta">${escHtml(item.type)}${card && card.zone ? ' · ' + escHtml(card.zone) : ''}${card && card.finalPrice != null ? ' · ' + moneyMXN(card.finalPrice) + (card.unit ? ' ' + escHtml(card.unit) : '') : card ? ' · Precio por confirmar' : ' · Sin oferta activa'}</span>
+                    </span>
+                  </button>
+                  <div class="cf-face cf-backface" data-cf-back="${escHtml(item.key)}">${cfBackHtml(cat, item)}</div>
+                </div></div>
+              </div>`;
+            }).join('')}
+          </div>
+          ${state.cfHints && !state.cfFlippedId ? `<div class="cf-hints" aria-hidden="true">
+            <div class="cf-hint cf-hint-cat"><span>↔</span>categoría</div>
+            <div class="cf-hint cf-hint-type"><span>↕</span>servicio</div>
+            <div class="cf-hint cf-hint-tap"><div class="cf-minicard"></div>toca y gira</div>
+          </div>` : ''}
+          ${cfOverlayHtml(cat, flippedItem)}
+          <button id="services-collab-cta" class="cf-collab-cta">${isCollab ? 'Abrir mi panel de colaborador' : 'Soy Colaborador · Crear Cuenta'}</button>
         </div>`;
     }
 
@@ -7132,7 +7354,14 @@
             <span class="pointer-events-auto">${hxProfileHtml('hx-home-avatar')}</span>
           </div>
         </div>
-        <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
+        <div class="flex-1 pointer-events-none relative">${routeOverlay}
+          ${state.hxDrawerOpen ? '' : `<div class="hx-zone-labels" aria-hidden="true">
+            <span style="left:6%;top:16%">Pie de la Cuesta</span>
+            <span style="left:36%;top:26%">Tradicional</span>
+            <span style="right:18%;top:20%">Dorada</span>
+            <span style="right:6%;top:56%">Diamante</span>
+          </div>`}
+        </div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
           ${liveStatusHtml()}
           ${state.cloudStatus === 'error-guardado' || navigator.onLine === false ? cloudStatusHtml() : ''}
@@ -7157,13 +7386,15 @@
           ${destCard}
           ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${escHtml(state.searchFeedback)}</div>` : ''}
           ${state.auraOpen ? auraCardHtml(hasSession) : ''}
+          ${state.hxDrawerOpen ? '' : `<div class="relative pointer-events-none">
+            <button id="taxi-fab" class="hx-taxi-fab pointer-events-auto" aria-label="HYPE TAXI" title="HYPE TAXI">${ic('taxi', 'w-6 h-6')}<span>Taxi</span></button>
           <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2 pointer-events-auto">
             <button id="aura-symbol-btn" class="aura-symbol-btn ${state.auraOpen ? 'open' : ''} ${state.intent && !state.auraOpen ? 'has-intent' : ''}"
               aria-expanded="${state.auraOpen}" aria-label="${state.auraOpen ? 'Cerrar chat de Aura' : 'Abrir chat de Aura'}">${ic('sparkles', 'w-5 h-5')}</button>
             <input id="aura-search-input" class="aura-search-input flex-1 min-w-0 bg-transparent outline-none font-semibold" type="search" autocomplete="off"
-              placeholder="¿Qué plan buscas en Acapulco?" value="${escHtml(state.auraDraft)}" />
+              placeholder="¿Qué plan buscas?" value="${escHtml(state.auraDraft)}" />
             <button id="aura-search-submit" class="lg-pill-active w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition" title="Enviar" aria-label="Enviar a Aura">${ic('search', 'w-4 h-4')}</button>
-          </div>
+          </div></div>`}
           ${hxBottomNavHtml(hxNavItems().items.map(item => ({ ...item, _active: hxNavItems().active === item.activeId })), '__none__')}
         </div>
         ${hasSession && state.hxDrawerOpen ? servicesSheetHtml() : ''}
@@ -7300,6 +7531,11 @@
       const sendAura = () => runAura(auraInput ? auraInput.value : state.auraDraft);
       q('#aura-search-submit')?.addEventListener('click', sendAura);
       auraInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendAura(); });
+      q('#taxi-fab')?.addEventListener('click', () => {
+        if (!hasSession) { state.intent = 'Pedir HYPE TAXI'; state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); return; }
+        state.homeNav = 'Taxi'; state.quickTaxiSheet = true; state.hxDrawerOpen = false; state.walletOpen = false;
+        state.taxiConfirmed = false; state.taxiPeopleOpen = false; renderAfterPhone();
+      });
       q('#aura-close')?.addEventListener('click', () => { state.auraOpen = false; renderAfterPhone(); });
       qa('.aura-quick-btn').forEach(b => b.addEventListener('click', () => runAura(b.dataset.auraQuick)));
       q('#aura-go-register')?.addEventListener('click', () => { state.authIntent = 'explorer'; state.authTab = 'register'; setScreen('auth'); });
@@ -7315,15 +7551,140 @@
         renderAfterPhone();
       }));
 
-      // Hoja Servicios
-      q('#close-services')?.addEventListener('click', () => { state.hxDrawerOpen = false; renderAfterPhone(); });
-      qa('.svc-cat-btn').forEach(b => b.addEventListener('click', () => {
-        state.selectedCategory = b.dataset.svcCat;
-        const cat = H.EXPLORER_CATEGORIES.find(c => c.id === state.selectedCategory);
-        if (cat) state.selectedServiceOption = cat.items[0];
-        renderAfterPhone();
-      }));
-      qa('.svc-option-btn').forEach(b => b.addEventListener('click', () => { state.selectedServiceOption = b.dataset.svcOption; renderAfterPhone(); }));
+      // Hoja Servicios Cover Flow v15
+      (() => {
+        const sheet = q('#hx-cover-sheet');
+        if (!sheet) return;
+        const deck = q('#cf-deck');
+        let suppressClickUntil = 0;
+        const setCategory = (dir) => {
+          const next = H.nextExplorerCategory(state.selectedCategory, dir);
+          state.selectedCategory = next.id;
+          state.selectedServiceOption = next.items[0];
+          state.cfFlippedId = ''; state.cfSlide = 0; state.cfOverlay = '';
+          state.cfHints = false; state.cfCatFade = true;
+          state.cfBooking.tableId = ''; state.cfBooking.unitId = '';
+          renderAfterPhone();
+        };
+        if (deck) {
+          deck.scrollTop = state.cfSlide * deck.clientHeight;
+          let x0 = null, y0 = null;
+          deck.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; });
+          deck.addEventListener('pointerup', (e) => {
+            if (x0 === null) return;
+            const dx = e.clientX - x0, dy = e.clientY - y0;
+            x0 = null;
+            if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+              suppressClickUntil = Date.now() + 350;
+              setCategory(dx < 0 ? 1 : -1);
+            }
+          });
+          deck.addEventListener('scroll', () => {
+            const idx = Math.round(deck.scrollTop / Math.max(1, deck.clientHeight));
+            if (idx !== state.cfSlide) {
+              state.cfSlide = idx;
+              const slide = deck.querySelector('[data-cf-slide="' + idx + '"]');
+              if (slide) state.selectedServiceOption = slide.dataset.cfType;
+            }
+          }, { passive: true });
+        }
+        const drag = q('#cf-dragzone');
+        if (drag) {
+          let startY = null, dy = 0;
+          drag.addEventListener('pointerdown', (e) => { startY = e.clientY; dy = 0; drag.setPointerCapture(e.pointerId); });
+          drag.addEventListener('pointermove', (e) => {
+            if (startY === null) return;
+            dy = Math.max(0, e.clientY - startY);
+            sheet.style.transform = 'translateY(' + dy + 'px)';
+          });
+          const endDrag = () => {
+            if (startY === null) return;
+            startY = null;
+            if (dy > 90) { state.hxDrawerOpen = false; state.cfFlippedId = ''; state.cfOverlay = ''; renderAfterPhone(); }
+            else sheet.style.transform = '';
+          };
+          drag.addEventListener('pointerup', endDrag);
+          drag.addEventListener('pointercancel', endDrag);
+        }
+        q('#cf-hints-btn')?.addEventListener('click', () => {
+          state.cfHints = !state.cfHints;
+          if (state.cfHints) state.cfFlippedId = '';
+          renderAfterPhone();
+        });
+        qa('[data-cf-flip]').forEach(b => b.addEventListener('click', () => {
+          if (Date.now() < suppressClickUntil) return;
+          state.cfFlippedId = b.dataset.cfFlip;
+          state.cfSlide = Number(b.dataset.cfIdx) || 0;
+          state.cfHints = false;
+          const card = H.publicServiceCards(state.partnerRegistry).find(c => c.id === b.dataset.cfFlip);
+          const first = card ? H.completeBoardingPoints(card)[0] : null;
+          state.pendingBoardingPointId = first ? first.id : '';
+          renderAfterPhone();
+        }));
+        qa('[data-cf-back]').forEach(el => el.addEventListener('click', (e) => {
+          if (Date.now() < suppressClickUntil) return;
+          if (e.target.closest('button, input, a, label')) return;
+          state.cfFlippedId = ''; state.cfOverlay = '';
+          renderAfterPhone();
+        }));
+        qa('[data-cf-chip]').forEach(b => b.addEventListener('click', () => {
+          const [field, value] = b.dataset.cfChip.split('|');
+          state.cfBooking[field] = value;
+          renderAfterPhone();
+        }));
+        qa('[data-cf-step]').forEach(b => b.addEventListener('click', () => {
+          const [field, delta] = b.dataset.cfStep.split('|');
+          const max = field === 'people' ? 30 : 20;
+          state.cfBooking[field] = Math.max(1, Math.min(max, (state.cfBooking[field] || 1) + Number(delta)));
+          renderAfterPhone();
+        }));
+        qa('[data-cf-allergy]').forEach(b => b.addEventListener('click', () => {
+          const a = b.dataset.cfAllergy;
+          if (a === 'Ninguna') state.cfBooking.allergies = [];
+          else state.cfBooking.allergies = state.cfBooking.allergies.includes(a)
+            ? state.cfBooking.allergies.filter(x => x !== a)
+            : [...state.cfBooking.allergies, a];
+          renderAfterPhone();
+        }));
+        qa('[data-cf-boarding]').forEach(b => b.addEventListener('click', () => {
+          state.pendingBoardingPointId = b.dataset.cfBoarding;
+          renderAfterPhone();
+        }));
+        qa('[data-cf-overlay]').forEach(b => b.addEventListener('click', () => {
+          state.cfOverlay = b.dataset.cfOverlay;
+          renderAfterPhone();
+        }));
+        qa('[data-cf-close-overlay]').forEach(b => b.addEventListener('click', () => {
+          state.cfOverlay = '';
+          renderAfterPhone();
+        }));
+        qa('[data-cf-table]').forEach(b => b.addEventListener('click', () => {
+          state.cfBooking.tableId = b.dataset.cfTable;
+          renderAfterPhone();
+        }));
+        qa('[data-cf-unit]').forEach(b => b.addEventListener('click', () => {
+          state.cfBooking.unitId = b.dataset.cfUnit;
+          renderAfterPhone();
+        }));
+        qa('[data-cf-unitfilter]').forEach(b => b.addEventListener('click', () => {
+          state.cfBooking.unitFilter = b.dataset.cfUnitfilter;
+          renderAfterPhone();
+        }));
+        q('[data-cf-loc-focus]')?.addEventListener('click', () => {
+          const card = H.publicServiceCards(state.partnerRegistry).find(c => c.id === state.cfFlippedId);
+          const loc = card ? H.serviceLocationFor(card) : null;
+          state.hxDrawerOpen = false; state.cfOverlay = ''; state.cfFlippedId = '';
+          if (card) state.selectedMapPinId = card.id;
+          renderAfterPhone();
+          if (loc && loc.hasPin && mapState.map) {
+            mapState.map.flyTo({ center: [loc.lng, loc.lat], zoom: 14, duration: 650 });
+          }
+        });
+        qa('[data-cf-confirm]').forEach(b => b.addEventListener('click', () => {
+          if (Date.now() < suppressClickUntil) return;
+          reserveCardById(b.dataset.cfConfirm, state.pendingBoardingPointId, { ...state.cfBooking });
+        }));
+      })();
       q('#services-collab-cta')?.addEventListener('click', () => {
         state.hxDrawerOpen = false;
         if (acc && (Object.keys(acc.lines).length > 0 || acc.services.length > 0)) setScreen('partner-dashboard');
