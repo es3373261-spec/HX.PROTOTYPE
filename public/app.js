@@ -39,6 +39,7 @@
       grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
       alert: '<path d="M12 4 3 19.5h18L12 4Z"/><path d="M12 10v4.2"/><circle cx="12" cy="16.8" r="0.6" fill="currentColor"/>',
       waves: '<path d="M3 8c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5"/><path d="M3 13c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5"/><path d="M3 18c2.5-2 5-2 7.5 0s5 2 7.5 0 3-1.5 3-1.5"/>',
+      scissors: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 19M8 16.5 20 5"/>',
       ticket: '<path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2.5 2.5 0 0 0 0 5v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1a2.5 2.5 0 0 0 0-5Z"/><path d="M13 6v2M13 11v2M13 16v2"/>',
       bed: '<path d="M3 18v-8"/><path d="M3 14h18v4"/><path d="M3 16h18"/><path d="M6 14v-2a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M21 14v-1a3 3 0 0 0-3-3h-4"/>',
       camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>',
@@ -687,6 +688,12 @@
       // Flujo unificado 2026-12-15
       intent: '',
       walletOpen: false,
+      walletTab: 'proximos',
+      walletContracted: true,
+      walletExpandedFolio: '',
+      walletDetailFolio: '',
+      walletTearingFolio: '',
+      walletPassSeen: {},
       selectedServiceOption: 'Restaurantes',
       homeNav: 'Servicios',
       taxiOrigin: '',
@@ -1494,20 +1501,50 @@
     function passCardHtml(pass) {
       const canRepeat = pass.categoryId !== 'movilidad'
         && H.publicServiceCards(state.partnerRegistry).some(c => c.id === pass.serviceId);
-      return `<article class="lg-float-card rounded-3xl p-4 text-center space-y-1.5">
-        <div class="font-bold text-sm">${escHtml(pass.name)}</div>
-        <div class="lg-muted">${escHtml(pass.type)} · ${escHtml(pass.schedule || '')}<br>${moneyMXN(pass.finalPrice != null ? pass.finalPrice : pass.price)}${pass.unit ? ' ' + escHtml(pass.unit) : ''} · Pago: ${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'}</div>
-        ${pass.boardingPointLabel ? `<div class="hx-pass-boarding">${ic('anchor', 'w-4 h-4')}<span><strong>Punto de abordaje:</strong> ${escHtml(pass.boardingPointLabel)}${pass.boardingPointZone ? ' · ' + escHtml(pass.boardingPointZone) : ''}</span></div>` : ''}
-        ${pass.categoryId === 'movilidad' ? fareBreakdownHtml(pass.reportPrice, true) : ''}
-        <div class="pass-qr-box"><div class="pass-qr-code" data-qr-payload="${escHtml(H.passQrPayload(pass))}"></div></div>
-        <div class="font-bold tracking-[0.14em]">${escHtml(pass.folio)}</div>
-        <div><span class="lg-pill px-3 py-1 rounded-full font-bold">${escHtml(F.passStatusLabel(pass))}</span></div>
-        <div class="lg-muted">${pass.decisionStatus === 'pendiente'
-          ? 'El colaborador aún debe aceptar tu reserva. Te avisaremos aquí cuando cambie el estado.'
-          : pass.decisionStatus === 'rechazada'
-            ? 'Esta reserva fue rechazada y el pase no da acceso.'
-            : 'Muestra este QR al llegar. El colaborador lo escanea para verificar tu acceso.'}</div>
-        ${canRepeat ? `<button data-repeat-pass="${escHtml(pass.folio)}" class="w-full py-2.5 rounded-full lg-fab font-bold">Reservar otra vez</button>` : ''}
+      const color = F.passCategoryColor(pass.categoryId);
+      const short = F.passShortStatus(pass);
+      const tearing = state.walletTearingFolio === pass.folio;
+      const used = pass.status === 'Usado';
+      const pending = pass.decisionStatus === 'pendiente';
+      const rejected = pass.decisionStatus === 'rechazada' || pass.status === 'Rechazado' || pass.status === 'Cancelado';
+      const price = pass.finalPrice != null ? pass.finalPrice : pass.price;
+      const note = pending
+        ? 'El colaborador aún debe aceptar tu reserva. El QR se activa cuando acepte.'
+        : rejected
+          ? 'Esta reserva no da acceso.'
+          : used
+            ? 'Pase usado. Comprobante en Historial, sin reingreso.'
+            : 'Muestra este QR al llegar. El colaborador lo escanea para verificar tu acceso.';
+      const stub = (!used || tearing) ? `
+        <div class="hx-pass-perf" aria-hidden="true"><span class="hx-pass-notch hx-pass-notch-l"></span><span class="hx-pass-scissors">${ic('scissors', 'w-4 h-4')}</span><span class="hx-pass-notch hx-pass-notch-r"></span></div>
+        <div class="hx-pass-stub">
+          <div class="pass-qr-box ${pending ? 'hx-pass-qr-pending' : ''}"><div class="pass-qr-code" data-qr-payload="${escHtml(H.passQrPayload(pass))}"></div></div>
+          <div class="hx-pass-folio-label">FOLIO</div>
+          <div class="hx-pass-folio">${escHtml(pass.folio)}</div>
+          <div class="hx-pass-note">${note}</div>
+        </div>` : '';
+      return `<article class="hx-pass-ticket ${tearing ? 'hx-pass-tearing' : ''} ${used && !tearing ? 'hx-pass-used' : ''}" style="--pass-color:${color}">
+        <div class="hx-pass-top">
+          <div class="hx-pass-accent"></div>
+          <div class="hx-pass-inner">
+            <div class="hx-pass-row">
+              <div class="hx-pass-logo"><strong>HYPE</strong> <span>XPERIENCE</span></div>
+              <div class="hx-pass-status"><span class="hx-pass-dot"></span>${short}</div>
+            </div>
+            <div class="hx-pass-cat">${escHtml(pass.categoryTitle || pass.type || 'Servicio')}</div>
+            <div class="hx-pass-service">${escHtml(pass.name)}</div>
+            <div class="hx-pass-type">${escHtml(pass.type || '')}${pass.schedule ? ' · ' + escHtml(pass.schedule) : ''}</div>
+            ${pass.boardingPointLabel ? `<div class="hx-pass-boarding">${ic('anchor', 'w-4 h-4')}<span><strong>Punto de abordaje:</strong> ${escHtml(pass.boardingPointLabel)}${pass.boardingPointZone ? ' · ' + escHtml(pass.boardingPointZone) : ''}</span></div>` : ''}
+            <div class="hx-pass-grid">
+              <div><div class="hx-pass-label">PAGO</div><div class="hx-pass-value">${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'}</div></div>
+              <div><div class="hx-pass-label">PRECIO FINAL</div><div class="hx-pass-value">${price != null ? moneyMXN(price) + (pass.unit ? ' ' + escHtml(pass.unit) : '') : 'Por confirmar'}</div></div>
+            </div>
+            ${pass.categoryId === 'movilidad' ? fareBreakdownHtml(pass.reportPrice, true) : ''}
+            ${used && !tearing ? `<div class="hx-pass-note">${note}</div><div class="hx-pass-folio">${escHtml(pass.folio)}</div>` : ''}
+          </div>
+        </div>
+        ${stub}
+        ${canRepeat && used ? `<button data-repeat-pass="${escHtml(pass.folio)}" class="w-full py-2.5 rounded-full lg-fab font-bold mt-3">Reservar otra vez</button>` : ''}
       </article>`;
     }
     let qrCodePromise = null;
@@ -1575,7 +1612,7 @@
       state.repeatPending = false;
       state.pendingReserveCardId = '';
       state.pendingBoardingPointId = '';
-      state.walletOpen = true; state.homeNav = 'HYPE WALLET';
+      state.walletOpen = true; state.homeNav = 'HYPE WALLET'; state.walletTab = 'proximos'; state.walletDetailFolio = res.pass.folio;
       state.searchFeedback = 'Reserva enviada para ' + card.name + ' · ' + res.pass.folio + ' en tu HYPE WALLET · Pago: ' + (state.payMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta') + ' · Pendiente de aceptación del colaborador.';
       renderAfterPhone();
     }
@@ -6873,32 +6910,68 @@
         </div>`;
     }
 
-    function walletSheetHtml() {
+    function walletPassStripHtml(pass) {
+      const expanded = state.walletExpandedFolio === pass.folio;
+      const price = pass.finalPrice != null ? pass.finalPrice : pass.price;
+      return `<button type="button" data-wallet-expand="${escHtml(pass.folio)}" aria-expanded="${expanded}" class="hx-wallet-strip" style="--pass-color:${F.passCategoryColor(pass.categoryId)}">
+          <span class="hx-wallet-strip-main"><small>${escHtml(pass.categoryTitle || pass.type || 'Servicio')}</small><strong>${escHtml(pass.name)}</strong></span>
+          <span class="hx-wallet-status">${F.passShortStatus(pass)}</span>
+          <span aria-hidden="true">${expanded ? ic('chevUp', 'w-4 h-4') : ic('chevDown', 'w-4 h-4')}</span>
+        </button>
+        ${expanded ? `<div class="hx-wallet-expanded" style="--pass-color:${F.passCategoryColor(pass.categoryId)}">
+          <p>${escHtml(pass.type || '')}${pass.schedule ? ' · ' + escHtml(pass.schedule) : ''}<br>Folio ${escHtml(pass.folio)} · Pago: ${pass.paymentMethod === 'efectivo' ? 'Efectivo' : 'Tarjeta'} · ${price != null ? moneyMXN(price) : 'Precio por confirmar'}</p>
+          <button type="button" data-wallet-open-pass="${escHtml(pass.folio)}" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Abrir pase y QR</button>
+        </div>` : ''}`;
+    }
+    function walletSectionHtml() {
       const acc = currentAccount();
       const passes = acc ? acc.passes.slice().reverse() : [];
+      const rows = passes.filter(p => F.passBucket(p) === state.walletTab);
+      const detail = state.walletDetailFolio
+        ? passes.find(p => p.folio === state.walletDetailFolio) : null;
+      const body = detail
+        ? `<div class="hx-wallet-detail-actions">
+             <button type="button" id="wallet-back" class="hx-wallet-back">${ic('chevLeft', 'w-4 h-4')} Wallet</button>
+             <button type="button" id="wallet-contract-pass" class="hx-wallet-back">Contraer pase</button>
+           </div>
+           ${passCardHtml(detail)}`
+        : `<div class="hx-wallet-tabs" role="tablist" aria-label="Pases">
+             <button type="button" data-wallet-tab="proximos" class="${state.walletTab === 'proximos' ? 'on' : ''}">Próximos</button>
+             <button type="button" data-wallet-tab="historial" class="${state.walletTab === 'historial' ? 'on' : ''}">Historial</button>
+           </div>
+           <div class="hx-wallet-stackbar">
+             <span>${rows.length} pase(s) · ${state.walletContracted ? 'contraídos' : 'expandidos'}</span>
+             <button type="button" id="wallet-stack-toggle">${state.walletContracted ? 'Expandir pases' : 'Contraer pases'}</button>
+           </div>
+           ${navigator.onLine === false ? '<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">Sin señal: estás viendo tus pases guardados en este dispositivo. Se sincronizarán al volver la señal.</div>' : ''}
+           ${cloudStatusHtml()}
+           ${rows.length
+             ? (state.walletContracted
+                 ? `<div class="hx-wallet-stack">${rows.map(p => walletPassStripHtml(p)).join('')}</div>`
+                 : `<div class="hx-wallet-list">${rows.map(p => passCardHtml(p)).join('')}</div>`)
+             : `<div class="hx-empty-action">
+                  <strong>${state.walletTab === 'historial' ? 'Sin pases en historial' : 'Sin pases todavía'}</strong>
+                  <span>Reserva un servicio activo y tu pase con QR se agregará aquí en automático.</span>
+                  <button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Explorar servicios</button>
+                </div>`}
+           ${state.walletTab === 'historial' && acc ? favoritesHtml(acc) + repeatHtml(acc) : ''}`;
       return `
-        <div class="absolute inset-0 bg-black/35 z-[600] flex flex-col justify-end p-2.5 pb-[86px] pointer-events-auto hx-sheet-wrap">
-          <div class="lg-float-island rounded-3xl p-4 space-y-3 text-xs max-h-[92%] overflow-y-auto">
-            <div class="w-10 h-1 bg-current opacity-25 rounded-full mx-auto"></div>
-            <div class="relative flex items-center justify-center min-h-[36px]">
-              <span class="flex-1"></span>
-              <button id="close-wallet" class="absolute right-0 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar HYPE WALLET">${ic('close', 'w-4 h-4')}</button>
-            </div>
-            <p class="lg-muted">Tus pases con QR viven aquí. Al llegar, muestra el pase y el colaborador lo escanea para verificar tu acceso.</p>
-            ${navigator.onLine === false ? '<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">Sin señal: estás viendo tus pases guardados en este dispositivo. Se sincronizarán al volver la señal.</div>' : ''}
-            ${cloudStatusHtml()}
-            ${acc ? favoritesHtml(acc) : ''}
-            ${acc ? repeatHtml(acc) : ''}
-            ${passes.length
-              ? passes.map(p => passCardHtml(p)).join('')
-              : `<div class="hx-empty-action">
-                   <strong>Sin pases todavía</strong>
-                   <span>Reserva un servicio activo y tu pase con QR se agregará aquí en automático.</span>
-                   <button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Explorar servicios</button>
-                 </div>`}
+        <section class="hx-wallet-section" aria-label="HYPE Wallet">
+          <div class="hx-wallet-scroll" data-scroll-keep="wallet">
+            <header class="hx-wallet-head">
+              <div>
+                <div class="hx-wallet-kicker">HYPE WALLET</div>
+                <h2>Tus pases</h2>
+                <p>Un pase QR por servicio. Al llegar, muestra el pase y el colaborador lo escanea.</p>
+              </div>
+              <button id="close-wallet" class="w-9 h-9 rounded-full lg-fab flex items-center justify-center shrink-0" aria-label="Cerrar HYPE WALLET">${ic('close', 'w-4 h-4')}</button>
+            </header>
+            ${body}
           </div>
-        </div>`;
+          <div class="hx-wallet-nav">${hxBottomNavHtml(hxNavItems().items.map(item => ({ ...item, _active: hxNavItems().active === item.activeId })), '__none__')}</div>
+        </section>`;
     }
+    function walletSheetHtml() { return walletSectionHtml(); }
 
     function renderHome(box) {
       const acc = currentAccount();
@@ -7173,8 +7246,34 @@
         else { state.authIntent = 'ally'; state.authTab = 'register'; setScreen('auth'); }
       });
 
-      // Hoja HYPE WALLET
-      q('#close-wallet')?.addEventListener('click', () => { state.walletOpen = false; renderAfterPhone(); });
+      // Sección completa HYPE WALLET
+      q('#close-wallet')?.addEventListener('click', () => { state.walletOpen = false; state.walletDetailFolio = ''; renderAfterPhone(); });
+      qa('[data-wallet-tab]').forEach(b => b.addEventListener('click', () => {
+        state.walletTab = b.dataset.walletTab; state.walletExpandedFolio = ''; renderAfterPhone();
+      }));
+      q('#wallet-stack-toggle')?.addEventListener('click', () => {
+        state.walletContracted = !state.walletContracted;
+        if (state.walletContracted) state.walletExpandedFolio = '';
+        renderAfterPhone();
+      });
+      qa('[data-wallet-expand]').forEach(b => b.addEventListener('click', () => {
+        state.walletExpandedFolio = state.walletExpandedFolio === b.dataset.walletExpand ? '' : b.dataset.walletExpand;
+        renderAfterPhone();
+      }));
+      qa('[data-wallet-open-pass]').forEach(b => b.addEventListener('click', () => {
+        state.walletDetailFolio = b.dataset.walletOpenPass; renderAfterPhone();
+      }));
+      q('#wallet-back')?.addEventListener('click', () => { state.walletDetailFolio = ''; renderAfterPhone(); });
+      q('#wallet-contract-pass')?.addEventListener('click', () => {
+        const folio = state.walletDetailFolio;
+        const acc2 = currentAccount();
+        const pass2 = acc2 && (acc2.passes || []).find(p => p.folio === folio);
+        state.walletDetailFolio = '';
+        state.walletContracted = true;
+        state.walletExpandedFolio = folio;
+        if (pass2) state.walletTab = F.passBucket(pass2);
+        renderAfterPhone();
+      });
       // Pago de la reserva: efectivo o tarjeta antes de crear el pase QR.
       qa('.pay-method-btn').forEach(b => b.addEventListener('click', () => { state.payMethod = b.dataset.payMethod; renderAfterPhone(); }));
       qa('[data-boarding-choice]').forEach(b => b.addEventListener('click', () => {
@@ -7229,6 +7328,29 @@
 
     }
 
+    // Corte de boleto: solo cuando el pase pasa a Usado con Wallet abierta
+    // y su detalle visible. Sin sello; queda el comprobante en Historial.
+    function syncWalletPassTransitions() {
+      const acc = currentAccount();
+      if (!acc) return;
+      (acc.passes || []).forEach(pass => {
+        const prev = state.walletPassSeen[pass.folio];
+        if (prev && prev !== 'Usado' && pass.status === 'Usado'
+          && state.walletOpen && state.walletDetailFolio === pass.folio
+          && state.walletTearingFolio !== pass.folio) {
+          state.walletTearingFolio = pass.folio;
+          if (navigator.vibrate) navigator.vibrate(35);
+          setTimeout(() => {
+            if (state.walletTearingFolio === pass.folio) {
+              state.walletTearingFolio = '';
+              state.walletTab = 'historial';
+              renderAfterPhone();
+            }
+          }, 1600);
+        }
+        state.walletPassSeen[pass.folio] = pass.status;
+      });
+    }
     function renderAfterPhone() {
       const labBox = document.getElementById('phone-after');
       const natBox = document.getElementById('phone-native');
@@ -7271,6 +7393,7 @@
         : `w-full h-[700px] rounded-[36px] border-[6px] border-slate-900 shadow-2xl overflow-hidden flex flex-col relative transition-all duration-300 ${isNight ? 'lg-backdrop-night lg-night' : 'lg-backdrop-day lg-day'}`;
 
       box.classList.add('hx-has-rail');
+      syncWalletPassTransitions();
       if (state.screen === 'home') renderHome(box);
       else {
         renderAfterScreens(box);

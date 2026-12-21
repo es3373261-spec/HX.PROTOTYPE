@@ -56,6 +56,28 @@
     if (pass.decisionStatus === 'aceptada') return 'Reserva aceptada';
     return statusLabel(pass.status);
   }
+  // HYPE Wallet: color por categoría, pestaña y estado corto del pase.
+  const PASS_CATEGORY_COLORS = {
+    'movilidad': '#16a34a', 'mesas-clubes': '#d97706', 'mar-tours': '#0891b2',
+    'playa-day-pass': '#c2a15c', 'eventos': '#7c3aed', 'estancias-villa': '#475569'
+  };
+  function passCategoryColor(categoryId) {
+    return PASS_CATEGORY_COLORS[categoryId] || '#64748b';
+  }
+  function passBucket(pass) {
+    if (!pass) return 'proximos';
+    if (pass.status === 'Usado' || pass.status === 'Cancelado' || pass.status === 'Rechazado'
+      || pass.decisionStatus === 'rechazada') return 'historial';
+    return 'proximos';
+  }
+  function passShortStatus(pass) {
+    if (!pass) return 'POR CONFIRMAR';
+    if (pass.decisionStatus === 'pendiente') return 'PENDIENTE';
+    if (pass.decisionStatus === 'rechazada' || pass.status === 'Rechazado') return 'RECHAZADO';
+    if (pass.status === 'Cancelado') return 'CANCELADO';
+    if (pass.status === 'Usado') return 'USADO';
+    return 'ACTIVO';
+  }
   function connectionLabel(status) {
     return {
       local: 'Modo local: tus cambios viven en este dispositivo.',
@@ -618,7 +640,7 @@
 
   return {
     TAXI_COMMISSION_PCT, FUNNEL_EVENTS, STATUS_LABELS, TRIP_LABELS,
-    normalizeText, statusLabel, tripStatusLabel, passStatusLabel, connectionLabel,
+    normalizeText, statusLabel, tripStatusLabel, passStatusLabel, passCategoryColor, passBucket, passShortStatus, connectionLabel,
     auraIntent, auraRecommendations, haversineKm,
     boardingPointsOf, completeBoardingPointsOf, hasTwoBoardingPointsOf,
     taxiFareBreakdown, tripFareFields, requestSecondsLeft, waitingSeconds,
