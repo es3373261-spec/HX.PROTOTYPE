@@ -66,11 +66,11 @@ test('v15 barra de 3 centrada, nombre a la derecha y Taxi fuera de la barra', ()
   assert.ok(!explorerBlock.includes("label: 'Taxi'"), 'Taxi fuera de la barra');
   assert.ok(!explorerBlock.includes("label: 'Cuenta'"), 'Cuenta fuera de la barra');
   assert.match(app, /id="taxi-fab"/);
-  assert.match(css, /\.hx-taxi-fab \{[^}]*border-radius: 50%/);
+  assert.match(css, /\.hx-taxi-fab \{[^}]*border-radius: 999px/s);
   assert.match(css, /\.hx-bottom-nav-btn \{[^}]*display: inline-flex; align-items: center/);
   assert.match(css, /\.hx-bottom-nav-btn\.is-active \.hx-nav-label \{ max-width:/);
-  assert.match(app, /hx-zone-labels/);
-  for (const z of H.ACAPULCO_ZONES) assert.ok(app.includes(z), 'zona ' + z);
+  assert.doesNotMatch(app, /hx-zone-labels/);
+  assert.equal(H.ACAPULCO_ZONES.length, 4, 'zonas internas se conservan sin pintarse en Explorar');
   assert.match(app, /placeholder="¿Qué plan buscas\?"/);
 });
 

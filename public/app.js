@@ -7352,14 +7352,7 @@
             <span class="pointer-events-auto">${hxProfileHtml('hx-home-avatar')}</span>
           </div>
         </div>
-        <div class="flex-1 pointer-events-none relative">${routeOverlay}
-          ${state.hxDrawerOpen ? '' : `<div class="hx-zone-labels" aria-hidden="true">
-            <span style="left:6%;top:16%">Pie de la Cuesta</span>
-            <span style="left:36%;top:26%">Tradicional</span>
-            <span style="right:18%;top:20%">Dorada</span>
-            <span style="right:6%;top:56%">Diamante</span>
-          </div>`}
-        </div>
+        <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
           ${liveStatusHtml()}
           ${state.cloudStatus === 'error-guardado' || navigator.onLine === false ? cloudStatusHtml() : ''}
@@ -7385,7 +7378,7 @@
           ${state.searchFeedback ? `<div class="lg-float-island rounded-full px-3.5 py-2 font-semibold pointer-events-auto">${escHtml(state.searchFeedback)}</div>` : ''}
           ${state.auraOpen ? auraCardHtml(hasSession) : ''}
           ${state.hxDrawerOpen ? '' : `<div class="relative pointer-events-none">
-            <button id="taxi-fab" class="hx-taxi-fab pointer-events-auto" aria-label="HYPE TAXI" title="HYPE TAXI">${ic('taxi', 'w-5 h-5')}<span class="hx-taxi-fab-label">Taxi</span></button>
+            <div class="hx-taxi-row pointer-events-none"><button id="taxi-fab" type="button" class="hx-taxi-fab pointer-events-auto" aria-label="HYPE TAXI" title="HYPE TAXI">${ic('taxi', 'w-5 h-5')}<span class="hx-taxi-fab-label">Taxi</span></button></div>
           <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2 pointer-events-auto">
             <button id="aura-symbol-btn" class="aura-symbol-btn ${state.auraOpen ? 'open' : ''} ${state.intent && !state.auraOpen ? 'has-intent' : ''}"
               aria-expanded="${state.auraOpen}" aria-label="${state.auraOpen ? 'Cerrar chat de Aura' : 'Abrir chat de Aura'}">${ic('sparkles', 'w-5 h-5')}</button>

@@ -1435,22 +1435,24 @@ button,
 @media (prefers-reduced-motion: reduce) {
   .hx-pass-tearing .hx-pass-stub, .hx-pass-tearing .hx-pass-scissors, .hx-wallet-expanded { animation: none !important; }
 /* ===== Servicios Cover Flow v15 + Explorar (Pedro 2026-12-21) ===== */
-.hx-zone-labels { position: absolute; inset: 0; pointer-events: none; }
-.hx-zone-labels span {
-  position: absolute; font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
-  color: rgba(255,255,255,.82); text-shadow: 0 1px 8px rgba(0,0,0,.8); font-weight: 650;
-}
-.lg-day .hx-zone-labels span { color: rgba(20,20,24,.72); text-shadow: 0 1px 8px rgba(255,255,255,.8); }
+/* Taxi: fila propia a la derecha, encima de Aura y en flujo (nunca
+   se encima a Aura, a la barra de navegación ni al avatar). Misma
+   píldora liquid glass que la barra: material, borde y sombra. */
+.hx-taxi-row { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .hx-taxi-fab {
-  position: absolute; right: 2px; bottom: calc(100% + 8px); z-index: 5;
-  width: 58px; height: 58px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
-  background: linear-gradient(145deg, rgba(40,40,46,.72), rgba(10,10,14,.62)); color: #fff;
-  backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 16px 32px -12px rgba(0,0,0,.65);
-  font-size: 10px; font-weight: 750; cursor: pointer;
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  gap: 7px; height: 54px; min-width: 54px; padding: 0 18px; border-radius: 999px;
+  background: linear-gradient(145deg, rgba(28,28,30,.82), rgba(0,0,0,.76));
+  backdrop-filter: blur(30px) saturate(165%); -webkit-backdrop-filter: blur(30px) saturate(165%);
+  border: 1px solid rgba(255,255,255,.24); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 22px 44px -16px rgba(0,0,0,.72);
+  font: inherit; font-size: 13px; font-weight: 800; letter-spacing: .02em; cursor: pointer;
 }
-.lg-day .hx-taxi-fab { background: linear-gradient(145deg, rgba(255,255,255,.78), rgba(240,240,245,.62)); color: #111; border-color: rgba(0,0,0,.14); }
+.lg-day .hx-taxi-fab {
+  background: linear-gradient(145deg, rgba(255,255,255,.88), rgba(240,240,245,.7));
+  border-color: rgba(0,0,0,.14); color: #111;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 18px 36px -16px rgba(15,23,42,.35);
+}
 .hx-cover-sheet {
   position: absolute; left: 8px; right: 8px; top: 62px; bottom: 86px; z-index: 600;
   display: flex; flex-direction: column; padding: 6px 12px 10px; border-radius: 30px;
@@ -1660,19 +1662,6 @@ button,
 }
 .hx-bottom-nav-btn:active, .hx-taxi-fab:active {
   transform: scale(.94); filter: brightness(1.35) saturate(1.3);
-}
-/* Botón Taxi: misma píldora liquid glass que la barra de navegación */
-.hx-taxi-fab {
-  width: auto; height: 54px; min-width: 54px; padding: 0 18px; border-radius: 999px;
-  flex-direction: row; gap: 7px; font-size: 13px; font-weight: 800; letter-spacing: .02em;
-  background: linear-gradient(145deg, rgba(28,28,30,.82), rgba(0,0,0,.76));
-  border: 1px solid rgba(255,255,255,.24); color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 22px 44px -16px rgba(0,0,0,.72);
-}
-.lg-day .hx-taxi-fab {
-  background: linear-gradient(145deg, rgba(255,255,255,.88), rgba(240,240,245,.7));
-  border-color: rgba(0,0,0,.14); color: #111;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 18px 36px -16px rgba(15,23,42,.35);
 }
 .hx-taxi-fab-label { line-height: 1; }
 /* Cover Flow: tarjeta central plena, vecinas asoman giradas */

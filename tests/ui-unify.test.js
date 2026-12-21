@@ -35,3 +35,12 @@ test('vacío honesto con CSS propio y checkout sin barra global encima', () => {
   assert.match(css, /\.hx-empty-action \{ display: grid/);
   assert.match(app, /if \(state\.screen !== 'checkout'\) \{\s+box\.insertAdjacentHTML\('beforeend', hxChromeHtml\(\)\)/);
 });
+
+test('Explorar sin nombres de zonas y Taxi a la derecha sobre Aura en flujo', () => {
+  assert.doesNotMatch(app, /hx-zone-labels/);
+  assert.doesNotMatch(css, /hx-zone-labels/);
+  assert.match(app, /hx-taxi-row[^>]*><button id="taxi-fab"/);
+  assert.match(css, /\.hx-taxi-row \{ display: flex; justify-content: flex-end; margin-bottom: 8px; \}/);
+  assert.doesNotMatch(css, /\.hx-taxi-fab \{[^}]*position: absolute/s);
+  assert.match(css, /\.hx-taxi-fab \{[^}]*backdrop-filter: blur\(30px\) saturate\(165%\)/s);
+});
