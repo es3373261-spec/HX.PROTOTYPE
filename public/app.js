@@ -3064,9 +3064,11 @@
             return `<div class="flex items-center justify-between gap-2"><span class="font-bold">${catTitle(line.categoryId)}</span><span class="font-bold" style="color:${color}">${label}</span></div>
               ${line.declineReason ? `<div><strong>Declinado:</strong> ${escHtml(line.declineReason)}<div class="lg-muted">Corrige y reenvía; no pierdes lo capturado.</div></div>` : ''}`;
           };
+          const auraChatReady = !!(window.HXAuraAI
+            && window.HXAuraAI.conversationalStatus(window.HX_AURA_CONFIG).ready);
           box.innerHTML = `
             ${header('Entrevista de Colaborador', 'Aura te entrevista y preconfigura tu perfil')}
-            <div data-scroll-keep="interview" class="flex-1 overflow-y-auto px-3.5 pt-3 pb-28 space-y-3.5 text-xs">
+            <div data-scroll-keep="interview" class="hx-aura-column flex-1 overflow-y-auto px-3.5 pt-3 pb-28 space-y-3.5 text-xs">
               ${auraMsg(`<strong>Hola, soy Aura.</strong> Te pregunto de una en una y dejo tu perfil preconfigurado. One By Pro revisa cada línea por separado y solo lo validado aparece en el mapa.`)}
               ${state.interviewMessage ? auraMsg(`<strong>${escHtml(state.interviewMessage)}</strong>`, true) : ''}
               ${finished ? `
@@ -3080,6 +3082,10 @@
                 ${auraMsg(escHtml(steps[cur].prompt), true)}
                 ${replyBox(stepInput(steps[cur]) + (steps[cur].kind !== 'submit'
                   ? `<button id="int-continue" class="w-full py-2.5 rounded-full lg-pill-active font-bold">${state.interviewEditReturn != null ? 'Guardar y volver' : 'Continuar'}</button>` : ''), true)}
+                ${auraChatReady ? replyBox(`
+                  <div class="font-bold">O cuéntaselo a Aura con tus palabras</div>
+                  <textarea id="aura-chat-input" rows="2" placeholder="Ej. Tengo una lancha para 15 personas, salimos del Malecón a las 11" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" aria-label="Mensaje para Aura"></textarea>
+                  <button id="aura-chat-send" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Enviar a Aura</button>`, true) : ''}
                 ${replyBox(`<button id="int-go-dashboard" class="w-full py-3 rounded-full lg-fab font-bold">Ver mi panel de colaborador</button>`)}
               `}
             </div>`;
@@ -3125,6 +3131,38 @@
             savePartnerRegistry(); renderAfterPhone();
           };
           document.getElementById('int-continue')?.addEventListener('click', advance);
+          // Aura conversacional en la entrevista: solo visible si está
+          // habilitada. Extrae datos del mensaje libre y los fusiona sin
+          // pisar lo ya capturado; ante fallo, el guion sigue intacto.
+          document.getElementById('aura-chat-send')?.addEventListener('click', async () => {
+            const input = document.getElementById('aura-chat-input');
+            const message = String(input && input.value || '').trim();
+            if (!message) return;
+            syncIdentity();
+            const cat = steps[cur].cat || (draftLines[0] && draftLines[0].categoryId) || '';
+            const line = cat ? myAccount.lines[cat] : null;
+            state.interviewMessage = 'Aura está pensando…';
+            renderAfterPhone();
+            const res = await window.HXAuraAI.askAura({
+              config: window.HX_AURA_CONFIG, mode: 'collaborator', categoryId: cat,
+              message,
+              knownFields: { name: myAccount.name, whatsapp: myAccount.whatsapp, ...(line ? line.answers : {}) }
+            }).catch(() => null);
+            if (!res || !res.ok) {
+              state.interviewMessage = 'Aura conversacional no respondió ahora; sigue con las tarjetas de la entrevista.';
+              savePartnerRegistry(); renderAfterPhone(); return;
+            }
+            for (const [field, value] of Object.entries(res.merged.applied)) {
+              if (field === 'name' && !myAccount.name.trim()) myAccount.name = String(value);
+              else if (field === 'whatsapp' && !myAccount.whatsapp.trim()) myAccount.whatsapp = String(value);
+              else if (field === 'categoryId' && !myAccount.lines[value]) H.addServiceLine(myAccount, value);
+              else if (line && field !== 'categoryId') H.setLineAnswer(myAccount, cat, field, String(value));
+            }
+            state.interviewMessage = res.data.reply;
+            state.interviewStep = null; // recalcula el primer paso pendiente
+            state.chatScrollBottom = true;
+            savePartnerRegistry(); renderAfterPhone();
+          });
           box.querySelectorAll('.int-edit-btn').forEach(b => b.addEventListener('click', () => {
             syncIdentity();
             state.interviewEditReturn = cur;
@@ -6154,9 +6192,31 @@
         const intent = F.auraIntent(query);
         trackFunnel('busca', { categoryId: intent.categories[0] || '', resultCount: state.auraResults.length });
         state.auraMessages.push({ from: 'user', text: query });
-        state.auraMessages.push({ from: 'aura', text: state.auraResults.length
+        const scriptedReply = state.auraResults.length
           ? 'Encontré ' + state.auraResults.length + ' opción(es) activa(s) en el catálogo real. Elige una para reservar o verla en Servicios.'
-          : 'Todavía no hay opciones activas para ese plan. No invento negocios ni precios; prueba otra categoría o zona.' });
+          : 'Todavía no hay opciones activas para ese plan. No invento negocios ni precios; prueba otra categoría o zona.';
+        // Aura conversacional (Gemini) solo si está habilitada en
+        // aura-config.js; las tarjetas siguen siendo las del catálogo ACTIVE
+        // determinista y ante cualquier fallo se usa la respuesta guionada.
+        const auraAI = window.HXAuraAI;
+        if (auraAI && auraAI.conversationalStatus(window.HX_AURA_CONFIG).ready) {
+          const placeholder = { from: 'aura', text: 'Aura está pensando…' };
+          state.auraMessages.push(placeholder);
+          renderAfterPhone();
+          auraAI.askAura({
+            config: window.HX_AURA_CONFIG, mode: 'explorer', message: query,
+            history: state.auraMessages.slice(-8),
+            catalog: state.auraResults.map(r => ({
+              id: r.card.id, name: r.card.name, categoryId: r.card.categoryId,
+              zone: r.card.zone, priceFinal: r.card.finalPrice, schedule: r.card.schedule
+            }))
+          }).then(res => {
+            placeholder.text = res && res.ok ? res.data.reply : scriptedReply;
+            renderAfterPhone();
+          }).catch(() => { placeholder.text = scriptedReply; renderAfterPhone(); });
+          return;
+        }
+        state.auraMessages.push({ from: 'aura', text: scriptedReply });
         renderAfterPhone();
       };
       const sendAura = () => runAura(auraInput ? auraInput.value : state.auraDraft);

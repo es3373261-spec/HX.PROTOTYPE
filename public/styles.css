@@ -1299,3 +1299,12 @@ button,
   border-color: #ffffff;
   transform: scale(1.12);
 }
+
+/* Conversación Aura: en escritorio vive en columna centrada de ancho
+   contenido, no estirada a todo el ancho de la ventana. */
+.hx-aura-column {
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
