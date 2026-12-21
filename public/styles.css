@@ -1241,8 +1241,9 @@ button,
 .hx-boarding-warning {
   padding: 10px 12px;
   border-radius: 16px;
-  background: rgba(215,0,21,.12);
-  color: var(--hx-red);
+  background: rgba(215,0,21,.16);
+  border: 1px solid rgba(215,0,21,.35);
+  color: #ff6b5e;
   font-weight: 800;
 }
 .hx-boarding-editor {
@@ -1633,6 +1634,7 @@ button,
 /* ===== Unificación UI/UX 2026-12-21: minimalista liquid glass ===== */
 /* Vacío honesto: título, texto y botón en su línea (antes sin CSS: textos pegados) */
 .hx-empty-action { display: grid; gap: 6px; justify-items: start; }
+.hx-empty-action strong, .hx-empty-action span { display: block; }
 .hx-empty-action strong { font-size: 14px; line-height: 1.3; }
 .hx-empty-action span { opacity: .78; line-height: 1.45; }
 .hx-empty-action button { margin-top: 4px; }
@@ -1685,3 +1687,8 @@ button,
   .lg-pill-active, .lg-fab, .lg-pill, .cf-chip, .cf-confirm, .hx-check,
   .hx-bottom-nav-btn, .hx-taxi-fab, .cf-slide .cf-flip { transition: none !important; }
 }
+
+/* Aura colaborador: barra sobre la navegación del panel */
+.hx-collab-aura { width: min(640px, calc(100vw - 20px)); margin: 0 auto 8px; display: grid; gap: 8px; }
+.hx-collab-aura-card { position: relative; max-height: 46vh; overflow-y: auto; text-align: left; }
+.hx-collab-aura .aura-search-input { font-size: 13px; }

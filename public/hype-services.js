@@ -726,19 +726,34 @@
     return account;
   }
 
-  function validateServiceInput(input) {
+  // Lo que falta para publicar (no bloquea guardar el avance): precio y,
+  // en Mar y Tours, las dos ubicaciones de abordaje completas y distintas.
+  function serviceCompleteness(input) {
     const data = input || {};
+    const missing = [];
+    if (!(Number(data.price) > 0)) missing.push('Escribe un precio válido en MXN');
+    if (data.categoryId === 'mar-tours') missing.push(...boardingPointErrors(data.boardingPoints));
+    return missing;
+  }
+  function isPublishableService(svc) {
+    return !!svc && svc.status === VERIFICATION_STATUS.ACTIVE
+      && serviceCompleteness(svc).length === 0;
+  }
+  function validateServiceInput(input, opts) {
+    const data = input || {};
+    const partial = !!(opts && opts.partial);
     const errors = [];
     const cat = SERVICE_CATEGORIES.find(c => c.id === data.categoryId);
     if (!cat) errors.push('Elige una categoría válida');
     else if (!cat.items.includes(data.type)) errors.push('Elige un tipo de servicio de la categoría');
     if (String(data.name || '').trim().length < 2) errors.push('Escribe el nombre del servicio');
-    const price = Number(data.price);
-    if (!(price > 0)) errors.push('Escribe un precio válido en MXN');
     if (data.unit && !SERVICE_UNITS.includes(data.unit)) errors.push('Unidad de cobro no válida');
     if (Array.isArray(data.media) && data.media.length > 6) errors.push('Máximo 6 imágenes o videos');
     if (Array.isArray(data.days) && data.days.some(d => !WEEK_DAYS.includes(d))) errors.push('Día no válido');
-    if (data.categoryId === 'mar-tours') errors.push(...boardingPointErrors(data.boardingPoints));
+    // Guardar avance parcial nunca se bloquea por precio/abordaje: eso
+    // solo impide publicar. Antes la validación total rechazaba el
+    // guardado entero y el pin marcado se perdía al salir.
+    if (!partial) errors.push(...serviceCompleteness(data));
     return errors;
   }
 
@@ -885,31 +900,31 @@
     return SERVICE_MODULES[categoryId] || { title: 'Servicios', addLabel: 'Agregar servicio', unit: 'por persona', features: [] };
   }
 
-  function addService(account, input) {
+  function addService(account, input, opts) {
     ensureAccountShape(account);
-    const errors = validateServiceInput(input);
-    if (errors.length) return { ok: false, errors };
+    const errors = validateServiceInput(input, opts);
+    if (errors.length) return { ok: false, errors, missing: serviceCompleteness(input) };
     const service = normalizeService(account, input, null);
     if (service.status === VERIFICATION_STATUS.ACTIVE) {
       const line = account.lines[service.categoryId];
       service.activatedAt = (line && line.activatedAt) || service.createdAt;
     }
     account.services.push(service);
-    return { ok: true, service };
+    return { ok: true, service, missing: serviceCompleteness(service) };
   }
 
-  function updateService(account, serviceId, input) {
+  function updateService(account, serviceId, input, opts) {
     ensureAccountShape(account);
     const idx = account.services.findIndex(svc => svc.id === serviceId);
     if (idx < 0) return { ok: false, errors: ['Servicio no encontrado'] };
-    const errors = validateServiceInput(input);
-    if (errors.length) return { ok: false, errors };
+    const errors = validateServiceInput(input, opts);
+    if (errors.length) return { ok: false, errors, missing: serviceCompleteness(input) };
     const prev = account.services[idx];
     const next = normalizeService(account, input, prev);
     // Si cambia de categoría y la nueva no está verificada, vuelve a revisión.
     if (next.categoryId !== prev.categoryId) next.status = serviceStatusFor(account, next.categoryId);
     account.services[idx] = next;
-    return { ok: true, service: next };
+    return { ok: true, service: next, missing: serviceCompleteness(next) };
   }
 
   function setServicePaused(account, serviceId, paused) {
@@ -1124,7 +1139,7 @@
     for (const account of registry || []) {
       ensureAccountShape(account);
       for (const svc of account.services) {
-        if (svc.status !== VERIFICATION_STATUS.ACTIVE) continue;
+        if (!isPublishableService(svc)) continue;
         const cat = SERVICE_CATEGORIES.find(c => c.id === svc.categoryId);
         const bd = priceBreakdown(svc.price, svc);
         const boardingPoints = svc.categoryId === 'mar-tours' ? completeBoardingPoints(svc) : [];
@@ -1150,7 +1165,7 @@
       }
       for (const line of Object.values(account.lines)) {
         if (line.status !== VERIFICATION_STATUS.ACTIVE) continue;
-        if (account.services.some(svc => svc.categoryId === line.categoryId)) continue;
+        if (account.services.some(svc => svc.categoryId === line.categoryId && isPublishableService(svc))) continue;
         const cat = SERVICE_CATEGORIES.find(c => c.id === line.categoryId);
         const a = line.answers || {};
         const cover = coverMedia(account, line.categoryId);
@@ -2215,7 +2230,7 @@
     ensureAccountShape,
     MENU_CATEGORIES, addMenuItem, updateMenuItem, removeMenuItem, publicMenuItems,
     parseMenuOcrText, importMenuItems, normalizeDishName,
-    validateServiceInput,
+    validateServiceInput, serviceCompleteness, isPublishableService,
     serviceStatusFor,
     addService,
     updateService,

@@ -650,6 +650,10 @@
       mobilityTab: 'directo',
       auraOpen: false,
       auraDraft: '',
+      collabAuraOpen: false,
+      collabAuraDraft: '',
+      collabAuraMessages: [],
+      dashFocus: '',
       auraMessages: [{ from: 'aura', text: 'Soy Aura. Dime qué plan buscas y te propongo opciones del catálogo Hype.' }],
       searchFeedback: '',
       accountMode: inviteParams.role === 'aliado' || inviteParams.role === 'staff' ? 'aliado' : 'explorador',
@@ -1218,9 +1222,8 @@
           ${item.badge ? `<span class="hx-nav-badge">${item.badge}</span>` : ''}
         </button>`).join('')}</nav>`;
     }
-    function hxThemeButtonHtml() {
-      return `<button type="button" class="hx-top-btn" data-hx-control="theme" aria-label="Cambiar apariencia" title="Cambiar apariencia">${ic(state.glassTheme === 'day' ? 'moon' : 'sun', 'w-5 h-5')}</button>`;
-    }
+    // Claro/oscuro vive solo en Cuenta/perfil (Apariencia), igual que
+    // Cerrar sesión. Ningún encabezado lo ofrece.
     function hxCurrentModeId() {
       if (state.cloudIsAdmin && (state.screen === 'admin-review' || state.accountViewMode === 'Administrador')) return 'admin';
       if (state.screen === 'staff-space' || state.accountViewMode === 'Staff') return 'staff';
@@ -1317,7 +1320,6 @@
       if (state.screen === 'partner-dashboard' || state.screen === 'partner-interview') {
         const items = [
           { id: 'collab:panel', icon: 'chart', label: 'Panel' },
-          { id: 'collab:aura', icon: 'sparkles', label: 'Aura' },
           { id: 'collab:servicios', icon: 'grid', label: 'Servicios' },
           { id: 'collab:reservas', icon: 'calendar', label: 'Reservas' },
           { id: 'collab:ingresos', icon: 'trend', label: 'Ingresos' }
@@ -1325,7 +1327,7 @@
         if (acc && (acc.lines['mesas-clubes'] || acc.lines['playa-day-pass'])) items.push({ id: 'collab:menu', icon: 'utensils', label: 'Menú' });
         items.push({ id: 'collab:staff', icon: 'scan', label: 'Staff' });
         if (hasDriverAccess(acc)) items.push({ id: 'collab:conductor', icon: 'taxi', label: 'Conductor' });
-        const active = state.screen === 'partner-interview' ? 'aura' : (state.dashModule || 'panel');
+        const active = state.screen === 'partner-interview' ? 'panel' : (state.dashModule || 'panel');
         return { active, items: items.map(x => ({ ...x, activeId: x.id.slice(7) })) };
       }
       if (state.screen === 'staff-invite') {
@@ -1369,16 +1371,186 @@
         { id: 'explorer:wallet', icon: 'wallet', label: 'Wallet', activeId: 'wallet' }
       ] };
     }
+
+    // Aura en modo colaborador: barra de chat sobre la navegación del
+    // panel (sustituye el botón Aura de la barra). Ayuda a cargar y
+    // completar servicios conversando y lleva a la sección exacta.
+    function fillDraftFromService(svc) {
+      state.draftCategory = svc.categoryId;
+      state.draftType = svc.type;
+      state.draftBoardingPoints = svc.categoryId === 'mar-tours'
+        ? H.migrateBoardingPoints(svc) : H.migrateBoardingPoints([]);
+      state.draftBoardingActive = H.isCompleteBoardingPoint(state.draftBoardingPoints[0])
+        && !H.isCompleteBoardingPoint(state.draftBoardingPoints[1]) ? 'boarding-2' : 'boarding-1';
+      state.draftFields = { name: svc.name, desc: svc.desc || '',
+        price: svc.price > 0 ? String(svc.price) : '', unit: svc.unit,
+        from: svc.from || '09:00', to: svc.to || '18:00', open24: !!svc.open24,
+        detail: svc.detail || '', cap: svc.cap || '', zone: svc.zone || '',
+        lat: svc.lat != null ? String(svc.lat) : '', lng: svc.lng != null ? String(svc.lng) : '' };
+      state.draftSpot = { tableBookingEnabled: !!svc.tableBookingEnabled,
+        tableCounts: { ...(svc.tableCounts || {}) }, tableCapacity: svc.tableCapacity || 4,
+        unitCounts: { ...(svc.unitCounts || {}) } };
+      state.draftDays = (svc.days || []).slice();
+      state.draftMedia = (svc.media || []).slice();
+      state.editingServiceId = svc.id;
+      state.draftError = '';
+    }
+    function fillDraftFromLine(catId) {
+      const acc = currentAccount();
+      const line = acc && acc.lines[catId];
+      const cat = H.SERVICE_CATEGORIES.find(c => c.id === catId);
+      state.draftCategory = catId;
+      state.draftType = cat ? cat.items[0] : state.draftType;
+      state.draftBoardingPoints = catId === 'mar-tours'
+        ? H.migrateBoardingPoints(line && line.answers) : H.migrateBoardingPoints([]);
+      state.draftBoardingActive = H.isCompleteBoardingPoint(state.draftBoardingPoints[0])
+        && !H.isCompleteBoardingPoint(state.draftBoardingPoints[1]) ? 'boarding-2' : 'boarding-1';
+      state.draftFields = {
+        name: (line && (line.answers.serviceName || line.answers.businessName || line.answers.brand)) || (acc && acc.name) || '',
+        desc: '', price: '',
+        unit: catId === 'mar-tours' ? 'por hora' : (H.COLLAB_SERVICE_CATEGORIES[catId] || {}).unit || 'por persona',
+        from: '09:00', to: '18:00', open24: false,
+        detail: state.draftBoardingPoints[0].label || (line && (line.answers.dock || line.answers.zone)) || '',
+        cap: (line && line.answers.capacity) || '',
+        zone: state.draftBoardingPoints[0].zone || (line && line.answers.zone) || '',
+        lat: state.draftBoardingPoints[0].lat != null ? String(state.draftBoardingPoints[0].lat) : '',
+        lng: state.draftBoardingPoints[0].lng != null ? String(state.draftBoardingPoints[0].lng) : '' };
+      state.draftDays = H.WEEK_DAYS.slice();
+      const cover = acc ? H.coverMedia(acc, catId) : null;
+      state.draftMedia = cover ? [{ kind: 'image', src: cover.dataUrl, name: cover.name }] : [];
+      state.editingServiceId = '';
+      state.draftError = '';
+    }
+    function openCollabServiceForm(focus) {
+      state.driverShell = false;
+      state.dashModule = 'servicios';
+      state.accountMode = 'aliado';
+      state.showServiceForm = true;
+      state.dashFocus = focus || '#draft-name';
+      if (state.screen !== 'partner-dashboard') setScreen('partner-dashboard');
+      else renderAfterPhone();
+    }
+    function collabAuraAction(intent, text) {
+      const acc = currentAccount();
+      const marSvc = acc && acc.services.find(svc => svc.categoryId === 'mar-tours');
+      const priceMatch = String(text || '').replace(/,/g, '').match(/\$?\s*(\d{3,6})(?:\.\d{1,2})?\s*(?:mxn|pesos)?/i);
+      if (intent === 'embarcacion') {
+        state.draftCategory = 'mar-tours';
+        const cat = H.SERVICE_CATEGORIES.find(c => c.id === 'mar-tours');
+        state.draftType = cat ? cat.items[0] : state.draftType;
+        state.draftBoardingPoints = H.migrateBoardingPoints([]);
+        state.draftBoardingActive = 'boarding-1';
+        state.draftFields = { name: '', desc: '', price: '', unit: 'por hora', from: '09:00', to: '18:00',
+          open24: false, detail: '', cap: '', zone: '', lat: '', lng: '' };
+        state.draftDays = H.WEEK_DAYS.slice(); state.draftMedia = [];
+        state.editingServiceId = ''; state.draftError = '';
+        openCollabServiceForm('#draft-name');
+        return 'Te abrí Agregar embarcación. Dime el nombre, la capacidad y el precio, o escríbelos en el formulario; puedes guardar el avance aunque falten los puntos de abordaje.';
+      }
+      if (intent === 'precio' || intent === 'abordaje') {
+        if (marSvc) fillDraftFromService(marSvc); else fillDraftFromLine('mar-tours');
+        if (intent === 'precio' && priceMatch) state.draftFields.price = priceMatch[1];
+        openCollabServiceForm(intent === 'precio' ? '#draft-price' : '[data-draft-boarding-label="boarding-1"]');
+        return intent === 'precio'
+          ? (priceMatch ? 'Dejé el precio en $' + priceMatch[1] + ' MXN en el formulario. Revísalo y toca Guardar; si falta abordaje, el avance se conserva igual.'
+            : 'Te llevé al precio a reportar. Escríbelo y guarda; el avance se conserva aunque falte completar el abordaje.')
+          : 'Te llevé a las ubicaciones de abordaje. Nombra cada punto y marca su pin en el mapa; cada pin se guarda al marcarlo, aunque el segundo quede pendiente.';
+      }
+      if (intent === 'actividad' || intent === 'asientos') {
+        state.driverShell = false; state.dashModule = 'servicios'; state.accountMode = 'aliado';
+        state.showServiceForm = false;
+        state.dashFocus = intent === 'actividad' ? '[data-act-name]' : '[data-seat-title]';
+        if (state.screen !== 'partner-dashboard') setScreen('partner-dashboard'); else renderAfterPhone();
+        return marSvc
+          ? (intent === 'actividad'
+            ? 'En tu embarcación puedes agregar actividades como pesca deportiva o fondo de cristal, cada una con su precio. Te dejé en ese formulario.'
+            : 'Te dejé en asientos por evento: título, fecha, cupo y precio por asiento, por ejemplo Año Nuevo con pirotecnia.')
+          : 'Primero agrega tu embarcación en Servicios; después podrás sumarle actividades y asientos por evento.';
+      }
+      if (intent === 'entrevista') {
+        state.collabAuraOpen = false;
+        setScreen('partner-interview');
+        return 'Te abrí la entrevista para agregar otra categoría.';
+      }
+      // servicio genérico
+      if (acc && Object.keys(acc.lines || {}).length) fillDraftFromLine(state.draftCategory || 'mar-tours');
+      openCollabServiceForm('#draft-name');
+      return 'Te abrí Agregar servicio con el módulo de su categoría. Cuéntame nombre, precio y horario, o captúralos en el formulario; el avance parcial se guarda.';
+    }
+    function collabAuraIntent(text) {
+      const t = String(text || '').toLowerCase();
+      if (/embarcaci|lancha|yate|barco/.test(t) && /agreg|nueva|otra|registr/.test(t)) return 'embarcacion';
+      if (/abordaje|embarque|muelle|malec|puerto marqu/.test(t)) return 'abordaje';
+      if (/asiento|año nuevo|pirotecnia|evento/.test(t)) return 'asientos';
+      if (/actividad|pesca|fondo de cristal|snorkel|buceo/.test(t)) return 'actividad';
+      if (/precio|cobr|cuesta|\$|pesos/.test(t)) return 'precio';
+      if (/categor|entrevista/.test(t)) return 'entrevista';
+      if (/embarcaci|lancha|yate|barco/.test(t)) return 'embarcacion';
+      return 'servicio';
+    }
+    function runCollabAura(text) {
+      const query = String(text || '').trim();
+      if (!query) { state.collabAuraOpen = true; renderAfterPhone(); return; }
+      state.collabAuraOpen = true;
+      state.collabAuraDraft = '';
+      state.collabAuraMessages.push({ from: 'user', text: query });
+      const reply = collabAuraAction(collabAuraIntent(query), query);
+      const placeholder = { from: 'aura', text: reply };
+      state.collabAuraMessages.push(placeholder);
+      renderAfterPhone();
+      // Gemini si está habilitado: enriquece la respuesta y extrae datos
+      // al borrador abierto; ante fallo queda la guía del guion.
+      const auraAI = window.HXAuraAI;
+      if (auraAI && auraAI.conversationalStatus(window.HX_AURA_CONFIG).ready) {
+        auraAI.askAura({ config: window.HX_AURA_CONFIG, mode: 'collaborator',
+          categoryId: state.draftCategory, message: query,
+          knownFields: { name: (currentAccount() || {}).name || '' }
+        }).then(res => {
+          if (res && res.ok) {
+            const applied = (res.merged && res.merged.applied) || {};
+            if (applied.price && !state.draftFields.price) state.draftFields.price = String(applied.price).replace(/[^0-9.]/g, '');
+            if (applied.serviceName && !state.draftFields.name) state.draftFields.name = String(applied.serviceName);
+            if (applied.capacity && !state.draftFields.cap) state.draftFields.cap = String(applied.capacity);
+            placeholder.text = res.data.reply + ' ' + reply;
+          }
+          renderAfterPhone();
+        }).catch(() => {});
+      }
+    }
+    function collabAuraBarHtml() {
+      if (state.screen !== 'partner-dashboard' || state.driverShell) return '';
+      const quick = [['embarcacion', 'Agregar embarcación'], ['precio', 'Completar precio'],
+        ['abordaje', 'Puntos de abordaje'], ['actividad', 'Agregar actividad'],
+        ['asientos', 'Asientos por evento']];
+      return `<div class="hx-collab-aura">
+        ${state.collabAuraOpen ? `<div class="lg-float-island rounded-3xl p-4 space-y-2.5 hx-collab-aura-card">
+          <button type="button" id="collab-aura-close" class="absolute top-2 right-2 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar chat de Aura">${ic('close', 'w-4 h-4')}</button>
+          <div class="font-bold text-base pr-10">Aura · tu panel</div>
+          <p class="lg-muted">Te ayudo a cargar y completar tus servicios: embarcaciones, precio, puntos de abordaje, actividades y asientos por evento.</p>
+          ${state.collabAuraMessages.slice(-4).map(m => `<div class="${m.from === 'aura' ? 'lg-float-card' : 'lg-pill-active'} rounded-2xl px-3 py-2 ${m.from === 'user' ? 'ml-10' : 'mr-6'}">${escHtml(m.text)}</div>`).join('')}
+          <div class="flex flex-wrap gap-1.5">${quick.map(([id, label]) =>
+            `<button type="button" data-collab-aura-action="${id}" class="lg-pill px-3 py-2 rounded-full font-semibold">${label}</button>`).join('')}</div>
+        </div>` : ''}
+        <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2">
+          <button type="button" id="collab-aura-symbol" class="aura-symbol-btn ${state.collabAuraOpen ? 'open' : ''}"
+            aria-expanded="${state.collabAuraOpen}" aria-label="${state.collabAuraOpen ? 'Cerrar chat de Aura' : 'Abrir chat de Aura'}">${ic('sparkles', 'w-5 h-5')}</button>
+          <input id="collab-aura-input" class="aura-search-input flex-1 min-w-0 bg-transparent outline-none font-semibold" type="search" autocomplete="off"
+            placeholder="Cuéntale a Aura qué quieres cargar…" value="${escHtml(state.collabAuraDraft)}" aria-label="Mensaje para Aura" />
+          <button type="button" id="collab-aura-send" class="lg-pill-active w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition" title="Enviar" aria-label="Enviar a Aura">${ic('search', 'w-4 h-4')}</button>
+        </div>
+      </div>`;
+    }
     function hxChromeHtml() {
       const nav = hxNavItems();
       const items = nav.items.map(item => ({ ...item, id: item.id }));
       // hxBottomNavHtml compara contra activeId cuando existe.
-      return `<div class="hx-bottom-nav-wrap">${hxBottomNavHtml(items.map(item => ({ ...item, _active: nav.active === item.activeId })), '__none__')}</div>`;
+      return `<div class="hx-bottom-nav-wrap">${collabAuraBarHtml()}${hxBottomNavHtml(items.map(item => ({ ...item, _active: nav.active === item.activeId })), '__none__')}</div>`;
     }
     function hxGoNav(id) {
       const [mode, dest] = String(id).split(':');
       if (['admin', 'staff', 'driver', 'collab'].includes(mode)) clearCheckoutIntent();
       state.auraOpen = false;
+      state.collabAuraOpen = false;
       state.modeMenuOpen = false;
       if (mode === 'admin') {
         state.adminSection = dest;
@@ -1433,10 +1605,25 @@
     }
     function bindHxChrome(root) {
       root.querySelectorAll('[data-hx-nav]').forEach(b => b.addEventListener('click', () => hxGoNav(b.dataset.hxNav)));
-      root.querySelectorAll('[data-hx-control="theme"]').forEach(b => b.addEventListener('click', () => {
-        state.glassTheme = state.glassTheme === 'day' ? 'night' : 'day';
-        try { localStorage.setItem('hx_glass_theme', state.glassTheme); } catch (_) {}
-        renderPhones();
+      const collabAuraInput = root.querySelector('#collab-aura-input');
+      root.querySelector('#collab-aura-symbol')?.addEventListener('click', () => {
+        state.collabAuraOpen = !state.collabAuraOpen; renderAfterPhone();
+      });
+      root.querySelector('#collab-aura-close')?.addEventListener('click', () => {
+        state.collabAuraOpen = false; renderAfterPhone();
+      });
+      collabAuraInput?.addEventListener('focus', () => {
+        if (!state.collabAuraOpen) { state.collabAuraOpen = true; renderAfterPhone(); }
+      });
+      collabAuraInput?.addEventListener('input', () => { state.collabAuraDraft = collabAuraInput.value; });
+      const sendCollabAura = () => runCollabAura(collabAuraInput ? collabAuraInput.value : state.collabAuraDraft);
+      root.querySelector('#collab-aura-send')?.addEventListener('click', sendCollabAura);
+      collabAuraInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendCollabAura(); });
+      root.querySelectorAll('[data-collab-aura-action]').forEach(b => b.addEventListener('click', () => {
+        const labels = { embarcacion: 'Quiero agregar una embarcación', precio: 'Completar el precio',
+          abordaje: 'Completar los puntos de abordaje', actividad: 'Agregar una actividad',
+          asientos: 'Publicar asientos por evento' };
+        runCollabAura(labels[b.dataset.collabAuraAction] || b.dataset.collabAuraAction);
       }));
       root.querySelectorAll('[data-hx-mode-switch]').forEach(b => b.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1932,7 +2119,10 @@
           const cat = H.SERVICE_CATEGORIES.find(c => c.id === line.categoryId);
           return `<div class="lg-fab rounded-2xl p-3 space-y-2">
             <div class="flex justify-between gap-2"><strong>${escHtml(cat ? cat.title : line.categoryId)}</strong><span>${line.scorePct}% · ${escHtml(F.statusLabel(line.status))}</span></div>
-            ${line.missing.length ? line.missing.slice(0, 5).map(m => `<div class="flex items-center gap-2"><span class="flex-1">Falta: ${escHtml(m.label)}</span><button type="button" data-progress-module="${escHtml(m.module)}" class="px-3 py-2 rounded-full lg-pill-active font-bold">Completar</button></div>`).join('')
+            ${line.missing.length ? `<div class="space-y-1.5">
+                ${line.missing.slice(0, 5).map(m => `<div class="flex items-center gap-2"><span class="lg-muted">•</span><span class="flex-1">Falta: ${escHtml(m.label)}</span></div>`).join('')}
+                <button type="button" data-progress-module="${escHtml(line.missing[0].module)}" data-progress-key="${escHtml(line.missing[0].key)}" data-progress-category="${escHtml(line.categoryId)}" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Completar ahora: ${escHtml(line.missing[0].label)}</button>
+              </div>`
               : '<div class="lg-muted">Datos completos para esta línea.</div>'}
           </div>`;
         }).join('')}
@@ -2110,9 +2300,27 @@
         if (b.dataset.boundProgress) return; b.dataset.boundProgress = '1';
         b.addEventListener('click', () => {
           const mod = b.dataset.progressModule;
+          const key = b.dataset.progressKey || '';
+          const catId = b.dataset.progressCategory || '';
           if (mod === 'aura') { setScreen('partner-interview'); return; }
           state.driverShell = false;
-          state.dashModule = mod === 'panel' ? '' : mod;
+          state.accountMode = 'aliado';
+          if (mod === 'servicios' && catId) {
+            const acc = currentAccount();
+            const svc = acc && acc.services.find(x => x.categoryId === catId);
+            if (key === 'fotos') {
+              state.dashModule = 'servicios'; state.showServiceForm = false;
+              state.dashFocus = '[data-media-upload="' + catId + '"]';
+            } else {
+              if (svc) fillDraftFromService(svc); else fillDraftFromLine(catId);
+              state.dashModule = 'servicios'; state.showServiceForm = true;
+              state.dashFocus = key === 'boarding-points'
+                ? '[data-draft-boarding-label="boarding-' + (H.isCompleteBoardingPoint(state.draftBoardingPoints[0]) ? '2' : '1') + '"]'
+                : key === 'servicio' ? '#draft-price' : '#draft-name';
+            }
+          } else {
+            state.dashModule = mod === 'panel' ? '' : mod;
+          }
           if (state.screen !== 'partner-dashboard') setScreen('partner-dashboard'); else renderAfterPhone();
         });
       });
@@ -3222,7 +3430,6 @@
             <div class="hx-topbar">
               <label class="hx-search">${ic('search', 'w-4 h-4')}<input id="admin-search" type="search" value="${escHtml(state.adminQuery)}" placeholder="Buscar colaborador, negocio, categoría o zona" autocomplete="off" aria-label="Buscar en administrador" />
               ${state.adminQuery ? `<button type="button" id="admin-search-clear" class="hx-search-clear" aria-label="Limpiar búsqueda">${ic('close', 'w-3.5 h-3.5')}</button>` : ''}</label>
-              ${hxThemeButtonHtml()}
               ${hxProfileHtml('hx-avatar')}
             </div>
           </div>`;
@@ -3231,7 +3438,6 @@
           <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header">
             <div class="hx-topbar hx-topbar-context">
               <div class="min-w-0 flex-1">${showTitle ? `<div class="font-bold truncate">${title}</div>` : ''}<div class="lg-muted text-xs truncate">${sub}</div></div>
-              ${hxThemeButtonHtml()}
               ${hxProfileHtml('hx-avatar')}
             </div>
           </div>`;
@@ -3354,7 +3560,6 @@
                 <button type="button" id="staff-space-account" class="hx-staff-action py-3 rounded-full lg-fab font-bold">Mi cuenta</button>
                 <button type="button" id="staff-space-explore" class="hx-staff-action py-3 rounded-full lg-fab font-bold">Explorar</button>
               </div>
-              <button type="button" id="staff-space-logout" class="hx-staff-action w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>
             </div>`;
           box.innerHTML = state.screen === 'staff-invite' ? inviteHtml : spaceHtml;
           const goAuth = (tab) => {
@@ -3414,14 +3619,6 @@
           box.querySelector('#staff-space-driver')?.addEventListener('click', openDriverStaffSpace);
           box.querySelector('#staff-space-account')?.addEventListener('click', () => setScreen('account'));
           box.querySelector('#staff-space-explore')?.addEventListener('click', () => setScreen('home'));
-          box.querySelector('#staff-space-logout')?.addEventListener('click', async () => {
-            await cloudSignOut();
-            state.session = null;
-            state.staffMemberships = [];
-            state.staffShell = false;
-            saveSession();
-            setScreen('home');
-          });
           bindStaffScan(box);
           if (state.screen === 'staff-invite' && !invite && (state.staffInviteToken || state.staffInviteCode)
               && !state.staffInviteLoading && !state.staffInviteMessage) {
@@ -3436,7 +3633,6 @@
           box.innerHTML = `
             <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header"><div class="hx-topbar hx-topbar-context">
               <span class="flex-1"></span>
-              ${hxThemeButtonHtml()}
               ${hxProfileHtml('hx-avatar')}
             </div></div>
             <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3.5 text-xs">
@@ -3842,7 +4038,7 @@
                 ${replyBox(lines.map(statusLine).join('') + `
                   <button id="int-go-dashboard" class="w-full py-3 rounded-full lg-pill-active font-bold">Ver mi panel de colaborador</button>
                   <button id="int-add-category" class="w-full py-3 rounded-full lg-fab font-bold">Agregar otra categoría</button>
-                  <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>`, true)}
+`, true)}
               ` : `
                 ${steps.slice(0, cur).map((st, i) => auraMsg(escHtml(st.prompt)) + doneBubble(i, st.summary())).join('')}
                 ${auraMsg(escHtml(steps[cur].prompt), true)}
@@ -4085,16 +4281,13 @@
                 <div class="lg-muted">${state.cloudUser
                   ? 'Tu cuenta (' + escHtml(state.cloudUser.email || '') + ') no está en admins/ de Firestore. One By Pro se habilita creando admins/{tu uid} en la consola de Firebase; nadie se autoasigna admin desde la app.'
                   : 'Con la nube activa, el panel One By Pro exige sesión de una cuenta registrada en admins/ de Firestore. Inicia sesión con esa cuenta para aceptar, pausar y fijar comisiones.'}</div>
-                ${state.cloudUser ? '<button id="admin-logout" class="w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>'
+                ${state.cloudUser ? '<div class="lg-muted">Para cerrar sesión entra a tu perfil con el avatar de arriba.</div>'
                   : '<button id="admin-login" class="w-full py-3 rounded-full lg-pill-active font-bold">Iniciar sesión</button>'}
                 <button id="admin-home" class="w-full py-3 rounded-full lg-fab font-bold">Ir al mapa</button>
               </div>
             </div>`;
           document.getElementById('admin-login')?.addEventListener('click', () => {
             state.authIntent = 'explorer'; state.authTab = 'login'; setScreen('auth');
-          });
-          document.getElementById('admin-logout')?.addEventListener('click', () => {
-            cloudSignOut(); state.session = null; saveSession(); renderAfterPhone();
           });
           document.getElementById('admin-home')?.addEventListener('click', adminReturnToExplorer);
           box.querySelectorAll('.back-home-btn').forEach(b => {
@@ -4688,7 +4881,7 @@
                 <input id="draft-desc" value="${escHtml(state.draftFields.desc)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
               <div class="grid grid-cols-2 gap-2">
                 <label class="block space-y-1"><span class="font-semibold">Precio a reportar (MXN)</span>
-                  <input id="draft-price" type="number" min="1" inputmode="decimal" value="${escHtml(state.draftFields.price)}" placeholder="3000" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>
+                  <input id="draft-price" type="number" min="1" inputmode="decimal" value="${escHtml(state.draftFields.price)}" placeholder="Ej. 3000" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" /></label>
                 <label class="block space-y-1"><span class="font-semibold">Unidad</span>
                   ${pickerButton('unit', 'draft-unit', state.draftFields.unit, 'Selecciona la unidad')}</label>
               </div>
@@ -4773,8 +4966,9 @@
               </label>
               <div class="grid grid-cols-2 gap-2">
                 <button id="cancel-edit-service" class="py-3 rounded-full lg-fab font-bold">Cancelar</button>
-                <button id="save-service" class="py-3 rounded-full lg-pill-active font-bold">${state.editingServiceId ? 'Guardar cambios' : 'Publicar servicio'}</button>
+                <button id="save-service" class="py-3 rounded-full lg-pill-active font-bold">${state.editingServiceId ? 'Guardar cambios' : 'Guardar servicio'}</button>
               </div>
+              <div class="lg-muted">Puedes guardar el avance aunque falte precio o un punto de abordaje; se publica completo cuando no falte nada.</div>
             </div>` : '';
           const accountStatus = H.collaboratorAccountStatus(myAccount);
           const vesselFormsHtml = myAccount.services.filter(svc => svc.categoryId === 'mar-tours').map(svc => `
@@ -5300,10 +5494,10 @@
               </div>
             </div>
             <button id="dash-go-interview" class="w-full py-3 rounded-full lg-pill-active font-bold">Entrevista / agregar categorías</button>
-            <button class="logout-btn w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>`;
+`;
           box.innerHTML = `
             ${header('Panel de colaborador', escHtml(myAccount.name || 'Tu cuenta') + ' · una sola cuenta, todos tus servicios')}
-            <div data-scroll-keep="dashboard-${state.dashModule || 'home'}" class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-36 space-y-3.5 text-xs hx-staff-scroll">
+            <div data-scroll-keep="dashboard-${state.dashModule || 'home'}" class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-52 space-y-3.5 text-xs hx-staff-scroll">
               ${state.dashModule === 'servicios' ? serviciosView
                 : state.dashModule === 'reservas' ? reservasView
                 : state.dashModule === 'ingresos' ? ingresosView
@@ -5841,6 +6035,16 @@
               if (point) point.zone = input.value;
             });
             state.draftBoardingPoints = H.migrateBoardingPoints(slots);
+            // Autoguardado del abordaje: nombre y pin persisten al
+            // capturarlos, aunque el servicio aún no se publique ni el
+            // segundo punto esté completo.
+            if (state.draftCategory === 'mar-tours' && myAccount.lines['mar-tours']) {
+              const before = JSON.stringify(H.migrateBoardingPoints(myAccount.lines['mar-tours'].answers));
+              if (before !== JSON.stringify(state.draftBoardingPoints)) {
+                H.setLineBoardingPoints(myAccount, 'mar-tours', state.draftBoardingPoints);
+                savePartnerRegistry();
+              }
+            }
             const first = state.draftBoardingPoints[0];
             state.draftFields = {
               name: get('draft-name'), desc: get('draft-desc'), price: get('draft-price'),
@@ -6011,17 +6215,19 @@
             };
             const wasEditing = !!state.editingServiceId;
             const res = wasEditing
-              ? H.updateService(myAccount, state.editingServiceId, input)
-              : H.addService(myAccount, input);
+              ? H.updateService(myAccount, state.editingServiceId, input, { partial: true })
+              : H.addService(myAccount, input, { partial: true });
             if (!res.ok) { state.draftError = res.errors.join('. '); renderAfterPhone(); return; }
             if (res.service.categoryId === 'mar-tours' && myAccount.lines['mar-tours']) {
               H.setLineBoardingPoints(myAccount, 'mar-tours', res.service.boardingPoints);
             }
             savePartnerRegistry();
-            state.dashNotice = (wasEditing ? 'Servicio actualizado: ' : 'Servicio publicado: ') + res.service.name +
-              (res.service.status === 'ACTIVE'
-                ? '. El explorador ya lo ve en su tarjeta de ' + catTitle(res.service.categoryId) + '.'
-                : '. Quedó en revisión de One By Pro; se verá público al ser aceptado.');
+            state.dashNotice = (wasEditing ? 'Avance guardado: ' : 'Servicio guardado: ') + res.service.name +
+              ((res.missing || []).length
+                ? '. Todavía falta para publicar: ' + res.missing.join('. ') + '. Tu avance quedó guardado y puedes completarlo después.'
+                : res.service.status === 'ACTIVE'
+                  ? '. Completo: el explorador ya lo ve en su tarjeta de ' + catTitle(res.service.categoryId) + '.'
+                  : '. Completo, en revisión de One By Pro; se verá público al ser aceptado.');
             resetDraft();
             state.showServiceForm = false;
             state.dashModule = 'servicios';
@@ -6103,15 +6309,6 @@
           }));
         }
         box.querySelectorAll('.back-home-btn').forEach(b => b.addEventListener('click', () => setScreen('home')));
-        box.querySelectorAll('.logout-btn').forEach(b => b.addEventListener('click', () => {
-          stopDriverMode();
-          if (state.cloudEnabled) cloudSignOut();
-          state.session = H.logoutSession(); saveSession();
-          state.dashModule = '';
-          state.walletOpen = false; state.hxDrawerOpen = false; state.quickTaxiSheet = false;
-          state.searchFeedback = 'Sesión cerrada. Estás explorando sin cuenta.';
-          setScreen('home');
-        }));
       } else if (state.screen === 'detail') {
         const activeRest = getActiveRest();
         const slots = ['7:00 p. m.', '7:30 p. m.', '8:00 p. m.', '8:30 p. m.', '9:00 p. m.', '9:30 p. m.', '10:00 p. m.', '10:30 p. m.'];
@@ -7348,7 +7545,6 @@
               <span class="relative inline-flex">${ic('pin', 'w-4 h-4')}${state.usingLiveGps ? '' : '<span class="absolute left-1/2 top-1/2 w-5 h-[2px] rounded-full" style="background:currentColor;transform:translate(-50%,-50%) rotate(-45deg)"></span>'}</span>
             </button>
             <div class="flex-1 flex justify-center pointer-events-none"><div class="hx-home-title lg-float-island rounded-full" aria-hidden="true"><strong>HYPE</strong> <span>XPERIENCE</span></div></div>
-            <span class="pointer-events-auto">${hxThemeButtonHtml()}</span>
             <span class="pointer-events-auto">${hxProfileHtml('hx-home-avatar')}</span>
           </div>
         </div>
@@ -7846,6 +8042,14 @@
       }
       bindFeatureButtons(box);
       renderQrCodes(box);
+      if (state.dashFocus) {
+        const focusSel = state.dashFocus;
+        state.dashFocus = '';
+        requestAnimationFrame(() => {
+          const el = box.querySelector(focusSel);
+          if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (el.focus) el.focus({ preventScroll: true }); }
+        });
+      }
       if (state.driverQrCameraOpen && state.screen === 'partner-dashboard') {
         requestAnimationFrame(() => startDriverQrCamera());
       }

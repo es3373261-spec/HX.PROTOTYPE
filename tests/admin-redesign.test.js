@@ -105,7 +105,7 @@ test('rediseño: píldora negra, activo expandido, sin títulos duplicados ni ma
   // Sin rail lateral ni botón de flechas: tema y perfil una sola vez por pantalla
   assert.doesNotMatch(app, /hx-rail|data-hx-rail|hx-switch-btn/);
   assert.doesNotMatch(css, /\.hx-rail/);
-  assert.equal((app.match(/class="hx-top-btn" data-hx-control="theme"/g) || []).length, 1); // solo en hxThemeButtonHtml
+  assert.doesNotMatch(app, /data-hx-control="theme"/); // claro/oscuro solo en perfil (Pedro 2026-12-21)
   assert.match(app, /function hxProfileHtml/);
   assert.match(app, /data-profile-mode="\$\{m\.id\}"/);
   assert.match(app, /label: 'Administrador'/);
@@ -123,8 +123,8 @@ test('rediseño: aceptar y declinar comparten diseño, solo cambia verde/rojo', 
 });
 
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20261221f/);
-  assert.match(index, /app\.js\?v=20261221f/);
+  assert.match(index, /styles\.css\?v=20261221g/);
+  assert.match(index, /app\.js\?v=20261221g/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
 });
