@@ -200,9 +200,9 @@ test('visual: un avatar opaco, modo en esquina contraria, barra y chips sin azul
   assert.doesNotMatch(profileFn, /hx-mode-menu|data-profile-mode/);
   assert.match(profileFn, /hx-avatar-initials/);
   assert.match(app, /hxModeSwitchHtml\('right'\)/);
-  assert.match(app, /hxModeSwitchHtml\('left'\)/);
+  assert.doesNotMatch(app, /hxModeSwitchHtml\('left'\)/); // modo solo en perfil (Pedro 2026-12-20)
   assert.match(app, /hx-account-topbar/);
-  assert.match(app, /hx-home-mode-row/);
+  assert.doesNotMatch(app, /hx-home-mode-row/);
   assert.match(app, /hx-admin-title-row/);
 
   assert.match(css, /\.hx-profile-avatar[\s\S]*background: linear-gradient\(145deg, #2c2c2e/);

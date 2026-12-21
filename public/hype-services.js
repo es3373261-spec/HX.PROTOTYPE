@@ -181,6 +181,7 @@
     line.answers.zone = slots[0].zone || line.answers.zone || '';
     line.answers.pinLat = slots[0].lat != null ? String(slots[0].lat) : '';
     line.answers.pinLng = slots[0].lng != null ? String(slots[0].lng) : '';
+    line.answersUpdatedAt = new Date().toISOString();
     return { ok: true, boardingPoints: slots };
   }
 
@@ -428,6 +429,7 @@
     if (!line) return { ok: false, error: 'Línea no encontrada' };
     if (field === 'boardingPoints') return setLineBoardingPoints(account, categoryId, value);
     line.answers[field] = value;
+    line.answersUpdatedAt = new Date().toISOString();
     if (categoryId === 'mar-tours' && ['dock', 'zone', 'pinLat', 'pinLng'].includes(field)) {
       const slots = migrateBoardingPoints(line.answers);
       if (field === 'dock') slots[0].label = slots[0].name = String(value || '').trim();
@@ -713,6 +715,8 @@
       } else if (!Array.isArray(svc.boardingPoints)) {
         svc.boardingPoints = [];
       }
+      svc.activities = normalizeActivities(svc.activities);
+      svc.seatOffers = normalizeSeatOffers(svc.seatOffers);
     }
     for (const member of account.staff) {
       if (!member.role) member.role = 'staff-escaneo';
@@ -779,9 +783,103 @@
       // price = precio a reportar del colaborador; la comisión la fija admin.
       commissionPct: existing && existing.commissionPct != null ? existing.commissionPct
         : (data.commissionPct != null ? Number(data.commissionPct) : null),
+      vesselName: String(data.vesselName || (existing && existing.vesselName) || (data.categoryId === 'mar-tours' ? data.name : '') || '').trim(),
+      activities: normalizeActivities(data.activities != null ? data.activities : (existing && existing.activities)),
+      seatOffers: normalizeSeatOffers(data.seatOffers != null ? data.seatOffers : (existing && existing.seatOffers)),
       activatedAt: (existing && existing.activatedAt) || '',
-      createdAt: (existing && existing.createdAt) || new Date().toISOString()
+      createdAt: (existing && existing.createdAt) || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     };
+  }
+
+  // Una embarcación (servicio Mar y Tours) ofrece varias actividades como
+  // opciones con precio y capacidad propios: fondo de cristal, pesca
+  // deportiva, snorkel... El explorador elige actividad dentro del servicio.
+  function normalizeActivities(list) {
+    return (Array.isArray(list) ? list : []).slice(0, 12)
+      .filter(a => a && String(a.name || '').trim().length >= 2)
+      .map(a => ({ id: a.id || ('act-' + Math.random().toString(36).slice(2, 9)),
+        name: String(a.name).trim().slice(0, 80),
+        price: Number(a.price) > 0 ? Number(a.price) : null,
+        cap: String(a.cap || '').trim().slice(0, 20),
+        unit: SERVICE_UNITS.includes(a.unit) ? a.unit : 'por persona',
+        desc: String(a.desc || '').trim().slice(0, 240) }));
+  }
+  // Oferta de asientos por evento dentro de un servicio: fecha, cupo total,
+  // vendidos y precio por asiento (ej. Año Nuevo pirotecnia en fondo de cristal).
+  function normalizeSeatOffers(list) {
+    return (Array.isArray(list) ? list : []).slice(0, 12)
+      .filter(o => o && String(o.title || '').trim().length >= 2 && Number(o.seatsTotal) > 0)
+      .map(o => { const total = Math.floor(Number(o.seatsTotal));
+        return { id: o.id || ('seat-' + Math.random().toString(36).slice(2, 9)),
+          title: String(o.title).trim().slice(0, 100),
+          date: String(o.date || '').slice(0, 10), time: String(o.time || '').slice(0, 5),
+          seatsTotal: total,
+          seatsSold: Math.min(total, Math.max(0, Math.floor(Number(o.seatsSold) || 0))),
+          price: Number(o.price) > 0 ? Number(o.price) : null }; });
+  }
+  function seatOfferAvailability(offer) {
+    const o = normalizeSeatOffers([offer])[0];
+    if (!o) return { ok: false, available: 0, errors: ['Oferta no válida'] };
+    return { ok: true, available: o.seatsTotal - o.seatsSold, offer: o };
+  }
+  function reserveSeats(account, serviceId, offerId, seats) {
+    ensureAccountShape(account);
+    const svc = account.services.find(x => x.id === serviceId);
+    if (!svc) return { ok: false, errors: ['Servicio no encontrado'] };
+    svc.seatOffers = normalizeSeatOffers(svc.seatOffers);
+    const offer = svc.seatOffers.find(o => o.id === offerId);
+    if (!offer) return { ok: false, errors: ['Oferta de asientos no encontrada'] };
+    const n = Math.floor(Number(seats) || 0);
+    if (n < 1) return { ok: false, errors: ['Elige al menos un asiento'] };
+    if (offer.seatsSold + n > offer.seatsTotal)
+      return { ok: false, errors: ['Solo quedan ' + (offer.seatsTotal - offer.seatsSold) + ' asientos'] };
+    offer.seatsSold += n;
+    svc.updatedAt = new Date().toISOString();
+    return { ok: true, service: svc, offer, available: offer.seatsTotal - offer.seatsSold };
+  }
+  function addServiceActivity(account, serviceId, activity) {
+    ensureAccountShape(account);
+    const svc = account.services.find(x => x.id === serviceId);
+    if (!svc) return { ok: false, errors: ['Servicio no encontrado'] };
+    const act = normalizeActivities([activity])[0];
+    if (!act) return { ok: false, errors: ['Escribe el nombre de la actividad'] };
+    svc.activities = normalizeActivities([...(svc.activities || []), act]);
+    svc.updatedAt = new Date().toISOString();
+    return { ok: true, service: svc, activity: act };
+  }
+  function addSeatOffer(account, serviceId, offer) {
+    ensureAccountShape(account);
+    const svc = account.services.find(x => x.id === serviceId);
+    if (!svc) return { ok: false, errors: ['Servicio no encontrado'] };
+    const normalized = normalizeSeatOffers([offer])[0];
+    if (!normalized) return { ok: false, errors: ['Escribe título y cupo de asientos'] };
+    svc.seatOffers = normalizeSeatOffers([...(svc.seatOffers || []), normalized]);
+    svc.updatedAt = new Date().toISOString();
+    return { ok: true, service: svc, offer: normalized };
+  }
+  // Cuenta de colaborador separada de los servicios: la cuenta solo exige
+  // nombre y método de contacto; cada servicio se agrega con su módulo.
+  function collaboratorAccountStatus(account) {
+    const name = String((account && account.name) || '').trim();
+    const contact = String((account && (account.whatsapp || account.email)) || '').trim();
+    const missing = [];
+    if (name.length < 2) missing.push('nombre');
+    if (contact.replace(/\D/g, '').length < 10 && !/@/.test(contact)) missing.push('método de contacto');
+    return { complete: missing.length === 0, missing,
+      services: account && Array.isArray(account.services) ? account.services.length : 0 };
+  }
+  const SERVICE_MODULES = Object.freeze({
+    'mar-tours': { title: 'Embarcaciones', addLabel: 'Agregar embarcación', unit: 'por persona',
+      features: ['actividades', 'abordaje', 'asientos-evento'] },
+    'mesas-clubes': { title: 'Mesas y clubes', addLabel: 'Agregar servicio', unit: 'por persona', features: ['menu'] },
+    'playa-daypass': { title: 'Playa y Day Pass', addLabel: 'Agregar servicio', unit: 'por persona', features: ['asientos-evento'] },
+    'eventos': { title: 'Eventos', addLabel: 'Agregar evento', unit: 'por persona', features: ['asientos-evento'] },
+    'estancias-villa': { title: 'Estancias', addLabel: 'Agregar estancia', unit: 'por noche', features: [] },
+    'movilidad': { title: 'Movilidad', addLabel: 'Agregar unidad', unit: 'por viaje', features: [] }
+  });
+  function serviceModuleFor(categoryId) {
+    return SERVICE_MODULES[categoryId] || { title: 'Servicios', addLabel: 'Agregar servicio', unit: 'por persona', features: [] };
   }
 
   function addService(account, input) {
@@ -1911,6 +2009,8 @@
     serviceStatusFor,
     addService,
     updateService,
+    normalizeActivities, normalizeSeatOffers, seatOfferAvailability, reserveSeats,
+    addServiceActivity, addSeatOffer, collaboratorAccountStatus, SERVICE_MODULES, serviceModuleFor,
     setServicePaused,
     removeService,
     adminReviewService,

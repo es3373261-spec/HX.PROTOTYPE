@@ -112,6 +112,7 @@
         activatedAt: line.activatedAt || '',
         declineReason: line.declineReason || '',
         commissionPct: line.commissionPct != null ? line.commissionPct : null,
+        answersUpdatedAt: line.answersUpdatedAt || '',
         answersPublic
       };
     }
@@ -263,6 +264,7 @@
       lines[line.categoryId] = {
         categoryId: line.categoryId, status: line.status || 'DRAFT',
         answers,
+        answersUpdatedAt: line.answersUpdatedAt || '',
         evidence: priv.evidence || {}, evidenceFiles: priv.evidenceFiles || {},
         submittedAt: line.submittedAt || '', activatedAt: line.activatedAt || '',
         declineReason: line.declineReason || '',
@@ -361,11 +363,17 @@
       if (!cloud.lines[cat]) cloud.lines[cat] = { ...line };
       else {
         // Respuestas/evidencia locales completan; estado y comisión: nube.
-        cloud.lines[cat].answers = { ...(line.answers || {}), ...(cloud.lines[cat].answers || {}) };
+        // El registro más reciente manda: una edición local de abordaje,
+        // nombre o datos no se pierde contra la copia vieja de la nube.
+        const localNewer = String(line.answersUpdatedAt || '') > String(cloud.lines[cat].answersUpdatedAt || '');
+        cloud.lines[cat].answers = localNewer
+          ? { ...(cloud.lines[cat].answers || {}), ...(line.answers || {}) }
+          : { ...(line.answers || {}), ...(cloud.lines[cat].answers || {}) };
+        if (localNewer) cloud.lines[cat].answersUpdatedAt = line.answersUpdatedAt;
         const localPoints = sanitizeBoardingPoints((line.answers || {}).boardingPoints);
         const cloudPoints = sanitizeBoardingPoints(cloud.lines[cat].answers.boardingPoints);
         cloud.lines[cat].answers.boardingPoints =
-          boardingCompleteness(localPoints) > boardingCompleteness(cloudPoints) ? localPoints : cloudPoints;
+          localNewer || boardingCompleteness(localPoints) > boardingCompleteness(cloudPoints) ? localPoints : cloudPoints;
         cloud.lines[cat].evidence = { ...(line.evidence || {}), ...(cloud.lines[cat].evidence || {}) };
         cloud.lines[cat].evidenceFiles = { ...(line.evidenceFiles || {}), ...(cloud.lines[cat].evidenceFiles || {}) };
       }
@@ -381,8 +389,17 @@
       if (!localSvc) return { ...svc, boardingPoints: sanitizeBoardingPoints(svc.boardingPoints) };
       const localPoints = sanitizeBoardingPoints(localSvc.boardingPoints);
       const cloudPoints = sanitizeBoardingPoints(svc.boardingPoints);
-      return { ...svc, boardingPoints:
-        boardingCompleteness(localPoints) > boardingCompleteness(cloudPoints) ? localPoints : cloudPoints };
+      const localNewer = String(localSvc.updatedAt || '') > String(svc.updatedAt || '');
+      const mediaByKey = new Map();
+      for (const m of [...(svc.media || []), ...(localSvc.media || [])]) {
+        const key = m.url || m.src || m.path || m.name;
+        if (key && !mediaByKey.has(key)) mediaByKey.set(key, m);
+      }
+      const base = localNewer ? { ...svc, ...localSvc } : { ...localSvc, ...svc };
+      return { ...base, status: svc.status, commissionPct: svc.commissionPct,
+        media: [...mediaByKey.values()].slice(0, 6),
+        boardingPoints:
+        localNewer || boardingCompleteness(localPoints) > boardingCompleteness(cloudPoints) ? localPoints : cloudPoints };
     }).concat(
       (local.services || []).filter(s => !svcIds.has(s.id)).map(s => ({
         ...s, boardingPoints: sanitizeBoardingPoints(s.boardingPoints), ownerId: cloud.id

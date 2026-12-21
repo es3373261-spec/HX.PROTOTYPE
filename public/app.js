@@ -1182,7 +1182,7 @@
         <button type="button" data-hx-mode-switch class="hx-mode-switch-btn"
           aria-haspopup="menu" aria-expanded="${state.modeMenuOpen}"
           aria-label="Modo actual: ${escHtml(active.label)}. Cambiar modo">
-          ${ic('swap', 'w-4 h-4')}<span>${escHtml(active.label)}</span>${ic('chevDown', 'w-4 h-4')}
+          ${ic('swap', 'w-4 h-4')}<span>${escHtml(active.label)}</span>
         </button>
         ${menu}
       </span>`;
@@ -1462,6 +1462,14 @@
           ${card.ownerName ? `<div class="lg-muted">Por ${escHtml(card.ownerName)} · verificado por One By Pro</div>` : ''}
           <div class="flex flex-wrap gap-1.5">${meta}</div>
           ${boardingHtml}
+          ${(card.activities || []).length ? `<div class="space-y-1 pt-1">
+            <div class="font-bold">Actividades en esta embarcación</div>
+            ${card.activities.map(a => `<div class="flex items-center justify-between gap-2"><span class="font-semibold">${escHtml(a.name)}${a.cap ? ` <span class="lg-muted">· hasta ${escHtml(a.cap)}</span>` : ''}</span>${a.price ? `<strong>${moneyMXN(a.price)} <span class="lg-muted font-semibold">${escHtml(a.unit)}</span></strong>` : ''}</div>`).join('')}
+          </div>` : ''}
+          ${(card.seatOffers || []).length ? `<div class="space-y-1 pt-1">
+            <div class="font-bold">Asientos por evento</div>
+            ${card.seatOffers.map(o => `<div class="flex items-center justify-between gap-2"><span class="font-semibold">${escHtml(o.title)}${o.date ? ` <span class="lg-muted">· ${escHtml(o.date)}${o.time ? ' ' + escHtml(o.time) : ''}</span>` : ''}<span class="lg-muted block">${Math.max(0, o.seatsTotal - o.seatsSold)} de ${o.seatsTotal} asientos disponibles</span></span>${o.price ? `<strong>${moneyMXN(o.price)} <span class="lg-muted font-semibold">por asiento</span></strong>` : ''}</div>`).join('')}
+          </div>` : ''}
           ${priceHtml}
           ${mode === 'explorer' && card.menuItems && card.menuItems.length ? `<div class="space-y-1 pt-1">
             <div class="font-bold inline-flex items-center gap-1.5">${ic('utensils', 'w-4 h-4')}Menú</div>
@@ -3075,7 +3083,7 @@
         const adminHeader = () => `
           <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header">
             <div class="hx-admin-title-row">
-              <span class="hx-header-mode-slot">${hxModeSwitchHtml('left')}</span>
+              <span class="hx-header-mode-spacer" aria-hidden="true"></span>
               <div class="hx-admin-title lg-float-island" aria-hidden="true"><strong>HYPE</strong> <span>XPERIENCE</span></div>
               <span class="hx-header-mode-spacer" aria-hidden="true"></span>
             </div>
@@ -3087,17 +3095,6 @@
             </div>
           </div>`;
         const header = (title, sub, showTitle) => {
-          const modeSwitch = hxModeSwitchHtml('left');
-          if (modeSwitch) return `
-          <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header">
-            <div class="hx-topbar hx-topbar-context">
-              ${modeSwitch}
-              <span class="flex-1"></span>
-              ${hxThemeButtonHtml()}
-              ${hxProfileHtml('hx-avatar')}
-            </div>
-            <div class="min-w-0 pt-1">${showTitle ? `<div class="font-bold truncate">${title}</div>` : ''}<div class="lg-muted text-xs truncate">${sub}</div></div>
-          </div>`;
           return `
           <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header">
             <div class="hx-topbar hx-topbar-context">
@@ -3306,7 +3303,6 @@
           const allyMode = !staffInviteMode && (state.authIntent === 'ally' || state.authIntent === 'interview' || state.authIntent === 'dashboard');
           box.innerHTML = `
             <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header"><div class="hx-topbar hx-topbar-context">
-              ${hxModeSwitchHtml('left')}
               <span class="flex-1"></span>
               ${hxThemeButtonHtml()}
               ${hxProfileHtml('hx-avatar')}
@@ -3890,7 +3886,7 @@
             if (!line) return;
             const ok = initMiniMap(el, {
               lat: Number(line.answers.pinLat), lng: Number(line.answers.pinLng),
-              icon: pinIconFor(cat), editable: line.status === 'DRAFT',
+              icon: pinIconFor(cat), editable: true,
               onPick: (lat, lng) => {
                 syncIdentity();
                 H.setLineAnswer(myAccount, cat, 'pinLat', lat.toFixed(6));
@@ -3907,7 +3903,7 @@
             const ok = initMiniMap(el, {
               points: H.migrateBoardingPoints(line.answers),
               selectedPointId: state.interviewBoardingActive,
-              icon: 'anchor', editable: line.status === 'DRAFT',
+              icon: 'anchor', editable: true,
               onPick: (lat, lng, pointId) => {
                 syncIdentity();
                 updateInterviewBoarding(cat, pointId, { lat, lng });
@@ -4619,14 +4615,47 @@
                 <button id="save-service" class="py-3 rounded-full lg-pill-active font-bold">${state.editingServiceId ? 'Guardar cambios' : 'Publicar servicio'}</button>
               </div>
             </div>` : '';
+          const accountStatus = H.collaboratorAccountStatus(myAccount);
+          const vesselFormsHtml = myAccount.services.filter(svc => svc.categoryId === 'mar-tours').map(svc => `
+            <div class="lg-float-card rounded-3xl p-4 space-y-3">
+              <div class="font-bold text-sm">${escHtml(svc.vesselName || svc.name)} · actividades y asientos</div>
+              <div class="lg-muted">La misma embarcación puede ofrecer fondo de cristal, pesca deportiva y más actividades, y vender asientos para eventos como Año Nuevo.</div>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="block space-y-1"><span class="font-semibold">Actividad</span>
+                  <input data-act-name="${svc.id}" placeholder="Ej. Pesca deportiva" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Precio MXN</span>
+                  <input data-act-price="${svc.id}" inputmode="decimal" placeholder="Ej. 4500" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              </div>
+              <button type="button" data-add-activity="${svc.id}" class="w-full py-2.5 rounded-full lg-fab font-bold">Agregar actividad a esta embarcación</button>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="block space-y-1"><span class="font-semibold">Evento de asientos</span>
+                  <input data-seat-title="${svc.id}" placeholder="Ej. Año Nuevo · pirotecnia" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Fecha</span>
+                  <input data-seat-date="${svc.id}" placeholder="2026-12-31" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Cupo de asientos</span>
+                  <input data-seat-total="${svc.id}" inputmode="numeric" placeholder="Ej. 40" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+                <label class="block space-y-1"><span class="font-semibold">Precio por asiento</span>
+                  <input data-seat-price="${svc.id}" inputmode="decimal" placeholder="Ej. 800" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              </div>
+              <button type="button" data-add-seat-offer="${svc.id}" class="w-full py-2.5 rounded-full lg-fab font-bold">Publicar asientos de este evento</button>
+            </div>`).join('');
           const serviciosView = `
             ${moduleHead('Servicios publicados', 'Todo lo que ofreces con tu única cuenta')}
+            <div class="lg-float-card rounded-2xl p-3.5 space-y-1">
+              <div class="font-bold">Cuenta de colaborador</div>
+              <div class="lg-muted">${escHtml(myAccount.name || 'Sin nombre')} · ${escHtml(myAccount.whatsapp || myAccount.email || 'sin método de contacto')}${accountStatus.complete ? ' · cuenta completa' : ' · falta ' + accountStatus.missing.join(' y ')}</div>
+              <div class="lg-muted">Tu cuenta es solo tu nombre y contacto. Cada servicio se agrega aparte con el módulo de su categoría.</div>
+            </div>
             ${state.dashNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.dashNotice)}</div>` : ''}
-            <button id="add-service-btn" class="w-full py-3 rounded-full lg-pill-active font-bold inline-flex items-center justify-center gap-2">${ic('plus', 'w-4 h-4')}Agregar servicio</button>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="add-vessel-btn" class="py-3 rounded-full lg-pill-active font-bold inline-flex items-center justify-center gap-2">${ic('anchor', 'w-4 h-4')}Agregar embarcación</button>
+              <button id="add-service-btn" class="py-3 rounded-full lg-fab font-bold inline-flex items-center justify-center gap-2">${ic('plus', 'w-4 h-4')}Agregar servicio</button>
+            </div>
             ${serviceFormHtml}
             ${ownerCards.length
               ? `<div class="space-y-3">${ownerCards.map(c => svcCardHtml(c, 'owner')).join('')}</div>`
               : '<div class="lg-float-card rounded-2xl p-4 text-center font-semibold">Aún no publicas servicios. Agrega el primero con su precio a reportar, fotos y horarios.</div>'}
+            ${vesselFormsHtml}
             ${photosHtml}`;
           const reservasView = `
             ${moduleHead('Reservas y calendario', 'Pases emitidos para tus servicios, en tiempo real')}
@@ -5132,6 +5161,37 @@
           document.getElementById('add-service-btn')?.addEventListener('click', () => {
             state.showServiceForm = true; renderAfterPhone();
           });
+          document.getElementById('add-vessel-btn')?.addEventListener('click', () => {
+            state.draftCategory = 'mar-tours';
+            const cat = H.SERVICE_CATEGORIES.find(c => c.id === 'mar-tours');
+            state.draftType = cat ? cat.items[0] : state.draftType;
+            state.draftBoardingPoints = H.migrateBoardingPoints([]);
+            state.draftBoardingActive = 'boarding-1';
+            state.editingServiceId = '';
+            state.showServiceForm = true;
+            state.dashModule = 'servicios';
+            renderAfterPhone();
+          });
+          box.querySelectorAll('[data-add-activity]').forEach(b => b.addEventListener('click', () => {
+            const id = b.dataset.addActivity;
+            const res = H.addServiceActivity(myAccount, id, {
+              name: box.querySelector('[data-act-name="' + id + '"]')?.value || '',
+              price: Number(box.querySelector('[data-act-price="' + id + '"]')?.value) || null });
+            state.dashNotice = res.ok ? 'Actividad agregada: ' + res.activity.name + '. Ya se ve en tu tarjeta.' : res.errors.join('. ');
+            if (res.ok) savePartnerRegistry();
+            renderAfterPhone();
+          }));
+          box.querySelectorAll('[data-add-seat-offer]').forEach(b => b.addEventListener('click', () => {
+            const id = b.dataset.addSeatOffer;
+            const res = H.addSeatOffer(myAccount, id, {
+              title: box.querySelector('[data-seat-title="' + id + '"]')?.value || '',
+              date: box.querySelector('[data-seat-date="' + id + '"]')?.value || '',
+              seatsTotal: Number(box.querySelector('[data-seat-total="' + id + '"]')?.value) || 0,
+              price: Number(box.querySelector('[data-seat-price="' + id + '"]')?.value) || null });
+            state.dashNotice = res.ok ? 'Asientos publicados: ' + res.offer.title + ' · ' + res.offer.seatsTotal + ' lugares.' : res.errors.join('. ');
+            if (res.ok) savePartnerRegistry();
+            renderAfterPhone();
+          }));
           box.querySelectorAll('.complete-line-btn').forEach(b => b.addEventListener('click', () => {
             const line = myAccount.lines[b.dataset.completeLine];
             const cat = H.SERVICE_CATEGORIES.find(c => c.id === b.dataset.completeLine);
@@ -6906,7 +6966,6 @@
             <span class="pointer-events-auto">${hxThemeButtonHtml()}</span>
             <span class="pointer-events-auto">${hxProfileHtml('hx-home-avatar')}</span>
           </div>
-          ${hxAccountModes().length ? `<div class="hx-home-mode-row pointer-events-auto">${hxModeSwitchHtml('left')}</div>` : ''}
         </div>
         <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
