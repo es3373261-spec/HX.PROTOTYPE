@@ -26,8 +26,20 @@ service cloud.firestore {
       return signedIn() && request.auth.token.email is string
         ? request.auth.token.email : '';
     }
+    // Correo como identidad (staff legacy, invitación con correo exigido,
+    // reclamo legacy): solo cuenta si Firebase lo marca verificado. Sin
+    // esto, registrar el correo de otra persona sin verificar reclamaba
+    // su acceso staff. Google llega verificado; correo/contraseña debe
+    // abrir el enlace de verificación (se envía al registrarse y se puede
+    // reenviar desde Cuenta). La invitación por enlace/código sin correo
+    // exigido no depende de esto: se vincula por uid.
+    function verifiedEmail() {
+      return signedIn() && request.auth.token.email is string
+        && request.auth.token.get('email_verified', false) == true
+        ? request.auth.token.email : '';
+    }
     function fleetWorkerPath(ownerUid) {
-      return /databases/$(database)/documents/allies/$(ownerUid)/fleetWorkers/$(authEmail());
+      return /databases/$(database)/documents/allies/$(ownerUid)/fleetWorkers/$(verifiedEmail());
     }
     function staffAccessPath(ownerUid, staffUid) {
       return /databases/$(database)/documents/allies/$(ownerUid)/staffAccess/$(staffUid);
@@ -45,7 +57,7 @@ service cloud.firestore {
     }
     function staffCanPass(ownerUid, passData) {
       return staffSummaryCanPass(ownerUid, passData)
-        || (authEmail().size() > 0 && authEmail() in staffEmailsOf(ownerUid));
+        || (verifiedEmail().size() > 0 && verifiedEmail() in staffEmailsOf(ownerUid));
     }
     function staffSummaryDriverEligible(ownerUid, serviceType) {
       return signedIn()
@@ -61,7 +73,7 @@ service cloud.firestore {
       return staffSummaryDriverEligible(ownerUid, serviceType)
         || (signedIn()
         && ownerUid is string && ownerUid.size() > 0
-        && authEmail().size() > 0
+        && verifiedEmail().size() > 0
         && exists(fleetWorkerPath(ownerUid))
         && get(fleetWorkerPath(ownerUid)).data.get('active', false) == true
         && get(fleetWorkerPath(ownerUid)).data.get('status', 'active') == 'active'
@@ -313,7 +325,9 @@ service cloud.firestore {
             && request.resource.data.status == 'active'
             && request.resource.data.staffUid == request.auth.uid;
         }
-        allow read: if isOwner(uid) || isAdmin() || authEmail() == email;
+        allow read: if isOwner(uid) || isAdmin() || verifiedEmail() == email
+                    || (signedIn() && authEmail() == email
+                        && resource.data.get('staffUid', '') == request.auth.uid);
         allow create, update: if ((isOwner(uid) || isAdmin()) || fleetMatchesMembership()
             || (signedIn() && authEmail() == email && resource != null
                 && resource.data.get('staffUid', '') == request.auth.uid
@@ -408,8 +422,9 @@ service cloud.firestore {
             && request.resource.data.acceptedEmail == authEmail()
             && authEmail().size() > 0
             && (resource.data.emailRequired == false
-                || (exists(staffSecretPath(inviteId))
-                    && hashing.sha256(authEmail().toUtf8()).toHexString()
+                || (verifiedEmail().size() > 0
+                    && exists(staffSecretPath(inviteId))
+                    && hashing.sha256(verifiedEmail().toUtf8()).toHexString()
                        == get(staffSecretPath(inviteId)).data.get('invitedEmailHash', '')))
             && existsAfter(staffMembershipPath(inviteId))
             && getAfter(staffMembershipPath(inviteId)).data.staffUid == request.auth.uid
@@ -508,8 +523,9 @@ service cloud.firestore {
           && membershipMatchesInvite(request.resource.data,
                get(staffInvitePath(membershipId)).data)
           && (get(staffInvitePath(membershipId)).data.emailRequired == false
-              || (exists(staffSecretPath(membershipId))
-                  && hashing.sha256(authEmail().toUtf8()).toHexString()
+              || (verifiedEmail().size() > 0
+                  && exists(staffSecretPath(membershipId))
+                  && hashing.sha256(verifiedEmail().toUtf8()).toHexString()
                      == get(staffSecretPath(membershipId)).data.get('invitedEmailHash', '')))
           && existsAfter(staffInvitePath(membershipId))
           && getAfter(staffInvitePath(membershipId)).data.status == 'accepted'
@@ -522,9 +538,9 @@ service cloud.firestore {
           && membershipId == 'legacy-' + request.resource.data.ownerUid + '-' + request.auth.uid
           && request.resource.data.staffUid == request.auth.uid
           && request.resource.data.staffEmail == authEmail()
-          && authEmail().size() > 0
+          && verifiedEmail().size() > 0 && verifiedEmail() == authEmail()
           && exists(fleetWorkerPath(request.resource.data.ownerUid))
-          && get(fleetWorkerPath(request.resource.data.ownerUid)).data.email == authEmail()
+          && get(fleetWorkerPath(request.resource.data.ownerUid)).data.email == verifiedEmail()
           && get(fleetWorkerPath(request.resource.data.ownerUid)).data.active == true
           && get(fleetWorkerPath(request.resource.data.ownerUid)).data.get('status', 'active') == 'active'
           && request.resource.data.role == get(fleetWorkerPath(request.resource.data.ownerUid)).data.role
@@ -554,18 +570,55 @@ service cloud.firestore {
     }
 
     // Pase QR: el explorador crea los suyos; lo leen explorador, colaborador
-    // dueño y su staff de escaneo (por correo, sin finanzas); marcar usado
-    // solo dueño/staff/admin y solo cambia status/usedAt.
+    // dueño y su staff de escaneo (sin finanzas); marcar usado solo
+    // dueño/staff/admin y solo cambia status/usedAt. Todo pase nace
+    // pendiente de aceptación del colaborador; la única excepción es
+    // movilidad con viaje real ya aceptado por ese conductor. Los montos
+    // deben ser coherentes: precio a reportar + comisión = final (o todo
+    // por confirmar en null), para que nadie se autoacepte ni altere el
+    // corte creando el pase ya aceptado o con comisión inventada.
     match /passes/{folio} {
+      function validPassAmounts(data) {
+        return (data.get('reportPrice', null) == null
+                && data.get('finalPrice', null) == null
+                && data.get('price', null) == null
+                && (data.get('commissionAmount', null) == null
+                    || data.commissionAmount == 0))
+          || (data.get('reportPrice', null) is number && data.reportPrice >= 0
+              && data.get('commissionAmount', null) is number
+              && data.commissionAmount >= 0
+              && data.get('finalPrice', null) is number && data.finalPrice >= 0
+              && data.finalPrice >= data.reportPrice + data.commissionAmount - 0.02
+              && data.finalPrice <= data.reportPrice + data.commissionAmount + 0.02
+              && (data.get('price', null) == null
+                  || (data.price is number
+                      && data.price >= data.finalPrice - 0.02
+                      && data.price <= data.finalPrice + 0.02)));
+      }
+      function acceptedTripPass(data) {
+        return data.get('categoryId', '') == 'movilidad'
+          && data.get('tripId', '') is string && data.tripId.size() > 0
+          && exists(/databases/$(database)/documents/trips/$(data.tripId))
+          && get(/databases/$(database)/documents/trips/$(data.tripId)).data.explorerUid
+             == request.auth.uid
+          && get(/databases/$(database)/documents/trips/$(data.tripId)).data.driverUid
+             == data.get('ownerId', '')
+          && get(/databases/$(database)/documents/trips/$(data.tripId)).data.status
+             in ['EN_CAMINO', 'LLEGO', 'EN_VIAJE', 'COMPLETADO'];
+      }
       allow read: if isAdmin()
                   || (signedIn() && (request.auth.uid == resource.data.explorerUid
                                      || request.auth.uid == resource.data.ownerId
                                      || staffCanPass(resource.data.ownerId, resource.data)));
       allow create: if signedIn()
                     && request.resource.data.explorerUid == request.auth.uid
+                    && request.resource.data.get('ownerId', '') is string
+                    && request.resource.data.ownerId.size() > 0
                     && request.resource.data.status == 'Activo'
-                    && request.resource.data.get('decisionStatus', 'pendiente')
-                       in ['pendiente', 'aceptada'];
+                    && validPassAmounts(request.resource.data)
+                    && (request.resource.data.get('decisionStatus', 'pendiente') == 'pendiente'
+                        || (request.resource.data.get('decisionStatus', '') == 'aceptada'
+                            && acceptedTripPass(request.resource.data)));
       allow update: if isAdmin()
                     // Aceptar/rechazar reserva: dueño o staff de escaneo.
                     || (signedIn()
@@ -790,7 +843,9 @@ service cloud.firestore {
     // Consulta collectionGroup para que el trabajador descubra su asignación
     // por correo sin poder leer asignaciones ajenas.
     match /{path=**}/fleetWorkers/{email} {
-      allow read: if isAdmin() || authEmail() == email
+      allow read: if isAdmin() || verifiedEmail() == email
+                  || (signedIn() && authEmail() == email
+                      && resource.data.get('staffUid', '') == request.auth.uid)
                   || (signedIn() && resource.data.ownerUid == request.auth.uid);
     }
 

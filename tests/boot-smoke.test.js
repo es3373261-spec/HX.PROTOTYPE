@@ -38,6 +38,9 @@ class El {
     this.checked = false;
     this.scrollTop = 0;
     this.scrollHeight = 0;
+    this.clientHeight = 600;
+    this.clientWidth = 390;
+    this._listeners = {};
     const classes = this._classes;
     this.classList = {
       add: (...c) => c.forEach(x => classes.add(x)),
@@ -52,8 +55,10 @@ class El {
   get innerHTML() { return this._html; }
   set textContent(v) { this._text = String(v); }
   get textContent() { return this._text || this._html.replace(/<[^>]*>/g, ' '); }
-  addEventListener() {}
+  addEventListener(type, fn) { (this._listeners[type] = this._listeners[type] || []).push(fn); }
   removeEventListener() {}
+  setPointerCapture() {}
+  closest() { return null; }
   appendChild(child) { this.children.push(child); return child; }
   insertAdjacentHTML(position, html) {
     this._html = position === 'afterbegin' ? String(html) + this._html : this._html + String(html);
@@ -64,7 +69,10 @@ class El {
   setAttribute(k, v) { if (k === 'id') this.id = v; if (k.startsWith('data-')) this.dataset[k.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = v; }
   getAttribute(k) { return k === 'id' ? (this.id || null) : null; }
   focus() {}
-  click() {}
+  click() {
+    const event = { target: this, preventDefault() {}, stopPropagation() {} };
+    (this._listeners.click || []).slice().forEach(fn => fn(event));
+  }
   dispatchEvent() { return true; }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   querySelectorAll(sel) {
@@ -98,7 +106,7 @@ class El {
   }
 }
 
-function bootApp(search) {
+function bootApp(search, seed) {
   // Registro de elementos del index.html real (ids y clases del shell).
   const byId = new Map();
   const body = new El('body');
@@ -120,7 +128,7 @@ function bootApp(search) {
     createElement: (tag) => new El(tag),
     addEventListener() {},
   };
-  const store = new Map();
+  const store = new Map(Object.entries(seed || {}));
   const sandbox = {
     console,
     document,
@@ -175,4 +183,49 @@ test('arranque admin (?native=1&admin=1): pinta acceso/cola de revisión, sin pa
   const html = box.innerHTML;
   assert.ok(html.length > 500, 'contenedor con contenido visible, no vacío (len=' + html.length + ')');
   assert.match(html, /Admin One By Pro|Cola de revisión|Pendientes|Resumen/, 'panel admin o su acceso presente');
+});
+
+// Etapa 1 Calidad QA (2026-12-24, aprobada 2026-12-25): Servicios, Wallet
+// y Taxi nunca se renderizaban en pruebas; un fallo de pintado como el del
+// 21-dic (Servicios invisible/texto suelto con suite verde) lo detectaba
+// Pedro en el teléfono. Aquí se siembra sesión local de explorador y se
+// disparan clics reales de navegación exigiendo anclas de pintado.
+test('explorador con sesión: Servicios, Wallet y Taxi pintan al navegar con clics reales', () => {
+  const account = {
+    id: 'exp-smoke', name: 'Exploradora Smoke', email: 'smoke@example.com', whatsapp: '',
+    lines: {}, services: [], passes: [], staff: [], menuItems: [], favorites: [],
+    media: {}, audit: [], profile: { photo: '', birthday: '', phone: '', allergies: [] }
+  };
+  const { byId } = bootApp('?native=1', {
+    hx_partner_registry_v3: JSON.stringify([account]),
+    hx_session_v1: JSON.stringify({ accountId: 'exp-smoke' })
+  });
+  const box = byId.get('phone-native');
+  const uiLayer = () => box.querySelector('#home-ui-layer');
+  const html = () => box.innerHTML + (uiLayer() ? uiLayer().innerHTML : '');
+  const clickNav = (id) => {
+    const btn = uiLayer().querySelectorAll('[data-hx-nav]').find(b => b.dataset.hxNav === id);
+    assert.ok(btn, 'botón de navegación ' + id + ' presente');
+    btn.click();
+  };
+
+  clickNav('explorer:servicios');
+  assert.match(html(), /id="cf-deck"/, 'Servicios pinta el deck Cover Flow');
+  assert.match(html(), /Mesas y Clubes/, 'categoría inicial visible en la píldora');
+  // Píldora de categoría tocable (etapa 6): avanza sin swipe.
+  const pill = uiLayer().querySelector('#cf-cat-name');
+  assert.ok(pill, 'píldora de categoría presente');
+  pill.click();
+  assert.match(html(), /Mar y Tours/, 'tocar la píldora avanza a la siguiente categoría');
+  assert.match(html(), /id="cf-deck"/, 'Servicios sigue pintando tras cambiar de categoría');
+
+  clickNav('explorer:wallet');
+  assert.match(html(), /data-wallet-tab="proximos"/, 'Wallet pinta su sección con Próximos');
+  assert.match(html(), /data-wallet-tab="historial"/, 'Wallet pinta Historial');
+
+  clickNav('explorer:explorar');
+  const taxiFab = uiLayer().querySelector('#taxi-fab');
+  assert.ok(taxiFab, 'botón Taxi presente en Explorar');
+  taxiFab.click();
+  assert.match(html(), /id="taxi-confirm"|HYPE GO/, 'Taxi pinta su panel');
 });

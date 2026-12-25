@@ -124,6 +124,12 @@ test('checkout mesa+taxi crea 2 pases QR separados en el wallet', () => {
   assert.equal(explorer.passes[0].categoryId, 'mesas-clubes');
   assert.equal(explorer.passes[1].categoryId, 'movilidad');
   assert.equal(explorer.passes[0].paymentMethod, 'tarjeta');
+  // Checkout heredado nace pendiente (etapa 5, 2026-12-25): sin aceptación
+  // del colaborador el QR no da acceso.
+  assert.equal(res.passes[0].decisionStatus, 'pendiente');
+  assert.equal(res.passes[1].decisionStatus, 'pendiente');
+  assert.equal(H.verifyPass(registry, H.passQrPayload(res.passes[0])).reason, 'pending');
+  res.passes.forEach(pass => { pass.decisionStatus = 'aceptada'; });
   // Cada QR se verifica por separado; usado no reingresa.
   assert.equal(H.verifyPass(registry, H.passQrPayload(res.passes[0])).ok, true);
   assert.equal(H.verifyPass(registry, res.passes[0].folio).reason, 'used');

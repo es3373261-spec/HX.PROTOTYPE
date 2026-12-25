@@ -1606,7 +1606,10 @@
       boardingPointLng: boardingPoint ? boardingPoint.lng : null,
       boardingPoint: boardingPoint ? { ...boardingPoint } : null,
       status: 'Activo',
-      decisionStatus: o.decisionStatus || (card.categoryId === 'movilidad' ? 'aceptada' : 'pendiente'),
+      // Todo pase nace pendiente; solo el viaje HYPE TAXI ya aceptado por
+      // el conductor pasa decisionStatus 'aceptada' explícito (app.js) y
+      // las reglas lo validan contra el viaje real.
+      decisionStatus: o.decisionStatus || 'pendiente',
       decisionAt: '', decisionReason: '',
       tripId: o.tripId || card.tripId || '',
       booking: bookingRes.booking,
@@ -1639,7 +1642,7 @@
         price: bd.finalPrice, reportPrice: bd.reportPrice,
         commissionPct: bd.commissionPct, commissionAmount: bd.commissionAmount,
         finalPrice: bd.finalPrice
-      }, { paymentMethod: o.paymentMethod, now: o.now, random: o.random, decisionStatus: 'aceptada' });
+      }, { paymentMethod: o.paymentMethod, now: o.now, random: o.random, decisionStatus: 'pendiente' });
       if (!res.ok) return { ok: false, error: res.error, passes };
       passes.push(res.pass);
     }
@@ -2001,18 +2004,27 @@
     });
     const round2 = (n) => Math.round(n * 100) / 100;
     const totals = { sales: 0, reservations: 0, income: 0, commission: 0,
-      cash: 0, card: 0, cashCount: 0, cardCount: 0, used: 0, cancellations: 0, averageTicket: 0 };
+      cash: 0, card: 0, cashCount: 0, cardCount: 0, used: 0, cancellations: 0,
+      pendingCount: 0, averageTicket: 0 };
     const byOwner = new Map(rows.map(row => [row.account.id, {
       account: row.account, businesses: row.businesses, categories: row.categories,
       categoryIds: row.categoryIds, zones: row.zones, entries: row.entries,
       services: row.account.services.filter(s => s.status !== VERIFICATION_STATUS.DRAFT).length,
       lines: Object.values(row.account.lines).filter(l => l.status !== VERIFICATION_STATUS.DRAFT || l.declineReason).length,
       pending: row.entries.filter(e => e.status === VERIFICATION_STATUS.PENDING_REVIEW).length,
-      reservations: 0, sales: 0, income: 0, commission: 0, cash: 0, card: 0, cancellations: 0
+      reservations: 0, sales: 0, income: 0, commission: 0, cash: 0, card: 0, cancellations: 0,
+      pendingPasses: 0
     }]));
     for (const pass of passes) {
       const row = byOwner.get(pass.ownerId);
-      if (/cancel/i.test(String(pass.status || ''))) {
+      // Pendiente de aceptación no es venta todavía (misma regla que
+      // collaboratorAnalytics): se cuenta aparte y entra al aceptarse.
+      if (pass.decisionStatus === 'pendiente') {
+        totals.pendingCount++;
+        if (row) row.pendingPasses++;
+        continue;
+      }
+      if (pass.decisionStatus === 'rechazada' || /cancel/i.test(String(pass.status || ''))) {
         totals.cancellations++;
         if (row) row.cancellations++;
         continue;
@@ -2065,7 +2077,8 @@
       }));
     }
     for (const pass of passes) {
-      if (/cancel/i.test(String(pass.status || ''))) continue;
+      if (pass.decisionStatus === 'pendiente' || pass.decisionStatus === 'rechazada'
+          || /cancel/i.test(String(pass.status || ''))) continue;
       const at = new Date(pass.createdAt).getTime();
       const bucket = buckets.find(b => at >= b.start && at < b.end);
       if (!bucket) continue;

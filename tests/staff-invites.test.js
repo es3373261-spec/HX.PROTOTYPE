@@ -73,7 +73,7 @@ test('staff enlace/código/QR: token y código hasheados, WhatsApp y compartir',
   assert.match(app, /data-staff-copy/);
   assert.match(app, /whatsappLink/);
   assert.match(app, /data-qr-payload="\$\{escHtml\(share\.link\)\}"/);
-  assert.match(index, /hx-staff\.js\?v=20261221h/);
+  assert.match(index, /hx-staff\.js\?v=20261225b/);
 });
 
 test('staff aceptación: identidad, correo distinto, vencimiento, pausa/revocación y un solo uso', () => {
@@ -186,7 +186,7 @@ test('staff reglas: hash, un solo uso, correo invitado, alcance y no autoasignac
   assert.match(rules, /match \/staffInviteCodes\/\{codeHash\}/);
   assert.match(rules, /match \/staffMemberships\/\{membershipId\}/);
   assert.match(rules, /match \/staffAccess\/\{staffUid\}/);
-  assert.match(rules, /hashing\.sha256\(authEmail\(\)\.toUtf8\(\)\)\.toHexString\(\)/);
+  assert.match(rules, /hashing\.sha256\(verifiedEmail\(\)\.toUtf8\(\)\)\.toHexString\(\)/);
   assert.match(rules, /resource\.data\.status == 'pending'/);
   assert.match(rules, /expiresAt > request\.time\.toMillis\(\)/);
   assert.match(rules, /membershipMatchesInvite/);

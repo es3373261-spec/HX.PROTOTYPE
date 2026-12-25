@@ -551,14 +551,18 @@
     if (actor.isAdmin || actor.uid === pass.ownerId) return true;
     if (staffAccessCanPass(actor, pass, staffAccess)) return true;
     // Compatibilidad: staff legacy por correo, alcance total del dueño.
-    return !!actor.email && (staffEmails || []).includes(String(actor.email).toLowerCase());
+    // Solo con correo verificado: sin verificar, registrar el correo de
+    // otro no da acceso (las reglas Firestore exigen lo mismo).
+    return !!actor.email && actor.emailVerified === true
+      && (staffEmails || []).includes(String(actor.email).toLowerCase());
   }
 
   function canDecideReservation(actor, pass, staffEmails, staffAccess) {
     if (!actor || !pass || pass.decisionStatus !== 'pendiente') return false;
     return !!actor.isAdmin || actor.uid === pass.ownerId
       || staffAccessCanPass(actor, pass, staffAccess)
-      || (!!actor.email && (staffEmails || []).includes(String(actor.email).toLowerCase()));
+      || (!!actor.email && actor.emailVerified === true
+          && (staffEmails || []).includes(String(actor.email).toLowerCase()));
   }
   function canFleetAction(actor, action, assignment) {
     if (!actor) return false;
@@ -626,7 +630,22 @@
     async signUp(email, password, name) {
       const cred = await this.auth.createUserWithEmailAndPassword(email, password);
       if (name && cred.user.updateProfile) await cred.user.updateProfile({ displayName: name });
+      // Verificación de correo: sin ella el correo no sirve como identidad
+      // staff (reglas). Si el envío falla, se reenvía desde Cuenta.
+      try {
+        if (cred.user.sendEmailVerification) await cred.user.sendEmailVerification();
+      } catch (_) {}
       return cred.user;
+    },
+    async resendEmailVerification() {
+      if (!this.enabled || !this.user) return { ok: false, reason: 'sin-sesion' };
+      if (this.user.emailVerified) return { ok: true, alreadyVerified: true };
+      try {
+        await this.user.sendEmailVerification();
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, reason: String(error && error.code || 'verificacion') };
+      }
     },
     async signIn(email, password) {
       const cred = await this.auth.signInWithEmailAndPassword(email, password);
@@ -966,6 +985,8 @@
       if (!this.enabled || !this.user || !assignment || !assignment.ownerUid) return { ok: false };
       const S = this.staffApi();
       const email = String(this.user.email || '').toLowerCase();
+      // Reclamo legacy solo con correo verificado coincidente (reglas).
+      if (!this.user.emailVerified) return { ok: false, reason: 'correo-sin-verificar' };
       if (!email || email !== String(assignment.email || '').toLowerCase()
           || assignment.active === false || assignment.status === 'paused'
           || assignment.status === 'revoked') return { ok: false, reason: 'legacy-no-activo' };

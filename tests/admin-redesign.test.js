@@ -73,6 +73,35 @@ test('admin analytics: pases reales, filtros, ranking, gráfica y ceros honestos
   assert.ok(empty.series.every(x => x.sales === 0));
 });
 
+test('admin analytics: pase pendiente no suma ventas ni comisión, se cuenta aparte', () => {
+  // Etapa 2 Datos (2026-12-25): admin contaba como venta una reserva aún
+  // pendiente de aceptación; colaborador ya la excluía. Una sola verdad.
+  const registry = registryFixture();
+  const explorer = registry[1];
+  explorer.passes = [
+    { id: 'pp', folio: 'HX-P', ownerId: 'owner-1', categoryId: 'mar-tours', name: 'Lancha Uno', reportPrice: 3000, commissionAmount: 300, finalPrice: 3300, paymentMethod: 'tarjeta', status: 'Activo', decisionStatus: 'pendiente', createdAt: '2026-12-17T09:00:00' },
+    { id: 'pa', folio: 'HX-A', ownerId: 'owner-1', categoryId: 'mar-tours', name: 'Lancha Uno', reportPrice: 1000, commissionAmount: 100, finalPrice: 1100, paymentMethod: 'efectivo', status: 'Activo', decisionStatus: 'aceptada', createdAt: '2026-12-17T10:00:00' },
+    { id: 'pc', folio: 'HX-C', ownerId: 'owner-1', categoryId: 'mar-tours', name: 'Lancha Uno', reportPrice: 500, commissionAmount: 50, finalPrice: 550, paymentMethod: 'tarjeta', status: 'Cancelado', decisionStatus: 'rechazada', createdAt: '2026-12-17T11:00:00' }
+  ];
+  const now = new Date('2026-12-17T12:00:00');
+  const month = H.adminAnalytics(registry, { period: 'mes' }, now);
+  assert.equal(month.totals.sales, 1100, 'solo el aceptado suma ventas');
+  assert.equal(month.totals.reservations, 1);
+  assert.equal(month.totals.commission, 100);
+  assert.equal(month.totals.cash, 1100);
+  assert.equal(month.totals.card, 0, 'pendiente en tarjeta no suma');
+  assert.equal(month.totals.pendingCount, 1, 'pendiente contado aparte');
+  assert.equal(month.totals.cancellations, 1);
+  assert.equal(month.ranking[0].sales, 1100);
+  assert.equal(month.ranking[0].pendingPasses, 1);
+  assert.ok(month.series.every(x => x.sales <= 1100), 'la gráfica tampoco incluye el pendiente');
+  assert.ok(month.series.some(x => x.sales === 1100 && x.reservations === 1));
+  // Alineado con collaboratorAnalytics sobre los mismos pases.
+  const collab = H.collaboratorAnalytics(registry, 'owner-1', now);
+  assert.equal(collab.totalFinal, month.totals.sales);
+  assert.equal(collab.pendingCount, month.totals.pendingCount);
+});
+
 test('admin alertas: decisión, evidencia, fotos 0/12 y horario ambiguo', () => {
   const alerts = H.adminAlerts(registryFixture(), {});
   assert.ok(alerts.some(a => a.kind === 'decision'));
@@ -123,8 +152,8 @@ test('rediseño: aceptar y declinar comparten diseño, solo cambia verde/rojo', 
 });
 
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20261221h/);
-  assert.match(index, /app\.js\?v=20261221h/);
+  assert.match(index, /styles\.css\?v=20261225b/);
+  assert.match(index, /app\.js\?v=20261225b/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
 });

@@ -107,7 +107,7 @@ test('permisos simulados: alergias, autoactivación, comisión y staff', () => {
   const owner = { uid: 'uid-rebeca', email: 'rebeca@ejemplo.mx', isAdmin: false };
   const other = { uid: 'uid-otro', email: 'otro@ejemplo.mx', isAdmin: false };
   const admin = { uid: 'uid-admin', email: 'admin@onebypro.mx', isAdmin: true };
-  const staff = { uid: 'uid-staff', email: 'staff@ejemplo.mx', isAdmin: false };
+  const staff = { uid: 'uid-staff', email: 'staff@ejemplo.mx', emailVerified: true, isAdmin: false };
   assert.equal(C.canReadUserDoc(other, 'uid-rebeca'), false); // alergias ajenas no
   assert.equal(C.canReadUserDoc(owner, 'uid-rebeca'), true);
   assert.equal(C.canReadUserDoc(admin, 'uid-rebeca'), true);
@@ -120,6 +120,8 @@ test('permisos simulados: alergias, autoactivación, comisión y staff', () => {
   assert.equal(C.canSetCommission(admin, 'uid-rebeca'), true);
   const pass = { folio: 'HX-ABC123', ownerId: 'uid-rebeca', status: 'Activo' };
   assert.equal(C.canMarkPassUsed(staff, pass, ['staff@ejemplo.mx']), true);
+  // Sin verificar, registrar el correo del staff no da acceso legacy.
+  assert.equal(C.canMarkPassUsed({ ...staff, emailVerified: false }, pass, ['staff@ejemplo.mx']), false);
   assert.equal(C.canMarkPassUsed(other, pass, ['staff@ejemplo.mx']), false);
   assert.equal(C.canMarkPassUsed(null, pass, []), false);
 });

@@ -710,6 +710,7 @@
         allergies: [], level: 'Principiante', zone: 'General', tableId: '', unitId: '', unitFilter: 'Todos' },
       pendingBooking: null,
       homeNav: 'Servicios',
+      exploreFace: 'map', // 'map' | 'hypeview' — deslizar ↔ en Explorar
       taxiOrigin: '',
       taxiDest: '',
       taxiType: 'HYPE GO',
@@ -3278,6 +3279,12 @@
                 <div class="lg-fab rounded-2xl p-3"><strong>Viajes</strong><div class="lg-muted">${viajes.length ? viajes.map(ps => escHtml(ps.name) + ' · ' + escHtml(ps.folio) + ' · ' + escHtml(F.passStatusLabel(ps))).join('<br>') : 'Aún no tienes viajes en tu historial.'}</div></div>
               </div>
             </div>` : ''}
+            ${state.cloudUser && state.cloudUser.email && !state.cloudUser.emailVerified ? `
+            <div class="lg-float-card rounded-3xl p-4 space-y-2">
+              <div class="font-bold">Verifica tu correo</div>
+              <div class="lg-muted">Te enviamos un enlace a ${escHtml(state.cloudUser.email)}. Ábrelo para confirmar que el correo es tuyo; sin verificar no puede vincularse acceso staff a este correo.</div>
+              <button id="acc-verify-email" class="w-full py-3 rounded-full lg-pill-active font-bold">Reenviar correo de verificación</button>
+            </div>` : ''}
             ${acc ? favoritesHtml(acc) : ''}
             ${acc ? repeatHtml(acc) : ''}
             ${acc ? notificationHtml(false) : ''}
@@ -3331,6 +3338,14 @@
           </div>
         `;
 
+        document.getElementById('acc-verify-email')?.addEventListener('click', async () => {
+          if (!window.HXCloud) return;
+          const res = await window.HXCloud.cloud.resendEmailVerification();
+          state.accountNotice = res.ok
+            ? (res.alreadyVerified ? 'Tu correo ya está verificado.' : 'Correo de verificación reenviado. Revisa tu bandeja y spam.')
+            : 'No se pudo reenviar el correo de verificación. Espera un momento e inténtalo de nuevo.';
+          renderAfterPhone();
+        });
         document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
           state.glassTheme = state.glassTheme === 'day' ? 'night' : 'day';
           try { localStorage.setItem('hx_glass_theme', state.glassTheme); } catch (_) {}
@@ -7291,7 +7306,8 @@
         <div class="hx-cover-sheet pointer-events-auto" id="hx-cover-sheet" role="dialog" aria-label="Servicios">
           <div class="cf-dragzone" id="cf-dragzone" aria-label="Arrastra hacia abajo para cerrar Servicios"><div class="cf-grab"></div></div>
           <div class="cf-head">
-            <span class="cf-catpill ${state.cfCatFade ? 'cf-fade' : ''}" id="cf-cat-name">${escHtml(cat.title)}</span>
+            <button type="button" class="cf-catpill ${state.cfCatFade ? 'cf-fade' : ''}" id="cf-cat-name"
+              aria-label="Categoría actual: ${escHtml(cat.title)}. Tocar para ver la siguiente categoría">${escHtml(cat.title)}</button>
             <button type="button" id="cf-hints-btn" class="cf-qbtn" aria-label="Ver instrucciones" aria-pressed="${state.cfHints}">?</button>
           </div>
           <div class="cf-deck" id="cf-deck">
@@ -7491,6 +7507,86 @@
     }
     function walletSheetHtml() { return walletSectionHtml(); }
 
+
+    // ===== Hype View: cara alterna de Explorar (deslizar ↔) =====
+    function hypeViewHtml() {
+      const cfg = window.HX_HYPE_VIEW_CONFIG || {};
+      const HV = window.HXHypeView;
+      const kind = HV ? HV.streamKind(cfg.streamUrl) : 'none';
+      const place = String(cfg.placeName || '').trim();
+      let stage = '';
+      if (kind === 'youtube') {
+        stage = `<iframe class="hx-hv-frame" src="${escHtml(HV.youtubeEmbedUrl(cfg.streamUrl))}" title="Hype View en vivo" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+      } else if (kind === 'hls') {
+        stage = `<video class="hx-hv-frame" id="hx-hv-video" data-hls-src="${escHtml(cfg.streamUrl)}" autoplay muted playsinline controls></video>`;
+      } else {
+        stage = `<div class="hx-hv-empty">
+            <div class="hx-hv-empty-title">Sin señal configurada todavía</div>
+            <p>Cuando se conecte la transmisión en vivo 24 h del punto estratégico, se verá aquí. Desliza para volver al mapa.</p>
+          </div>`;
+      }
+      const rows = (HV ? HV.analysisRows(cfg) : []).map(r => `
+          <div class="hx-hv-row"><span>${escHtml(r.label)}</span><strong>${escHtml(r.value)}</strong></div>`).join('');
+      return `<section id="hx-hype-view" class="hx-hype-view" aria-label="Hype View">
+          <div class="hx-hv-stage">${stage}
+            <div class="hx-hv-live"><span class="hx-hv-dot"></span>HYPE VIEW${place ? ' · ' + escHtml(place) : ''}</div>
+          </div>
+          <div class="hx-hv-panel lg-float-card">${rows}</div>
+        </section>`;
+    }
+    function hypeFaceIndicatorHtml() {
+      const face = state.exploreFace === 'hypeview' ? 'hypeview' : 'map';
+      return `<div class="hx-face-indicator lg-float-island pointer-events-auto" role="tablist" aria-label="Mapa o Hype View">
+          <button type="button" data-hx-face="map" role="tab" aria-selected="${face === 'map'}" class="${face === 'map' ? 'is-active' : ''}">Mapa</button>
+          <button type="button" data-hx-face="hypeview" role="tab" aria-selected="${face === 'hypeview'}" class="${face === 'hypeview' ? 'is-active' : ''}">Hype View</button>
+        </div>`;
+    }
+    function setExploreFace(face) {
+      const next = face === 'hypeview' ? 'hypeview' : 'map';
+      if (state.exploreFace === next) return;
+      state.exploreFace = next;
+      renderAfterPhone();
+    }
+    function bindHypeViewSwipe(box) {
+      if (!box || box.dataset.hvSwipeBound) return;
+      box.dataset.hvSwipeBound = '1';
+      let start = null;
+      box.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button, input, a, iframe, video, .hx-bottom-nav, .lg-float-card, .hx-hv-panel')) { start = null; return; }
+        start = { x: e.clientX, y: e.clientY, t: Date.now() };
+      }, { passive: true });
+      box.addEventListener('pointerup', (e) => {
+        if (!start) return;
+        const rect = box.getBoundingClientRect();
+        const dx = e.clientX - start.x, dy = e.clientY - start.y;
+        const HV = window.HXHypeView;
+        if (HV && Date.now() - start.t < 800 &&
+            HV.isFaceSwipe(state.exploreFace, start.x - rect.left, rect.width, dx, dy) &&
+            !state.hxDrawerOpen && !state.walletOpen && !state.quickTaxiSheet) {
+          setExploreFace(HV.nextFace(state.exploreFace));
+        }
+        start = null;
+      }, { passive: true });
+    }
+    function mountHypeViewStream(box) {
+      const video = box.querySelector('#hx-hv-video');
+      if (!video || video.dataset.mounted) return;
+      video.dataset.mounted = '1';
+      const src = video.dataset.hlsSrc;
+      if (video.canPlayType('application/vnd.apple.mpegurl')) { video.src = src; return; }
+      const load = () => {
+        if (window.Hls && window.Hls.isSupported()) {
+          const hls = new window.Hls();
+          hls.loadSource(src); hls.attachMedia(video);
+        }
+      };
+      if (window.Hls) { load(); return; }
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
+      script.onload = load;
+      document.head.appendChild(script);
+    }
+
     function renderHome(box) {
       const acc = currentAccount();
       const hasSession = !!acc;
@@ -7556,6 +7652,7 @@
         <div class="absolute z-[401] pointer-events-none w-7 h-7 rounded-full lg-fab flex items-center justify-center font-bold text-xs" style="left:${state.taxiDestPin[0]}%;top:${state.taxiDestPin[1]}%;transform:translate(-50%,-100%)">B</div>` : '';
 
       uiLayer.innerHTML = `
+        ${state.exploreFace === 'hypeview' ? hypeViewHtml() : ''}
         <div class="px-3 pt-3 pointer-events-none space-y-2">
           <div class="flex items-center gap-1.5 pointer-events-none">
             <button id="live-gps-fab" class="${state.usingLiveGps ? 'lg-pill-active w-9' : 'lg-float-island w-9'} h-9 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 pointer-events-auto active:scale-95 transition" title="${state.usingLiveGps ? 'Ubicación activa · tocar para apagar' : 'Usar mi ubicación'}" aria-label="${state.usingLiveGps ? 'Apagar ubicación' : 'Usar mi ubicación'}" aria-pressed="${state.usingLiveGps}">
@@ -7564,6 +7661,7 @@
             <div class="flex-1 flex justify-center pointer-events-none"><div class="hx-home-title lg-float-island rounded-full" aria-hidden="true"><strong>HYPE</strong> <span>XPERIENCE</span></div></div>
             <span class="pointer-events-auto">${hxProfileHtml('hx-home-avatar')}</span>
           </div>
+          <div class="flex justify-center pointer-events-none">${hypeFaceIndicatorHtml()}</div>
         </div>
         <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
@@ -7608,6 +7706,10 @@
       `;
 
       syncMap(mapCanvas);
+      bindHypeViewSwipe(box);
+      mountHypeViewStream(box);
+      uiLayer.querySelectorAll('[data-hx-face]').forEach(b =>
+        b.addEventListener('click', () => setExploreFace(b.dataset.hxFace)));
       renderQrCodes(uiLayer);
       bindReserveButtons(uiLayer);
 
@@ -7816,6 +7918,9 @@
           drag.addEventListener('pointerup', endDrag);
           drag.addEventListener('pointercancel', endDrag);
         }
+        // Píldora de categoría tocable: avanza a la siguiente con la misma
+        // función del swipe (también con tarjeta girada, que se reinicia).
+        q('#cf-cat-name')?.addEventListener('click', () => setCategory(1));
         q('#cf-hints-btn')?.addEventListener('click', () => {
           state.cfHints = !state.cfHints;
           if (state.cfHints) state.cfFlippedId = '';
