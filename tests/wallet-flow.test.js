@@ -51,7 +51,7 @@ test('wallet: pase liquid glass translúcido con perforación y QR en placa blan
   assert.match(app, /hx-pass-ticket/);
   assert.match(app, /hx-pass-perf/);
   assert.match(app, /hx-pass-notch-l/);
-  assert.match(styles, /\.hx-pass-top, \.hx-pass-perf, \.hx-pass-stub \{[^}]*backdrop-filter: blur\(30px\) saturate\(185%\)/s);
+  assert.match(styles, /\.hx-pass-top, \.hx-pass-perf, \.hx-pass-stub \{[^}]*backdrop-filter: blur\(30px\) saturate\(165%\)/s);
   assert.match(styles, /\.lg-day \.hx-pass-top/);
   assert.match(styles, /\.pass-qr-box \{[^}]*background: #fff;/s);
 });

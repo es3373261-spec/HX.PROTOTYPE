@@ -27,8 +27,8 @@ test('firebase.json: HTML sin caché en ambos targets para recibir assets nuevos
   }
 });
 
-test('avisos compactos y descartables, sin tarjeta que tape el mapa', () => {
-  assert.match(app, /hx-notice-compact/);
+test('avisos descartables, sin tarjeta que tape el mapa', () => {
+  assert.match(app, /hx-cloud-card/);
   assert.match(app, /data-cloud-dismiss/);
   assert.match(app, /data-live-dismiss/);
   assert.doesNotMatch(app, /Ver en HYPE WALLET<\/button>\s*<\/div>`;\s*}\s*return `<div class="lg-float-card rounded-3xl p-3\.5 space-y-2 pointer-events-auto" role="status">\s*<div class="font-bold">Viaje completado/);

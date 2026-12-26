@@ -247,7 +247,7 @@
     function loadSession() {
       try { return JSON.parse(localStorage.getItem('hx_session_v1') || 'null'); } catch (_) { return null; }
     }
-    function savePartnerRegistry() {
+    function savePartnerRegistry(opts) {
       try { localStorage.setItem('hx_partner_registry_v3', JSON.stringify(state.partnerRegistry)); } catch (_) {}
       cacheOfflineSnapshot();
       if (typeof navigator !== 'undefined' && navigator.onLine === false) state.cloudStatus = 'sin-senal';
@@ -256,7 +256,7 @@
       // viejo nunca sobrescribe lo validado. Admin sube solo cuentas que
       // ya existen en nube (no copias locales viejas que Firestore rechaza
       // y cortaban el guardado de la aceptación).
-      if (state.cloudEnabled && state.cloudUser && state.cloudReady && window.HXCloud) {
+      if (!(opts && opts.localOnly) && state.cloudEnabled && state.cloudUser && state.cloudReady && window.HXCloud) {
         window.HXCloud.cloud.queueSave(() =>
           window.HXCloud.accountsToSave(state.partnerRegistry, state.cloudUser.uid, state.cloudIsAdmin));
       }
@@ -267,14 +267,24 @@
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return F.connectionLabel('sin-senal');
       return F.connectionLabel(state.cloudStatus);
     }
+    // Aviso de nube (Pedro 2026-12-26): nunca como tarjeta sobre el mapa
+    // al iniciar. En Explorar solo un punto discreto en el avatar; la
+    // tarjeta completa, sin truncar y con Reintentar, vive en Cuenta y
+    // Wallet. El error real no se oculta: el punto permanece hasta que
+    // el guardado se confirme, aunque la tarjeta se oculte en la sesión.
+    function cloudHasIssue() {
+      return state.cloudStatus === 'error-guardado'
+        || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    }
     function cloudStatusHtml() {
-      const isError = state.cloudStatus === 'error-guardado' || (typeof navigator !== 'undefined' && navigator.onLine === false);
+      const isError = cloudHasIssue();
+      if (!isError && !state.cloudNotice) return '';
       if (isError && state.cloudBannerDismissed) return '';
       const retry = state.cloudStatus === 'error-guardado'
         ? '<button type="button" data-cloud-retry class="hx-notice-btn lg-pill-active">Reintentar</button>' : '';
       const dismiss = isError
         ? '<button type="button" data-cloud-dismiss class="hx-notice-x lg-fab" aria-label="Ocultar aviso">×</button>' : '';
-      return `<div class="hx-notice-compact lg-float-island" role="status"><span class="hx-notice-text">${escHtml(cloudStatusText())}${state.cloudNotice ? ' ' + escHtml(state.cloudNotice) : ''}</span>${retry}${dismiss}</div>`;
+      return `<div class="hx-cloud-card lg-float-card" role="status"><span class="hx-cloud-dot-inline" aria-hidden="true"></span><span class="hx-cloud-text">${escHtml(cloudStatusText())}${state.cloudNotice ? ' ' + escHtml(state.cloudNotice) : ''}</span>${retry}${dismiss}</div>`;
     }
     async function retryCloudSave() {
       if (window.HXCloud && window.HXCloud.cloud.retrySave) {
@@ -1287,9 +1297,12 @@
         : acc && acc.profile && acc.profile.photo ? `<img src="${escHtml(acc.profile.photo)}" alt="" />`
         : acc ? `<span class="hx-avatar-initials">${escHtml(acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX')}</span>`
         : ic('user', 'w-4 h-4');
+      const cloudIssue = cloudHasIssue();
       return `<span class="hx-profile-wrap">
         <button type="button" data-hx-profile class="${btnClass || 'hx-avatar'} hx-profile-avatar"
-          title="Cuenta" aria-label="Cuenta">${inner}</button>
+          title="${cloudIssue ? 'Cuenta · aviso de guardado en la nube' : 'Cuenta'}"
+          aria-label="${cloudIssue ? 'Cuenta, hay un aviso de guardado en la nube' : 'Cuenta'}">${inner}</button>
+        ${cloudIssue ? '<span class="hx-cloud-dot" aria-hidden="true"></span>' : ''}
       </span>`;
     }
     function boardingPointsListHtml(points, opts) {
@@ -7666,7 +7679,6 @@
         <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
           ${liveStatusHtml()}
-          ${state.cloudStatus === 'error-guardado' || navigator.onLine === false ? cloudStatusHtml() : ''}
           ${(() => {
             const t = myActiveTrip();
             if (!t) return state.tripNotice && hasSession
@@ -8383,6 +8395,12 @@
       try {
         let account = await cloud.loadAccount(user.uid);
         const pending = state.pendingAuth || {};
+        // Escritura al iniciar solo si hay algo nuevo que subir (cuenta
+        // nueva, migración o datos del registro). Antes cada arranque
+        // reescribía la cuenta y encolaba todas las cuentas del admin;
+        // cualquier documento rechazado disparaba «No se pudo guardar
+        // en la nube» al entrar, sin que el usuario hubiera hecho nada.
+        let needsCloudSave = !account._existsInCloud;
         if (!account._existsInCloud) {
           account.name = pending.name || user.displayName || account.name || '';
           account.email = (user.email || '').toLowerCase();
@@ -8393,7 +8411,7 @@
             account.marketingOptIn = !!pending.marketingOptIn;
           }
         }
-        if (!account.email) account.email = (user.email || '').toLowerCase();
+        if (!account.email && user.email) { account.email = user.email.toLowerCase(); needsCloudSave = true; }
         // Migración: cuenta local de este dispositivo con el mismo correo
         // (o la de la sesión local) se fusiona sin duplicar ni perder fotos.
         const local = window.HXCloud.findLocalToMigrate(state.partnerRegistry, user.uid, account.email);
@@ -8404,6 +8422,7 @@
           account = prepared.account;
           downgraded = prepared.downgraded;
           account.migratedFromLocalId = local.id;
+          needsCloudSave = true;
           local.migratedToUid = user.uid;
           if (downgraded.length) {
             state.cloudNotice = 'Tus datos locales se subieron a la nube. Lo que estaba activo quedó en revisión para que One By Pro lo reactive una vez.';
@@ -8411,9 +8430,10 @@
             state.cloudNotice = 'Tus datos de este dispositivo se subieron a la nube.';
           }
         }
-        if (pending.isRegister && state.guestPhoto && !account.profile.photo) account.profile.photo = state.guestPhoto;
+        if (pending.isRegister && state.guestPhoto && !account.profile.photo) { account.profile.photo = state.guestPhoto; needsCloudSave = true; }
         if (pending.isRegister && state.profileAllergies.length && !account.profile.allergies.length) {
           account.profile.allergies = state.profileAllergies.slice();
+          needsCloudSave = true;
         }
         upsertAccount(account);
         syncIssuedIntoRegistry(user.uid, account._issuedPasses);
@@ -8434,10 +8454,13 @@
         if (isAdmin && cloud.loadFunnelEvents) {
           state.funnelCloudEvents = await cloud.loadFunnelEvents(500);
         }
-        // Primera escritura (crea documentos / sube migración).
-        await cloud.saveAccount(account, { allyIsNew: !account._existsInCloud, migratedFromLocalId: account.migratedFromLocalId });
-        account._existsInCloud = true;
-        savePartnerRegistry();
+        // Primera escritura solo cuando crea documentos o sube migración
+        // o datos del registro; un arranque normal no escribe nada.
+        if (needsCloudSave) {
+          await cloud.saveAccount(account, { allyIsNew: !account._existsInCloud, migratedFromLocalId: account.migratedFromLocalId });
+          account._existsInCloud = true;
+        }
+        savePartnerRegistry({ localOnly: true });
         state.cloudStatus = 'guardado';
         setupTripSubscriptions(account);
       } catch (_) {
