@@ -51,8 +51,8 @@ test('panel de análisis: filas reales o «Por conectar», sin cifras inventadas
 });
 
 test('assets de Hype View registrados y versión alineada', () => {
-  assert.match(index, /hype-view-config\.js\?v=20261225b/);
-  assert.match(index, /hype-view\.js\?v=20261225b/);
+  assert.match(index, /hype-view-config\.js\?v=20261226a/);
+  assert.match(index, /hype-view\.js\?v=20261226a/);
   const versions = [...index.matchAll(/\?v=([0-9a-z]+)/g)].map(m => m[1]);
   assert.ok(versions.length >= 12);
   assert.strictEqual(new Set(versions).size, 1, 'una sola versión de assets');

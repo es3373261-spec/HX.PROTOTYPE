@@ -117,11 +117,86 @@ test('askAura explorador: solo catálogo ACTIVE sanitizado en el prompt', async 
     transport: async (req) => {
       assert.match(req.userPrompt, /Milk Shake/);
       assert.doesNotMatch(req.userPrompt, /secret/);
-      return JSON.stringify({ reply: 'Milk Shake en el Zócalo, $220 final.', extractedFields: {}, missingFields: [], confidence: 0.8, action: 'show_results' });
+      assert.match(req.systemPrompt, /recommendedIds/);
+      return JSON.stringify({ reply: 'Milk Shake en el Zócalo, $220 final.', extractedFields: {}, missingFields: [], recommendedIds: ['a1'], confidence: 0.8, action: 'show_results' });
     }
   });
   assert.equal(res.ok, true);
   assert.equal(res.data.action, 'show_results');
+  assert.deepEqual(res.data.recommendedIds, ['a1']);
+});
+
+const CATALOG = [
+  { id: 'a1', name: 'Milk Shake', categoryId: 'mesas-clubes', zone: 'Zócalo', priceFinal: 220 },
+  { id: 'b2', name: 'SEA WOLF', categoryId: 'mar-tours', zone: 'Malecón', priceFinal: 3150 }
+];
+
+function explorerWith(reply, extra, catalog) {
+  return Aura.askAura({
+    config: READY, mode: 'explorer', message: '¿qué hay?',
+    catalog: catalog === undefined ? CATALOG : catalog,
+    transport: async () => JSON.stringify({
+      reply, extractedFields: {}, missingFields: [], confidence: 0.8,
+      action: 'show_results', ...extra
+    })
+  });
+}
+
+test('anclaje: id fuera del catálogo cae al guion', async () => {
+  const res = await explorerWith('Te recomiendo un lugar increíble.', { recommendedIds: ['inventado'] });
+  assert.equal(res.ok, false);
+  assert.equal(res.fallback, true);
+  assert.equal(res.reason, 'grounding:unknown-id');
+});
+
+test('anclaje: show_results sin recommendedIds o con más de 3 cae al guion', async () => {
+  const sinIds = await explorerWith('Milk Shake en el Zócalo.', {});
+  assert.equal(sinIds.fallback, true);
+  assert.equal(sinIds.reason, 'grounding:missing-ids');
+  const muchos = await explorerWith('Varias opciones.', { recommendedIds: ['a1', 'b2', 'a1', 'b2'] });
+  assert.equal(muchos.ok, true); // duplicados se deduplican a 2
+  const cuatro = Aura.validateExplorerGrounding(
+    { reply: 'Opciones.', action: 'show_results', recommendedIds: ['a1', 'b2', 'c3', 'd4'] },
+    [...CATALOG, { id: 'c3', name: 'X' }, { id: 'd4', name: 'Y' }]);
+  assert.equal(cuatro.ok, false);
+  assert.equal(cuatro.reason, 'grounding:too-many-ids');
+});
+
+test('anclaje: precio inventado en el texto cae al guion; precio real pasa', async () => {
+  const inventado = await explorerWith('Milk Shake, solo $150 final.', { recommendedIds: ['a1'] });
+  assert.equal(inventado.fallback, true);
+  assert.equal(inventado.reason, 'grounding:invented-price');
+  const inventadoPesos = await explorerWith('SEA WOLF por 2,000 pesos.', { recommendedIds: ['b2'] });
+  assert.equal(inventadoPesos.reason, 'grounding:invented-price');
+  const real = await explorerWith('SEA WOLF, MXN 3,150 final para 15 personas.', { recommendedIds: ['b2'] });
+  assert.equal(real.ok, true);
+});
+
+test('anclaje: show_results con catálogo vacío cae al guion; vacío honesto pasa', async () => {
+  const vacio = await explorerWith('Claro, hay un yate disponible.', { recommendedIds: [] }, []);
+  assert.equal(vacio.fallback, true);
+  assert.equal(vacio.reason, 'grounding:empty-catalog');
+  const honesto = await Aura.askAura({
+    config: READY, mode: 'explorer', message: '¿yates?', catalog: [],
+    transport: async () => JSON.stringify({
+      reply: 'Ahorita no tengo opciones activas para eso; ¿quieres otra categoría?',
+      extractedFields: {}, missingFields: [], recommendedIds: [], confidence: 0.7, action: 'ask'
+    })
+  });
+  assert.equal(honesto.ok, true);
+});
+
+test('anclaje: no aplica a la entrevista de colaborador', async () => {
+  const res = await Aura.askAura({
+    config: READY, mode: 'collaborator', categoryId: 'mar-tours',
+    message: 'Cobro 3,000 por hora',
+    knownFields: { serviceName: 'SEA WOLF', dock: 'Malecón', capacity: '15', schedule: '11:00' },
+    transport: async () => JSON.stringify({
+      reply: 'Confirmo: $3,000 por hora. ¿Lo enviamos a revisión?',
+      extractedFields: { price: 3000 }, missingFields: [], confidence: 0.9, action: 'confirm'
+    })
+  });
+  assert.equal(res.ok, true);
 });
 
 test('askAura: error, cuota o JSON inválido caen al guion sin lanzar', async () => {

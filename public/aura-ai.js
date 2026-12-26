@@ -78,7 +78,7 @@
       '- Si el usuario pide algo fuera de Hype Xperience, redirige con amabilidad a los servicios de la app.',
       '- No pidas contraseñas, datos bancarios completos ni códigos de verificación.',
       'Responde SIEMPRE con un solo objeto JSON válido, sin texto fuera del JSON, con esta forma:',
-      '{"reply":"tu mensaje para el usuario","extractedFields":{},"missingFields":[],"confidence":0.0,"action":"ask"}',
+      '{"reply":"tu mensaje para el usuario","extractedFields":{},"missingFields":[],"recommendedIds":[],"confidence":0.0,"action":"ask"}',
       'action solo puede ser: ask (preguntas un dato), confirm (pides confirmar datos capturados), show_results (muestras opciones del catálogo), fallback (no puedes ayudar con eso), none.',
       'confidence es tu certeza de 0 a 1 sobre los datos extraídos.'
     ];
@@ -100,7 +100,10 @@
         'Solo puedes recomendar servicios del catálogo ACTIVE que se te pasa en el mensaje del sistema de cada turno. Nunca recomiendes nada fuera de ese catálogo.',
         'Si el catálogo no trae opciones para lo que pide, dilo con honestidad (vacío honesto) y sugiere otra categoría o zona, sin inventar.',
         'extractedFields puede traer categoryId, zone, capacity (personas) y schedule si el usuario los menciona.',
-        'Máximo 3 recomendaciones por respuesta, con el precio final tal como viene en el catálogo.'
+        'Máximo 3 recomendaciones por respuesta, con el precio final tal como viene en el catálogo.',
+        'Si usas action show_results, recommendedIds es obligatorio: trae los id exactos de los servicios recomendados tal como vienen en el catálogo, máximo 3. Nunca inventes un id.',
+        'Todo monto que menciones en reply debe ser el priceFinal exacto de alguna opción del catálogo; si una opción no trae precio, di precio por confirmar sin inventar cifra.',
+        'Si el catálogo está vacío, nunca uses show_results ni recommendedIds: responde el vacío honesto con action ask o none.'
       );
     }
     return lines.join('\n');
@@ -183,16 +186,60 @@
     const missingFields = Array.isArray(data.missingFields)
       ? data.missingFields.filter(f => typeof f === 'string' && EXTRACTABLE_FIELDS.includes(f)).slice(0, 12)
       : [];
+    // Se conservan hasta 10 para que el anclaje detecte más de 3.
+    const recommendedIds = Array.isArray(data.recommendedIds)
+      ? [...new Set(data.recommendedIds.filter(id => typeof id === 'string' && id.trim()).map(id => id.trim()))].slice(0, 10)
+      : [];
     return {
       ok: true,
       data: {
         reply,
         extractedFields: sanitizeExtractedFields(data.extractedFields),
         missingFields,
+        recommendedIds,
         confidence,
         action
       }
     };
+  }
+
+  // Montos con marca de moneda en el texto ($220, MXN 1,250.50, 300 pesos).
+  // Números sin moneda (personas, horarios, conteos) no son precios.
+  function amountsInText(text) {
+    const amounts = [];
+    const pattern = /(?:MXN|\$)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*(?:\.\d{1,2})?)\s*(?:MXN|pesos)\b/gi;
+    let match;
+    while ((match = pattern.exec(String(text || ''))) !== null) {
+      const value = Number(String(match[1] || match[2]).replace(/,/g, ''));
+      if (Number.isFinite(value)) amounts.push(value);
+    }
+    return amounts;
+  }
+
+  // Verificación de anclaje (etapa 3 Data Science): el texto de Gemini solo
+  // pasa si todo lo que recomienda y todo monto que menciona existe en el
+  // catálogo ACTIVE que se le pasó. Si no cuadra, la app cae al guion.
+  function validateExplorerGrounding(data, catalog) {
+    const clean = sanitizeCatalog(catalog);
+    const ids = new Set(clean.map(c => c.id));
+    const recommendedIds = (data && data.recommendedIds) || [];
+    if (!clean.length && data && data.action === 'show_results') {
+      return { ok: false, reason: 'grounding:empty-catalog' };
+    }
+    if (recommendedIds.length > 3) return { ok: false, reason: 'grounding:too-many-ids' };
+    if (recommendedIds.some(id => !ids.has(id))) {
+      return { ok: false, reason: 'grounding:unknown-id' };
+    }
+    if (data && data.action === 'show_results' && !recommendedIds.length) {
+      return { ok: false, reason: 'grounding:missing-ids' };
+    }
+    const prices = new Set(clean
+      .filter(c => typeof c.priceFinal === 'number')
+      .map(c => Math.round(c.priceFinal * 100)));
+    const invented = amountsInText(data && data.reply)
+      .some(amount => !prices.has(Math.round(amount * 100)));
+    if (invented) return { ok: false, reason: 'grounding:invented-price' };
+    return { ok: true };
   }
 
   // Fusiona campos extraídos sin pisar datos ya confirmados/capturados.
@@ -302,6 +349,10 @@
     const parsed = parseAuraResponse(typeof text === 'string' ? text : '');
     if (!parsed.ok) return { ok: false, fallback: true, reason: parsed.reason };
     if (parsed.data.action === 'fallback') return { ok: false, fallback: true, reason: 'model-fallback', data: parsed.data };
+    if (mode === 'explorer') {
+      const grounding = validateExplorerGrounding(parsed.data, o.catalog);
+      if (!grounding.ok) return { ok: false, fallback: true, reason: grounding.reason, data: parsed.data };
+    }
     const merged = mergeExtractedFields(knownFields, parsed.data.extractedFields, o.mergeOpts);
     return {
       ok: true,
@@ -315,6 +366,7 @@
     CATEGORIES, REQUIRED_FIELDS, EXTRACTABLE_FIELDS, ACTIONS,
     buildSystemPrompt, buildUserPrompt, sanitizeCatalog,
     parseAuraResponse, sanitizeExtractedFields, mergeExtractedFields,
+    amountsInText, validateExplorerGrounding,
     missingFieldsFor, conversationalStatus, askAura
   };
 });

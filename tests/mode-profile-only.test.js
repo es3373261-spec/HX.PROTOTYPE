@@ -63,6 +63,6 @@ test('cambiar modo: avatar lleva a Cuenta, salir cierra menú y opciones son rea
   assert.doesNotMatch(button, /chevDown|ic\('swap'|↑|↓|⌄/);
   assert.match(css, /\.hx-mode-switch-btn \{[\s\S]*min-height: 44px/);
   assert.match(css, /\.hx-account-topbar \.hx-profile-menu\.hx-mode-menu \{[\s\S]*position: relative/);
-  assert.match(index, /app\.js\?v=20261225b/);
-  assert.match(index, /styles\.css\?v=20261225b/);
+  assert.match(index, /app\.js\?v=20261226a/);
+  assert.match(index, /styles\.css\?v=20261226a/);
 });
