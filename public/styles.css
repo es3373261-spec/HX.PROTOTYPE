@@ -1750,3 +1750,17 @@ button,
   .hx-hype-view { animation:none !important; }
   .hx-face-indicator button { transition:none !important; }
 }
+
+/* Cuenta reordenada (Pedro 2026-12-27): aviso de reserva legible
+   completo en dos líneas, cámara circular sin deformar y espacio
+   inferior para que la barra no tape el último contenido. */
+.hx-notice-wrap { border-radius: 24px; }
+.hx-notice-wrap .hx-notice-text {
+  white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35;
+}
+.hx-notice-btn { min-height: 44px; padding: 10px 14px; }
+.hx-notice-x { width: 44px; height: 44px; min-height: 44px; flex: 0 0 44px; }
+.hx-account-avatar-wrap .cam-badge {
+  width: 36px; height: 36px; min-height: 36px; aspect-ratio: 1; flex: none;
+}
+.hx-account-screen { padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }

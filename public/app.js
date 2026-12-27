@@ -1393,7 +1393,7 @@
         ] };
       }
       if (!acc) {
-        return { active: 'explorar', items: [
+        return { active: state.screen === 'account' ? 'cuenta' : 'explorar', items: [
           { id: 'explorer:explorar', icon: 'pin', label: 'Explorar', activeId: 'explorar' },
           { id: 'explorer:servicios', icon: 'grid', label: 'Servicios', activeId: 'servicios' },
           { id: 'explorer:wallet', icon: 'wallet', label: 'Wallet', activeId: 'wallet' }
@@ -1405,7 +1405,8 @@
       else if (state.walletOpen) active = 'wallet';
       else if (state.quickTaxiSheet) active = 'taxi';
       else if (state.hxDrawerOpen) active = 'servicios';
-      if (active === 'cuenta' || active === 'taxi') active = 'explorar';
+      // Cuenta y Taxi no tienen destino en la barra: ningún destino se
+      // marca activo (antes se fingía Explorar estando en Cuenta).
       return { active, items: [
         { id: 'explorer:explorar', icon: 'pin', label: 'Explorar', activeId: 'explorar' },
         { id: 'explorer:servicios', icon: 'grid', label: 'Servicios', activeId: 'servicios' },
@@ -2096,7 +2097,7 @@
           ? 'Recibe solicitudes y cambios de estado en este dispositivo.'
           : 'Actívalas solo si quieres avisos de reservas, viajes y cambios de estado en este dispositivo.'}</div>
         ${state.notificationNotice ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.notificationNotice)}</div>` : ''}
-        <button type="button" data-enable-notifications class="w-full py-3 rounded-full lg-pill-active font-bold">Activar notificaciones</button>
+        <button type="button" data-enable-notifications class="w-full py-3 rounded-full lg-fab font-bold">Activar notificaciones</button>
       </div>`;
     }
     function liveStatusHtml() {
@@ -2122,7 +2123,7 @@
       if (live && live.kind === 'reserva') {
         const pass = live.pass;
         if (state.liveDismissedFolio === pass.folio) return '';
-        return `<div class="hx-live-compact lg-float-island" role="status">
+        return `<div class="hx-live-compact hx-notice-wrap lg-float-island" role="status">
           <span class="hx-notice-text"><strong>${escHtml(pass.name)}</strong> · ${escHtml(F.passStatusLabel(pass))} · ${escHtml(pass.folio)}</span>
           <button type="button" data-live-open="wallet" class="hx-notice-btn lg-pill-active">Ver pase</button>
           <button type="button" data-live-dismiss="${escHtml(pass.folio)}" class="hx-notice-x lg-fab" aria-label="Ocultar aviso">×</button>
@@ -2140,7 +2141,7 @@
       return `<div class="lg-float-card rounded-3xl p-4 space-y-3">
         <div class="font-bold">Favoritos</div>
         ${cards.length ? cards.map(c => svcCardHtml(c, 'explorer')).join('')
-          : `<div class="hx-empty-action"><strong>Sin favoritos todavía</strong><span>Guarda servicios activos para encontrarlos rápido.</span><button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Explorar servicios</button></div>`}
+          : `<div class="hx-empty-action"><strong>Sin favoritos todavía</strong><span>Guarda servicios activos para encontrarlos rápido.</span><button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-fab font-bold">Explorar servicios</button></div>`}
       </div>`;
     }
     function repeatHtml(acc) {
@@ -2149,10 +2150,10 @@
         <div class="font-bold">Reservar otra vez</div>
         ${rows.length ? rows.map(r => `<div class="lg-fab rounded-2xl p-3 space-y-2">
             <div class="font-bold">${escHtml(r.card.name)}</div>
-            <div class="lg-muted">${escHtml(r.card.type)} · ${escHtml(r.card.zone || r.card.categoryTitle)} · ${r.passCount} reserva(s) anterior(es)</div>
-            <button type="button" data-repeat-card="${escHtml(r.card.id)}" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Reservar otra vez</button>
+            <div class="lg-muted">${escHtml(r.card.type)} · ${escHtml(r.card.zone || r.card.categoryTitle)} · ${r.passCount} ${r.passCount === 1 ? 'reserva anterior' : 'reservas anteriores'}</div>
+            <button type="button" data-repeat-card="${escHtml(r.card.id)}" class="w-full py-2.5 rounded-full lg-fab font-bold">Reservar otra vez</button>
           </div>`).join('')
-          : `<div class="hx-empty-action"><strong>Sin repeticiones disponibles</strong><span>Cuando reserves un servicio que siga activo, podrás repetirlo desde aquí.</span><button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Explorar servicios</button></div>`}
+          : `<div class="hx-empty-action"><strong>Sin repeticiones disponibles</strong><span>Cuando reserves un servicio que siga activo, podrás repetirlo desde aquí.</span><button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-fab font-bold">Explorar servicios</button></div>`}
       </div>`;
     }
     function progressHtml(acc) {
@@ -3273,9 +3274,8 @@
               </div>
               <div class="flex items-center gap-3">
                 <div class="font-bold flex-1">Apariencia</div>
-                <button id="theme-toggle-btn" class="px-4 py-2 rounded-full lg-pill-active font-bold" aria-label="Cambiar apariencia">${state.glassTheme === 'day' ? 'Claro' : 'Oscuro'}</button>
+                <button id="theme-toggle-btn" class="px-4 py-2 rounded-full lg-fab font-bold" aria-label="Cambiar apariencia">${state.glassTheme === 'day' ? 'Claro' : 'Oscuro'}</button>
               </div>
-              ${photo ? `<button id="profile-photo-remove" class="px-3.5 py-2 rounded-full lg-fab font-bold">Quitar foto</button>` : ''}
               ${acc ? `
                 <button id="profile-toggle" class="w-full py-3 rounded-full lg-pill-active font-bold" aria-expanded="${state.profileOpen}">${state.profileOpen ? 'Ocultar mi perfil' : 'Ver mi perfil'}</button>
               ` : `
@@ -3299,6 +3299,7 @@
                   ${pickerButton('date', 'profile-birthday', acc.profile.birthday, 'Selecciona tu cumpleaños')}</label>
                 <label class="block space-y-1"><span class="font-semibold">Correo electrónico</span>
                   <input id="profile-email" type="email" value="${escHtml(acc.email)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="email" /></label>
+                ${photo ? `<div class="flex items-center gap-3"><span class="font-semibold flex-1">Foto de perfil</span><button id="profile-photo-remove" class="px-3.5 py-2 rounded-full lg-fab font-bold">Quitar foto</button></div>` : ''}
                 <label class="block space-y-1"><span class="font-semibold">Número de teléfono</span>
                   <input id="profile-phone" type="tel" value="${escHtml(acc.profile.phone || acc.whatsapp || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="tel" /></label>
               </div>
@@ -3319,27 +3320,20 @@
               <div class="lg-muted">Te enviamos un enlace a ${escHtml(state.cloudUser.email)}. Ábrelo para confirmar que el correo es tuyo; sin verificar no puede vincularse acceso staff a este correo.</div>
               <button id="acc-verify-email" class="w-full py-3 rounded-full lg-pill-active font-bold">Reenviar correo de verificación</button>
             </div>` : ''}
-            ${acc ? favoritesHtml(acc) : ''}
-            ${acc ? repeatHtml(acc) : ''}
-            ${acc ? notificationHtml(false) : ''}
-            ${(state.staffMemberships || []).length ? `<div class="lg-float-card rounded-3xl p-4 space-y-2">
-              <div class="font-bold">Mi acceso staff</div>
-              <div class="lg-muted">${escHtml((scanStaffMembership() || blockedStaffMembership() || {}).businessName || 'Equipo Hype')} · ${escHtml(S.roleLabel((scanStaffMembership() || blockedStaffMembership() || {}).role))}</div>
-              <button id="acc-staff-mode" class="hx-staff-action w-full py-3 rounded-full lg-pill-active font-bold">Entrar a mi espacio staff</button>
-            </div>` : `<div class="lg-float-card rounded-3xl p-4 space-y-2">
-              <div class="font-bold">¿Te invitaron como staff?</div>
-              <div class="lg-muted">Abre el enlace del dueño o escribe tu código corto para vincularlo a tu cuenta.</div>
-              <button id="acc-staff-code" class="hx-staff-action w-full py-3 rounded-full lg-fab font-bold">Tengo un código de staff</button>
-            </div>`}
+            ${acc ? `
+            <div class="space-y-1.5">
+              <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Actividad</div>
+              ${favoritesHtml(acc)}
+              ${repeatHtml(acc)}
+            </div>` : ''}
             ${acc && hasDriverAccess(acc) ? `<div class="lg-float-card rounded-3xl p-4 space-y-2">
               <div class="font-bold">Modo conductor</div>
               <div class="lg-muted">Tu unidad, documentos, pagos, calificación, viajes y ganancias propias.</div>
-              <button id="acc-driver-mode" class="w-full py-3 rounded-full lg-pill-active font-bold">Modo conductor · Mis datos</button>
+              <button id="acc-driver-mode" class="w-full py-3 rounded-full lg-fab font-bold">Modo conductor · Mis datos</button>
             </div>` : ''}
-            ${acc ? '<button id="acc-logout" class="w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>' : ''}
-
             <div class="space-y-1.5">
               <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Preferencias</div>
+              ${acc ? notificationHtml(false) : ''}
               <div class="lg-float-card rounded-3xl p-4 space-y-3">
                 <div>
                   <div class="font-bold">Alergias alimentarias</div>
@@ -3361,14 +3355,24 @@
               </div>
             </div>
 
+            ${(state.staffMemberships || []).length ? `<div class="lg-float-card rounded-3xl p-3.5 flex items-center gap-3">
+              <div class="flex-1 min-w-0"><div class="font-bold">Mi acceso staff</div>
+              <div class="lg-muted">${escHtml((scanStaffMembership() || blockedStaffMembership() || {}).businessName || 'Equipo Hype')} · ${escHtml(S.roleLabel((scanStaffMembership() || blockedStaffMembership() || {}).role))}</div></div>
+              <button id="acc-staff-mode" class="hx-staff-action px-4 py-2.5 rounded-full lg-fab font-bold shrink-0">Entrar</button>
+            </div>` : `<div class="lg-float-card rounded-3xl p-3.5 flex items-center gap-3">
+              <div class="flex-1 min-w-0"><div class="font-bold">¿Te invitaron como staff?</div>
+              <div class="lg-muted">Abre el enlace del dueño o escribe tu código corto para vincularlo a tu cuenta.</div></div>
+              <button id="acc-staff-code" class="hx-staff-action px-4 py-2.5 rounded-full lg-fab font-bold shrink-0">Tengo un código</button>
+            </div>`}
             ${(state.cloudIsAdmin || isCollab) ? '' : `
             <div class="lg-float-card rounded-3xl p-4 flex items-center gap-3">
               <div class="flex-1 min-w-0">
                 <div class="font-bold">¿Ofreces un servicio?</div>
                 <div class="lg-muted">Únete como colaborador con la misma cuenta. Aura te entrevista después de registrarte.</div>
               </div>
-              <button id="acc-collab-cta" class="px-4 py-2.5 rounded-full lg-pill-active font-bold shrink-0">Quiero colaborar</button>
+              <button id="acc-collab-cta" class="px-4 py-2.5 rounded-full lg-fab font-bold shrink-0">Quiero colaborar</button>
             </div>`}
+            ${acc ? '<button id="acc-logout" class="w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>' : ''}
           </div>
         `;
 
@@ -7520,7 +7524,7 @@
              : `<div class="hx-empty-action">
                   <strong>${state.walletTab === 'historial' ? 'Sin pases en historial' : 'Sin pases todavía'}</strong>
                   <span>Reserva un servicio activo y tu pase con QR se agregará aquí en automático.</span>
-                  <button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-pill-active font-bold">Explorar servicios</button>
+                  <button type="button" data-open-services class="py-2.5 px-4 rounded-full lg-fab font-bold">Explorar servicios</button>
                 </div>`}
            ${state.walletTab === 'historial' && acc ? favoritesHtml(acc) + repeatHtml(acc) : ''}`;
       return `
