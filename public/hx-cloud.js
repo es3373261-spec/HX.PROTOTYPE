@@ -591,8 +591,30 @@
     enabled: false, auth: null, db: null, user: null, isAdmin: false, config: null,
     status: 'local', listeners: [], saveTimer: null, pendingSave: null,
     lastSaveGetter: null, scriptPromises: {},
+    // Error de lectura en vivo (etapa 4, 2026-12-27): una escucha
+    // rechazada por Firestore ya no se traga en silencio. readStatus es
+    // 'error-lectura' mientras alguna escucha esté caída y vuelve a 'ok'
+    // solo cuando llega la primera lectura buena de esa escucha.
+    readStatus: 'ok', readErrors: {}, readListeners: [],
     setStatus(s) { this.status = s; this.listeners.forEach(fn => { try { fn(s); } catch (_) {} }); },
     onStatus(fn) { this.listeners.push(fn); },
+    onReadStatus(fn) { this.readListeners.push(fn); },
+    setReadError(key, failed) {
+      if (failed) this.readErrors[key] = true; else delete this.readErrors[key];
+      const next = Object.keys(this.readErrors).length ? 'error-lectura' : 'ok';
+      if (next === this.readStatus) return;
+      this.readStatus = next;
+      this.readListeners.forEach(fn => { try { fn(next); } catch (_) {} });
+    },
+    // Envuelve onSnapshot: éxito limpia el error de esa escucha, rechazo
+    // lo marca. Al desuscribir se limpia (cuenta nueva / reintento).
+    watch(key, query, onSnap) {
+      const unsub = query.onSnapshot((snap) => {
+        this.setReadError(key, false);
+        onSnap(snap);
+      }, () => { this.setReadError(key, true); });
+      return () => { this.setReadError(key, false); try { unsub(); } catch (_) {} };
+    },
     init(config) {
       if (!config || typeof window === 'undefined' || !window.firebase) {
         this.enabled = false; this.setStatus('local'); return false;
@@ -1111,13 +1133,12 @@
     },
     subscribeDriverLocations(onChange) {
       if (!this.enabled) return () => {};
-      return this.db.collection('driverLocations')
-        .where('publicVisible', '==', true)
-        .onSnapshot((snap) => {
+      return this.watch('driverLocations', this.db.collection('driverLocations')
+        .where('publicVisible', '==', true), (snap) => {
           const rows = [];
           snap.forEach(doc => rows.push({ id: doc.id, ...doc.data() }));
           onChange(rows);
-        }, () => {});
+        });
     },
 
 
@@ -1132,11 +1153,10 @@
     },
     subscribeMyTrips(onChange) {
       if (!this.enabled || !this.user) return () => {};
-      return this.db.collection('trips').where('explorerUid', '==', this.user.uid)
-        .onSnapshot((snap) => {
+      return this.watch('myTrips', this.db.collection('trips').where('explorerUid', '==', this.user.uid), (snap) => {
           const rows = []; snap.forEach(d => rows.push({ id: d.id, ...d.data() }));
           onChange(rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
-        }, () => {});
+        });
     },
     subscribeDriverTrips(serviceType, onChange) {
       if (!this.enabled || !this.user) return () => {};
@@ -1147,10 +1167,10 @@
         for (const rows of Object.values(buckets)) for (const r of rows) byId.set(r.id, r);
         onChange([...byId.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
       };
-      const sub = (key, query) => query.onSnapshot((snap) => {
+      const sub = (key, query) => this.watch('driverTrips-' + key, query, (snap) => {
         const rows = []; snap.forEach(d => rows.push({ id: d.id, ...d.data() }));
         buckets[key] = rows; emit();
-      }, () => {});
+      });
       const unsubs = [
         sub('open', this.db.collection('trips')
           .where('status', '==', 'SOLICITADO').where('serviceType', '==', serviceType)
@@ -1163,19 +1183,17 @@
     },
     subscribeMyPasses(onChange) {
       if (!this.enabled || !this.user) return () => {};
-      return this.db.collection('passes').where('explorerUid', '==', this.user.uid)
-        .onSnapshot((snap) => {
+      return this.watch('myPasses', this.db.collection('passes').where('explorerUid', '==', this.user.uid), (snap) => {
           const rows = []; snap.forEach(d => rows.push(d.data()));
           onChange(rows);
-        }, () => {});
+        });
     },
     subscribeIssuedPasses(onChange) {
       if (!this.enabled || !this.user) return () => {};
-      return this.db.collection('passes').where('ownerId', '==', this.user.uid)
-        .onSnapshot((snap) => {
+      return this.watch('issuedPasses', this.db.collection('passes').where('ownerId', '==', this.user.uid), (snap) => {
           const rows = []; snap.forEach(d => rows.push(d.data()));
           onChange(rows);
-        }, () => {});
+        });
     },
     async decideReservation(folio, decision, reason) {
       if (!this.enabled || !this.user || !folio) return { ok: false, reason: 'local' };

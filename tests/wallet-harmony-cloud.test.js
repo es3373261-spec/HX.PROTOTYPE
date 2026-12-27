@@ -10,7 +10,7 @@ test('nube: nada invasivo sobre Explorar al iniciar, punto discreto en avatar', 
   const explore = app.slice(app.indexOf('uiLayer.innerHTML = `'), app.indexOf('syncMap(mapCanvas);'));
   assert.doesNotMatch(explore, /cloudStatusHtml\(\)/);
   assert.match(app, /class="hx-cloud-dot"/);
-  assert.match(app, /aviso de guardado en la nube/);
+  assert.match(app, /aviso de la nube/);
   assert.match(styles, /\.hx-cloud-dot \{[^}]*position:absolute;/s);
 });
 
@@ -52,5 +52,5 @@ test('wallet: armonía monocromática, AMOLED en oscuro y claro coherente', () =
 test('assets alineados en una sola versión', () => {
   const versions = [...index.matchAll(/\?v=([0-9a-z]+)/g)].map(m => m[1]);
   assert.ok(versions.length > 5);
-  assert.deepEqual([...new Set(versions)], ['20261226b']);
+  assert.deepEqual([...new Set(versions)], ['20261227a']);
 });

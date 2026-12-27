@@ -265,6 +265,7 @@
       if (!state.cloudEnabled) return 'Modo local: tus cambios viven en este dispositivo. Falta conectar Firebase para verlos en cualquier lugar.';
       if (!state.cloudUser) return 'Nube activa: inicia sesión y tus cambios se conservan en cualquier dispositivo.';
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return F.connectionLabel('sin-senal');
+      if (state.cloudReadStatus === 'error-lectura') return F.connectionLabel('error-lectura');
       return F.connectionLabel(state.cloudStatus);
     }
     // Aviso de nube (Pedro 2026-12-26): nunca como tarjeta sobre el mapa
@@ -274,22 +275,32 @@
     // el guardado se confirme, aunque la tarjeta se oculte en la sesión.
     function cloudHasIssue() {
       return state.cloudStatus === 'error-guardado'
+        || state.cloudReadStatus === 'error-lectura'
         || (typeof navigator !== 'undefined' && navigator.onLine === false);
     }
     function cloudStatusHtml() {
       const isError = cloudHasIssue();
       if (!isError && !state.cloudNotice) return '';
       if (isError && state.cloudBannerDismissed) return '';
-      const retry = state.cloudStatus === 'error-guardado'
+      const retry = (state.cloudStatus === 'error-guardado' || state.cloudReadStatus === 'error-lectura')
         ? '<button type="button" data-cloud-retry class="hx-notice-btn lg-pill-active">Reintentar</button>' : '';
       const dismiss = isError
         ? '<button type="button" data-cloud-dismiss class="hx-notice-x lg-fab" aria-label="Ocultar aviso">×</button>' : '';
       return `<div class="hx-cloud-card lg-float-card" role="status"><span class="hx-cloud-dot-inline" aria-hidden="true"></span><span class="hx-cloud-text">${escHtml(cloudStatusText())}${state.cloudNotice ? ' ' + escHtml(state.cloudNotice) : ''}</span>${retry}${dismiss}</div>`;
     }
     async function retryCloudSave() {
-      if (window.HXCloud && window.HXCloud.cloud.retrySave) {
+      if (state.cloudStatus === 'error-guardado' && window.HXCloud && window.HXCloud.cloud.retrySave) {
         const res = await window.HXCloud.cloud.retrySave();
         state.cloudStatus = res.ok ? 'guardado' : (navigator.onLine === false ? 'sin-senal' : 'error-guardado');
+      }
+      // Error de lectura: Reintentar vuelve a suscribir las escuchas en
+      // vivo. El aviso se limpia solo cuando llega la primera lectura
+      // buena; si Firestore vuelve a rechazar, el punto regresa.
+      if (state.cloudReadStatus === 'error-lectura') {
+        state.cloudBannerDismissed = false;
+        subscribeDriverLocationsLive();
+        const acc = currentAccount();
+        if (acc) setupTripSubscriptions(acc);
       }
       renderAfterPhone();
     }
@@ -433,6 +444,15 @@
     // Viaje HYPE TAXI en tiempo real: solicitud en nube, notificación al
     // conductor en línea y taxi en camino visible para el explorador.
     let tripUnsubs = [];
+    let driverLocUnsub = null;
+    function subscribeDriverLocationsLive() {
+      if (driverLocUnsub) { try { driverLocUnsub(); } catch (_) {} driverLocUnsub = null; }
+      if (!state.cloudEnabled || !window.HXCloud) return;
+      driverLocUnsub = window.HXCloud.cloud.subscribeDriverLocations((rows) => {
+        state.driverLocations = rows;
+        if (state.screen === 'home') renderAfterPhone();
+      });
+    }
     let knownDriverTripIds = new Set();
     const TRIP_ACTIVE = ['SOLICITADO', 'EN_CAMINO', 'LLEGO', 'EN_VIAJE'];
     function myActiveTrip() {
@@ -610,6 +630,7 @@
       cloudUser: null,
       cloudIsAdmin: false,
       cloudStatus: window.HX_CLOUD_ENABLED ? 'conectando' : 'local',
+      cloudReadStatus: 'ok', // 'error-lectura' si una escucha en vivo es rechazada
       cloudBannerDismissed: false,
       liveDismissedFolio: '',
       cloudReady: false, // true solo tras cargar la nube: sin eso no se sube nada
@@ -1300,8 +1321,8 @@
       const cloudIssue = cloudHasIssue();
       return `<span class="hx-profile-wrap">
         <button type="button" data-hx-profile class="${btnClass || 'hx-avatar'} hx-profile-avatar"
-          title="${cloudIssue ? 'Cuenta · aviso de guardado en la nube' : 'Cuenta'}"
-          aria-label="${cloudIssue ? 'Cuenta, hay un aviso de guardado en la nube' : 'Cuenta'}">${inner}</button>
+          title="${cloudIssue ? 'Cuenta · aviso de la nube' : 'Cuenta'}"
+          aria-label="${cloudIssue ? 'Cuenta, hay un aviso de la nube' : 'Cuenta'}">${inner}</button>
         ${cloudIssue ? '<span class="hx-cloud-dot" aria-hidden="true"></span>' : ''}
       </span>`;
     }
@@ -8509,6 +8530,12 @@
       if (!state.cloudEnabled || !window.HXCloud) return;
       const cloud = window.HXCloud.cloud;
       cloud.onStatus((s) => { state.cloudStatus = navigator.onLine === false ? 'sin-senal' : s; });
+      if (cloud.onReadStatus) cloud.onReadStatus((s) => {
+        const wasError = state.cloudReadStatus === 'error-lectura';
+        state.cloudReadStatus = s;
+        if (s === 'error-lectura' && !wasError) state.cloudBannerDismissed = false;
+        renderAfterPhone();
+      });
       // Catálogo público ACTIVE: el invitado ve negocios reales desde
       // cualquier lugar, sin cuenta.
       cloud.loadPublicCatalog().then((catalog) => {
@@ -8524,10 +8551,7 @@
         state.cloudStatus = navigator.onLine === false ? 'sin-senal' : state.cloudStatus;
       });
       // Conductores en línea en vivo para el mapa (también sin cuenta).
-      cloud.subscribeDriverLocations((rows) => {
-        state.driverLocations = rows;
-        if (state.screen === 'home') renderAfterPhone();
-      });
+      subscribeDriverLocationsLive();
       cloud.onAuth((user, isAdmin) => { handleCloudUser(user, isAdmin); });
     }
 

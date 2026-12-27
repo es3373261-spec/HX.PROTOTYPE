@@ -86,7 +86,8 @@
       guardado: 'Guardado en la nube · disponible en cualquier dispositivo.',
       'sin-senal': 'Sin señal: tus datos quedan guardados en este dispositivo y se sincronizarán al volver la conexión.',
       'sin-conexion': 'Sin señal: tus datos quedan guardados en este dispositivo y se sincronizarán al volver la conexión.',
-      'error-guardado': 'No se pudo guardar en la nube. Tus datos siguen en este dispositivo; toca Reintentar.'
+      'error-guardado': 'No se pudo guardar en la nube. Tus datos siguen en este dispositivo; toca Reintentar.',
+      'error-lectura': 'No se pudo leer la información de la nube. Lo que ves puede estar incompleto; toca Reintentar.'
     }[status] || 'Conectando con la nube…';
   }
 
