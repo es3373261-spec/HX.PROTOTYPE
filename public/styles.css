@@ -1764,3 +1764,17 @@ button,
   width: 36px; height: 36px; min-height: 36px; aspect-ratio: 1; flex: none;
 }
 .hx-account-screen { padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
+
+/* Interruptores de avisos en Cuenta → Preferencias (2026-12-27) */
+.hx-notice-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; min-height: 44px; }
+.hx-switch { width: 56px; height: 44px; min-height: 44px; flex: 0 0 56px; border-radius: 999px;
+  position: relative; background: rgba(120,120,130,.28); border: 1px solid rgba(255,255,255,.14);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: background .18s ease; }
+.hx-switch-knob { position: absolute; top: 50%; left: 5px; width: 30px; height: 30px; border-radius: 50%;
+  background: #f4f4f6; transform: translateY(-50%); transition: left .18s ease; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.hx-switch.is-on { background: rgba(245,245,247,.92); }
+.hx-switch.is-on .hx-switch-knob { left: 19px; background: #111114; }
+html[data-theme="light"] .hx-switch { background: rgba(20,20,28,.14); border-color: rgba(20,20,28,.16); }
+html[data-theme="light"] .hx-switch.is-on { background: #17171c; }
+html[data-theme="light"] .hx-switch.is-on .hx-switch-knob { background: #f4f4f6; }
+@media (prefers-reduced-motion: reduce) { .hx-switch, .hx-switch-knob { transition: none; } }

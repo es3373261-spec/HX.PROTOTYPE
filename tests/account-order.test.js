@@ -14,7 +14,7 @@ const account = app.slice(app.indexOf("if (state.screen === 'account')"),
 test('Cuenta: orden avisos → perfil → Actividad → Preferencias → staff → Cerrar sesión', () => {
   const order = [
     account.indexOf('liveStatusHtml()'),
-    account.indexOf('cloudStatusHtml()'),
+    account.indexOf("cloudStatusHtml('cuenta')"),
     account.indexOf('hx-account-card'),
     account.indexOf('>Actividad</div>'),
     account.indexOf('>Preferencias</div>'),

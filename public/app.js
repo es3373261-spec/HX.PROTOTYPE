@@ -206,6 +206,23 @@
     function saveJson(key, value) {
       try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {}
     }
+    // Avisos en la app (Pedro 2026-12-27): interruptores por tipo en
+    // Cuenta → Preferencias, persistentes en este dispositivo. Los
+    // puntos naranjas no son notificaciones: son el error real de
+    // guardado; apagar «Estado de guardado» quita el punto y la tarjeta
+    // en Explorar/Wallet, pero la tarjeta con Reintentar sigue en Cuenta
+    // para no ocultar un error real.
+    const NOTICE_PREFS_KEY = 'hx_notice_prefs_v1';
+    function noticePrefs() {
+      const raw = loadJson(NOTICE_PREFS_KEY, {});
+      return { reservas: raw.reservas !== false, viajes: raw.viajes !== false,
+        guardado: raw.guardado !== false };
+    }
+    function setNoticePref(key, on) {
+      const prefs = noticePrefs(); prefs[key] = !!on;
+      saveJson(NOTICE_PREFS_KEY, prefs);
+      return prefs;
+    }
     function funnelSessionId() {
       let id = '';
       try { id = localStorage.getItem('hx_funnel_session') || ''; } catch (_) {}
@@ -278,8 +295,10 @@
         || state.cloudReadStatus === 'error-lectura'
         || (typeof navigator !== 'undefined' && navigator.onLine === false);
     }
-    function cloudStatusHtml() {
+    function cloudStatusHtml(context) {
       const isError = cloudHasIssue();
+      // Con «Estado de guardado» apagado no hay tarjeta fuera de Cuenta.
+      if (isError && context !== 'cuenta' && !noticePrefs().guardado) return '';
       if (!isError && !state.cloudNotice) return '';
       if (isError && state.cloudBannerDismissed) return '';
       const retry = (state.cloudStatus === 'error-guardado' || state.cloudReadStatus === 'error-lectura')
@@ -1318,7 +1337,7 @@
         : acc && acc.profile && acc.profile.photo ? `<img src="${escHtml(acc.profile.photo)}" alt="" />`
         : acc ? `<span class="hx-avatar-initials">${escHtml(acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX')}</span>`
         : ic('user', 'w-4 h-4');
-      const cloudIssue = cloudHasIssue();
+      const cloudIssue = cloudHasIssue() && noticePrefs().guardado;
       return `<span class="hx-profile-wrap">
         <button type="button" data-hx-profile class="${btnClass || 'hx-avatar'} hx-profile-avatar"
           title="${cloudIssue ? 'Cuenta · aviso de la nube' : 'Cuenta'}"
@@ -2090,12 +2109,26 @@
         : 'Todavía no se puede registrar este dispositivo para notificaciones.');
       renderAfterPhone();
     }
+    function noticeSwitchHtml(key, label, desc) {
+      const on = noticePrefs()[key];
+      return `<div class="hx-notice-row">
+        <span class="flex-1 min-w-0"><span class="font-bold block">${label}</span>
+        <span class="lg-muted block">${desc}</span></span>
+        <button type="button" data-notice-pref="${key}" role="switch" aria-checked="${on}"
+          aria-label="${label}" class="hx-switch ${on ? 'is-on' : ''}"><span class="hx-switch-knob"></span></button>
+      </div>`;
+    }
     function notificationHtml(compact) {
       return `<div class="lg-float-card rounded-3xl p-4 space-y-2">
         <div class="font-bold">Notificaciones</div>
         <div class="lg-muted">${compact
           ? 'Recibe solicitudes y cambios de estado en este dispositivo.'
-          : 'Actívalas solo si quieres avisos de reservas, viajes y cambios de estado en este dispositivo.'}</div>
+          : 'Elige qué avisos ves dentro de la app. Se guarda en este dispositivo.'}</div>
+        ${compact ? '' : `
+        ${noticeSwitchHtml('reservas', 'Reservas', 'Aviso de reserva pendiente y cambios de estado.')}
+        ${noticeSwitchHtml('viajes', 'Viajes', 'Avisos de tu viaje y solicitudes HYPE TAXI.')}
+        ${noticeSwitchHtml('guardado', 'Estado de guardado', 'Punto naranja y tarjeta cuando algo no se guarda en la nube. En Cuenta el aviso siempre queda visible.')}
+        <div class="lg-muted">Avisos fuera de la app, en este dispositivo:</div>`}
         ${state.notificationNotice ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.notificationNotice)}</div>` : ''}
         <button type="button" data-enable-notifications class="w-full py-3 rounded-full lg-fab font-bold">Activar notificaciones</button>
       </div>`;
@@ -2106,7 +2139,8 @@
       const live = F.liveReservation(acc.passes || [], state.myTrips || []);
       const completed = (state.myTrips || []).find(t => t.status === 'COMPLETADO' && !t.driverRatingByExplorer);
       if (!live && !completed) return '';
-      if (live && live.kind === 'viaje') {
+      if (!noticePrefs().viajes && (!live || live.kind !== 'reserva')) return '';
+      if (live && live.kind === 'viaje' && noticePrefs().viajes) {
         const t = live.trip;
         const expired = t.status === 'SOLICITADO' && F.requestSecondsLeft(t) <= 0;
         return `<div class="lg-float-card rounded-3xl p-3.5 space-y-2 pointer-events-auto" role="status">
@@ -2120,7 +2154,7 @@
           </div>
         </div>`;
       }
-      if (live && live.kind === 'reserva') {
+      if (live && live.kind === 'reserva' && noticePrefs().reservas) {
         const pass = live.pass;
         if (state.liveDismissedFolio === pass.folio) return '';
         return `<div class="hx-live-compact hx-notice-wrap lg-float-island" role="status">
@@ -2298,6 +2332,14 @@
     }
     function bindExtraFeatureButtons(root) {
       const qsa = (sel) => (root || document).querySelectorAll(sel);
+      qsa('[data-notice-pref]').forEach(b => {
+        if (b.dataset.boundNoticePref) return; b.dataset.boundNoticePref = '1';
+        b.addEventListener('click', () => {
+          const key = b.dataset.noticePref;
+          setNoticePref(key, !noticePrefs()[key]);
+          renderAfterPhone();
+        });
+      });
       qsa('[data-enable-notifications]').forEach(b => {
         if (b.dataset.boundNotifications) return; b.dataset.boundNotifications = '1';
         b.addEventListener('click', activateNotifications);
@@ -3255,7 +3297,7 @@
             ${state.accountNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.accountNotice)}</div>` : ''}
             ${modeHintHtml()}
             ${liveStatusHtml()}
-            ${cloudStatusHtml()}
+            ${cloudStatusHtml('cuenta')}
             <div class="lg-float-card rounded-3xl p-4 space-y-3.5 hx-account-card">
               ${hxAccountModes().length ? `<div class="hx-account-topbar">
                 <span class="hx-account-topbar-spacer"></span>
@@ -7516,7 +7558,7 @@
              <button type="button" id="wallet-stack-toggle">${state.walletContracted ? 'Expandir pases' : 'Contraer pases'}</button>
            </div>
            ${navigator.onLine === false ? '<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">Sin señal: estás viendo tus pases guardados en este dispositivo. Se sincronizarán al volver la señal.</div>' : ''}
-           ${cloudStatusHtml()}
+           ${cloudStatusHtml('wallet')}
            ${rows.length
              ? (state.walletContracted
                  ? `<div class="hx-wallet-stack">${rows.map(p => walletPassStripHtml(p)).join('')}</div>`

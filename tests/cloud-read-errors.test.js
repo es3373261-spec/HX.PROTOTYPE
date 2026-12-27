@@ -104,11 +104,11 @@ test('aviso: punto en avatar, tarjeta solo en Cuenta/Wallet, nunca sobre el mapa
   assert.match(app, /state\.cloudReadStatus === 'error-lectura'/);
   assert.match(app, /class="hx-cloud-dot"/);
   const explore = app.slice(app.indexOf('uiLayer.innerHTML = `'), app.indexOf('syncMap(mapCanvas);'));
-  assert.doesNotMatch(explore, /cloudStatusHtml\(\)/);
+  assert.doesNotMatch(explore, /cloudStatusHtml\(/);
   const cuenta = app.slice(app.indexOf("if (state.screen === 'account')"), app.indexOf('hx-account-card'));
-  assert.match(cuenta, /cloudStatusHtml\(\)/);
+  assert.match(cuenta, /cloudStatusHtml\('cuenta'\)/);
   const wallet = app.slice(app.indexOf('function walletSectionHtml()'), app.indexOf('function walletSheetHtml()'));
-  assert.match(wallet, /cloudStatusHtml\(\)/);
+  assert.match(wallet, /cloudStatusHtml\('wallet'\)/);
 });
 
 test('Reintentar vuelve a suscribir las escuchas en vivo', () => {

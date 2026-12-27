@@ -522,6 +522,35 @@
     if (!isAdmin) return list.filter(a => a.id === uid);
     return list.filter(a => a.id === uid || a._existsInCloud);
   }
+  // Huella de lo que se subiría de una cuenta. Sirve para guardar SOLO
+  // lo que cambió: como admin, re-subir todas las cuentas en nube en
+  // cada guardado hacía que un solo documento ajeno rechazado marcara
+  // error global y el reintento repitiera el lote entero para siempre
+  // (punto naranja permanente de Pedro, 2026-12-27).
+  function accountSaveHash(account) {
+    if (!account) return '';
+    try {
+      const docs = accountToCloudDocs(account, { uid: account.id });
+      // Sin marcas de tiempo generadas al mapear: la huella debe ser
+      // estable si el contenido no cambió.
+      const strip = (v) => Array.isArray(v) ? v.map(strip)
+        : (v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'updatedAt').map(([k, x]) => [k, strip(x)]))
+          : v);
+      return JSON.stringify(strip({ user: docs.user, ally: docs.ally, lines: docs.lines,
+        services: docs.services, media: docs.media, fleetWorkers: docs.fleetWorkers,
+        passes: (docs.passes || []).map(x => [x.folio, x.status, x.decisionStatus || '']),
+        issued: (account._issuedPasses || []).map(x => [x.folio, x.status, x.decisionStatus || '']) }));
+    } catch (_) { return ''; }
+  }
+  // Plan de guardado: cuentas permitidas cuyo contenido cambió desde la
+  // última subida confirmada (savedHashes: id -> huella). Sin huella
+  // previa se guarda (primera vez); con huella igual no se toca la nube.
+  function accountsChanged(registry, uid, isAdmin, savedHashes) {
+    const hashes = savedHashes || {};
+    return accountsToSave(registry, uid, isAdmin)
+      .filter(a => hashes[a.id] !== accountSaveHash(a));
+  }
   function canSetCommission(actor, ownerUid) {
     return !!actor && actor.isAdmin; // ni el dueño se fija su comisión
   }
@@ -595,7 +624,7 @@
     // rechazada por Firestore ya no se traga en silencio. readStatus es
     // 'error-lectura' mientras alguna escucha esté caída y vuelve a 'ok'
     // solo cuando llega la primera lectura buena de esa escucha.
-    readStatus: 'ok', readErrors: {}, readListeners: [],
+    readStatus: 'ok', readErrors: {}, readListeners: [], savedHashes: {}, lastForeignSaveErrors: [],
     setStatus(s) { this.status = s; this.listeners.forEach(fn => { try { fn(s); } catch (_) {} }); },
     onStatus(fn) { this.listeners.push(fn); },
     onReadStatus(fn) { this.readListeners.push(fn); },
@@ -1328,6 +1357,8 @@
       });
       account._issuedPasses = issued;
       account._existsInCloud = userSnap.exists || allySnap.exists;
+      // Línea base: lo recién leído de la nube no se re-sube sin cambios.
+      this.savedHashes[uid] = accountSaveHash(account);
       return account;
     },
 
@@ -1355,6 +1386,10 @@
     async saveAccount(account, opts) {
       if (!this.enabled || !this.user || !account || account._cloudPartial) return { ok: false, skipped: true };
       const o = opts || {};
+      const hash = accountSaveHash(account);
+      if (!o.force && hash && this.savedHashes[account.id] === hash) {
+        return { ok: true, skipped: true, unchanged: true };
+      }
       const docs = accountToCloudDocs(account, { uid: account.id, migratedFromLocalId: o.migratedFromLocalId });
       const batch = this.db.batch();
       batch.set(this.db.collection('users').doc(account.id), docs.user, { merge: true });
@@ -1398,7 +1433,12 @@
         try {
           await this.db.collection('passes').doc(p.folio).set(p, { merge: true });
           if (local) local._cloudSynced = true;
-        } catch (_) { if (local) local._cloudSynced = true; }
+        } catch (err) {
+          // No marcar sincronizado lo que no se guardó: el pase (p. ej.
+          // la reserva pendiente de Milk Shake) debe reintentarse y, si
+          // es del propio usuario, el error se reporta en vez de perderse.
+          if (account.id === this.user.uid) throw err;
+        }
       }
       for (const p of account._issuedPasses || []) {
         if (p.status === 'Usado') {
@@ -1433,6 +1473,7 @@
           await prune('fleetWorkers', new Set((docs.fleetWorkers || []).map(w => w.id)));
         }
       } catch (_) {}
+      if (hash) this.savedHashes[account.id] = hash;
       return { ok: true, droppedMedia: docs.droppedMedia };
     },
 
@@ -1461,8 +1502,16 @@
       this.setStatus('guardando');
       const accounts = getter() || [];
       let failed = false;
+      this.lastForeignSaveErrors = [];
       for (const acc of accounts) {
-        try { await this.saveAccount(acc); } catch (_) { failed = true; }
+        try { await this.saveAccount(acc); }
+        catch (err) {
+          // Un rechazo en una cuenta ajena (acción admin) se aísla: no
+          // tumba el guardado propio ni marca error global. Su huella no
+          // se actualiza, así que se reintenta en el próximo guardado.
+          if (acc && this.user && acc.id === this.user.uid) failed = true;
+          else this.lastForeignSaveErrors.push({ id: acc && acc.id, message: String(err && err.message || err) });
+        }
       }
       if (failed) {
         this.pendingSave = getter;
@@ -1505,7 +1554,7 @@
   return {
     ACTIVE, MAX_DOC_BYTES,
     accountToCloudDocs, cloudDocsToAccount, catalogAccountsFromDocs,
-    mergeLocalIntoCloud, mergePasses, findLocalToMigrate, passToCloudDoc, prepareForFirstCloudSave, accountsToSave,
+    mergeLocalIntoCloud, mergePasses, findLocalToMigrate, passToCloudDoc, prepareForFirstCloudSave, accountsToSave, accountSaveHash, accountsChanged,
     sanitizeBoardingPoints, sanitizePassBoarding,
     canReadUserDoc, canReadOffer, canOwnerSetStatus, canSetCommission, canMarkPassUsed,
     canDecideReservation, canFleetAction, sanitizeFunnelEvent, staffAccessCanPass,
