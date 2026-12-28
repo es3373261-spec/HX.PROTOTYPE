@@ -201,7 +201,7 @@ test('visual: un avatar opaco, modo solo en Cuenta, barra y chips sin azul', () 
   assert.match(profileFn, /hx-avatar-initials/);
   assert.match(app, /hxModeSwitchHtml\(\)/);
   assert.doesNotMatch(app, /hxModeSwitchHtml\('(?:left|right)'\)/); // modo solo en Cuenta/perfil (Pedro 2026-12-21)
-  assert.match(app, /hx-account-topbar/);
+  assert.match(app, /hx-account-header/);
   assert.doesNotMatch(app, /hx-home-mode-row/);
   assert.match(app, /hx-admin-title-row/);
 
@@ -212,7 +212,7 @@ test('visual: un avatar opaco, modo solo en Cuenta, barra y chips sin azul', () 
   assert.match(css, /\.hx-mode-switch-btn \{[\s\S]*background: linear-gradient/);
   assert.match(css, /\.hx-profile-menu\.hx-mode-menu \{[\s\S]*z-index: 960/);
   assert.match(css, /\.hx-profile-menu\.hx-mode-menu \{[\s\S]*background: linear-gradient/);
-  assert.match(css, /\.hx-account-topbar \.hx-profile-menu\.hx-mode-menu \{[\s\S]*position: relative/);
+  assert.match(css, /\.hx-account-header \.hx-profile-menu\.hx-mode-menu \{[\s\S]*position: relative/);
   assert.match(css, /\.hx-bottom-nav-wrap \{[\s\S]*left: 8px;[\s\S]*right: 8px;/);
   assert.match(css, /\.hx-bottom-nav \{[\s\S]*width: 100%;[\s\S]*overflow-x: auto;/);
   assert.match(css, /\.hx-bottom-nav-btn \{[\s\S]*flex: 1 1 0;[\s\S]*min-width: 0;/);

@@ -93,3 +93,57 @@ test('cliente: reserva normal y checkout heredado mesa+taxi nacen pendientes', (
     assert.equal(Math.round((pass.reportPrice + pass.commissionAmount) * 100) / 100, pass.finalPrice);
   }
 });
+
+// Etapa 5 (2026-12-28): la ficha pública allies/{uid}, legible sin sesión
+// con línea activa, no carga WhatsApp ni correos staff. Viven en
+// users/{uid} privado y allies/{uid}/private/staff (solo dueño/admin).
+test('etapa 5: ficha pública sin WhatsApp ni correos staff', () => {
+  const C = require('../public/hx-cloud.js');
+  const docs = C.accountToCloudDocs({
+    id: 'uid-1', name: 'Milk Shake', email: 'dueno@ejemplo.mx', whatsapp: '7441234567',
+    lines: { 'mesas-clubes': { categoryId: 'mesas-clubes', status: 'ACTIVE', answers: {}, evidence: {} } },
+    media: {}, services: [], passes: [], menuItems: [], favorites: [],
+    profile: { photo: '', phone: '', allergies: [] }, audit: [],
+    staff: [{ id: 's1', email: 'ana@ejemplo.mx', role: 'staff-escaneo', active: true }],
+    staffMemberships: []
+  });
+  for (const k of ['whatsapp', 'staffEmails', 'scanStaffEmails']) {
+    assert.ok(!(k in docs.ally), `docs.ally no debe traer ${k}`);
+  }
+  assert.equal(docs.user.whatsapp, '7441234567');
+  assert.deepEqual(docs.allyPrivate.scanStaffEmails, ['ana@ejemplo.mx']);
+  assert.deepEqual(docs.allyPrivate.staffEmails, ['ana@ejemplo.mx']);
+  // Catálogo público: ni siquiera una ficha heredada filtra el WhatsApp.
+  const catalog = C.catalogAccountsFromDocs([{ uid: 'uid-1',
+    ally: { ...docs.ally, whatsapp: '7441234567', staffEmails: ['ana@ejemplo.mx'] },
+    lines: docs.lines, services: {}, media: [] }]);
+  assert.equal(catalog.length, 1);
+  assert.equal(catalog[0].whatsapp, '');
+});
+
+test('etapa 5: reglas del subdoc privado y transición legacy', () => {
+  // staffEmailsOf lee primero el subdoc privado; respaldo heredado solo
+  // mientras la cuenta no guarda con el cliente nuevo.
+  assert.match(rules, /function staffPrivatePath\(uid\)/);
+  assert.match(rules, /allies\/\$\(uid\)\/private\/staff/);
+  assert.match(rules, /exists\(staffPrivatePath\(uid\)\)/);
+  // Subdoc: solo dueño/admin, forma cerrada.
+  assert.match(rules, /match \/private\/\{docId\} \{/);
+  assert.match(rules, /allow read: if isOwner\(uid\) \|\| isAdmin\(\);\n        allow create, update: if docId == 'staff'/);
+  // La ficha pública no vuelve a cargar datos privados.
+  assert.match(rules, /function allyPublicClean\(data\)/);
+  assert.match(rules, /!data\.keys\(\)\.hasAny\(\['whatsapp', 'staffEmails', 'scanStaffEmails'\]\)/);
+  assert.match(rules, /allow create: if allyPublicClean\(request\.resource\.data\)/);
+  assert.match(rules, /allow update: if allyPublicClean\(request\.resource\.data\)/);
+  // Staff verificado sigue validando pases por la misma función.
+  assert.match(rules, /verifiedEmail\(\) in staffEmailsOf\(ownerUid\)/);
+});
+
+test('etapa 5: cliente migra y borra los campos heredados al guardar', () => {
+  assert.match(cloud, /collection\('private'\)\.doc\('staff'\)/);
+  assert.match(cloud, /allyData\.whatsapp = fieldValue\.delete\(\)/);
+  assert.match(cloud, /allyData\.staffEmails = fieldValue\.delete\(\)/);
+  assert.match(cloud, /allyData\.scanStaffEmails = fieldValue\.delete\(\)/);
+  assert.match(cloud, /_needsPrivacyMigration/);
+  assert.match(cloud, /__privacy-migration__/);
+});

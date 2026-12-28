@@ -73,7 +73,7 @@ test('staff enlace/código/QR: token y código hasheados, WhatsApp y compartir',
   assert.match(app, /data-staff-copy/);
   assert.match(app, /whatsappLink/);
   assert.match(app, /data-qr-payload="\$\{escHtml\(share\.link\)\}"/);
-  assert.match(index, /hx-staff\.js\?v=20261227c/);
+  assert.match(index, /hx-staff\.js\?v=20261228a/);
 });
 
 test('staff aceptación: identidad, correo distinto, vencimiento, pausa/revocación y un solo uso', () => {
@@ -176,7 +176,8 @@ test('staff legacy por correo se conserva y puede reclamarse sin duplicar', () =
   const docs = C.accountToCloudDocs(account);
   assert.equal(docs.fleetWorkers.length, 1, 'legacy + membresía no duplican fleetWorker');
   assert.equal(docs.fleetWorkers[0].staffUid, 'uid-ana');
-  assert.deepEqual(docs.ally.scanStaffEmails, ['ana@ejemplo.mx']);
+  assert.deepEqual(docs.allyPrivate.scanStaffEmails, ['ana@ejemplo.mx']);
+  assert.ok(!('scanStaffEmails' in docs.ally) && !('staffEmails' in docs.ally));
   assert.match(cloud, /claimLegacyStaffAssignment/);
   assert.match(rules, /validLegacyClaim/);
 });

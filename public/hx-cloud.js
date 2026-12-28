@@ -6,7 +6,8 @@
 //
 // Modelo Firestore:
 //  users/{uid}                 privado: perfil, alergias, entrevista, staff
-//  allies/{uid}                nombre, whatsapp, tieneLineaActiva, staffEmails
+//  allies/{uid}                ficha pública: nombre, menú, tieneLineaActiva
+//  allies/{uid}/private/staff  correos staff (solo dueño/admin, etapa 5)
 //  allies/{uid}/lines/{cat}    línea de verificación (pública solo ACTIVE)
 //  allies/{uid}/services/{id}  servicio (público solo ACTIVE)
 //  allies/{uid}/media/{id}     una foto por documento (límite 1 MiB/doc)
@@ -218,10 +219,17 @@
         migratedFromLocalId: o.migratedFromLocalId || acc.migratedFromLocalId || '',
         updatedAt: o.now || new Date().toISOString()
       },
+      // Ficha pública (legible sin sesión si hay línea activa): solo
+      // oferta. WhatsApp vive en users/{uid} privado y los correos staff
+      // en allies/{uid}/private/staff (etapa 5 Ciberseguridad 2026-12-28).
       ally: {
-        ownerUid: uid, name: acc.name || '', whatsapp: acc.whatsapp || '',
+        ownerUid: uid, name: acc.name || '',
         tieneLineaActiva,
         menuItems: (['mesas-clubes','playa-day-pass'].some(id => lines[id] && lines[id].status === ACTIVE)) ? (acc.menuItems || []) : [],
+        updatedAt: o.now || new Date().toISOString()
+      },
+      allyPrivate: {
+        ownerUid: uid,
         staffEmails: [...staffEmailSet],
         scanStaffEmails: [...scanStaffEmailSet],
         updatedAt: o.now || new Date().toISOString()
@@ -323,9 +331,11 @@
       }
       const services = Object.values(entry.services || {}).filter(s => s.status === ACTIVE);
       if (!Object.keys(lines).length && !services.length) continue;
+      // Ni una ficha heredada filtra datos privados al catálogo público.
+      const { whatsapp, staffEmails, scanStaffEmails, ...publicAlly } = entry.ally || {};
       const acc = cloudDocsToAccount(entry.uid, {
-        user: { name: (entry.ally || {}).name || '', whatsapp: (entry.ally || {}).whatsapp || '', menuItems: (entry.ally || {}).menuItems || [] },
-        ally: entry.ally, lines,
+        user: { name: publicAlly.name || '', whatsapp: '', menuItems: publicAlly.menuItems || [] },
+        ally: publicAlly, lines,
         services: Object.fromEntries(services.map(s => [s.id, s])),
         media: entry.media || [], passes: []
       });
@@ -537,7 +547,7 @@
         : (v && typeof v === 'object'
           ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'updatedAt').map(([k, x]) => [k, strip(x)]))
           : v);
-      return JSON.stringify(strip({ user: docs.user, ally: docs.ally, lines: docs.lines,
+      return JSON.stringify(strip({ user: docs.user, ally: docs.ally, allyPrivate: docs.allyPrivate, lines: docs.lines,
         services: docs.services, media: docs.media, fleetWorkers: docs.fleetWorkers,
         passes: (docs.passes || []).map(x => [x.folio, x.status, x.decisionStatus || '']),
         issued: (account._issuedPasses || []).map(x => [x.folio, x.status, x.decisionStatus || '']) }));
@@ -1357,8 +1367,15 @@
       });
       account._issuedPasses = issued;
       account._existsInCloud = userSnap.exists || allySnap.exists;
+      // Migración etapa 5: si la ficha pública heredada aún trae WhatsApp
+      // o correos staff, el próximo guardado los mueve/borra aunque el
+      // resto no cambie (huella centinela distinta a la real).
+      const allyData = allySnap.exists ? allySnap.data() : {};
+      const needsPrivacyMigration = ['whatsapp', 'staffEmails', 'scanStaffEmails']
+        .some(k => k in allyData);
+      account._needsPrivacyMigration = needsPrivacyMigration;
       // Línea base: lo recién leído de la nube no se re-sube sin cambios.
-      this.savedHashes[uid] = accountSaveHash(account);
+      this.savedHashes[uid] = needsPrivacyMigration ? '__privacy-migration__' : accountSaveHash(account);
       return account;
     },
 
@@ -1396,15 +1413,21 @@
       // tieneLineaActiva lo controla admin en reglas; el dueño no lo cambia:
       // se escribe solo si es admin o si el documento aún no existe.
       const allyRef = this.db.collection('allies').doc(account.id);
-      if (this.isAdmin || o.allyIsNew) batch.set(allyRef, docs.ally, { merge: true });
-      else {
-        const { tieneLineaActiva, ...allyRest } = docs.ally;
-        if (!account._staffMembershipsLoaded) {
-          delete allyRest.staffEmails;
-          delete allyRest.scanStaffEmails;
-        }
-        batch.set(allyRef, allyRest, { merge: true });
+      // Etapa 5: correos staff al subdocumento privado (dueño/admin) y
+      // borrado de los campos heredados de la ficha pública en el mismo
+      // lote, para que nunca queden expuestos ni se pierda el staff
+      // legacy en la transición. El WhatsApp ya va en users/{uid}.
+      batch.set(allyRef.collection('private').doc('staff'), docs.allyPrivate, { merge: true });
+      const allyData = { ...docs.ally };
+      const fieldValue = (typeof window !== 'undefined' && window.firebase
+        && window.firebase.firestore && window.firebase.firestore.FieldValue) || null;
+      if (fieldValue && typeof fieldValue.delete === 'function') {
+        allyData.whatsapp = fieldValue.delete();
+        allyData.staffEmails = fieldValue.delete();
+        allyData.scanStaffEmails = fieldValue.delete();
       }
+      if (!(this.isAdmin || o.allyIsNew)) delete allyData.tieneLineaActiva;
+      batch.set(allyRef, allyData, { merge: true });
       for (const [cat, line] of Object.entries(docs.lines)) {
         const data = { ...line };
         if (!this.isAdmin) delete data.commissionPct; // la fija admin; merge la conserva

@@ -3294,15 +3294,16 @@
         const viajes = acc ? acc.passes.filter(ps => ps.categoryId === 'movilidad') : [];
         box.innerHTML = `
           <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3 text-xs hx-content hx-account-screen">
+            <header class="hx-account-header lg-float-card">
+              <button type="button" id="account-back-btn" class="hx-account-back" aria-label="Volver a Explorar" title="Volver a Explorar">${ic('arrowLeft', 'w-5 h-5')}</button>
+              <h1 class="hx-account-title">Cuenta</h1>
+              ${hxAccountModes().length ? hxModeSwitchHtml() : '<span class="hx-account-header-spacer" aria-hidden="true"></span>'}
+            </header>
             ${state.accountNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.accountNotice)}</div>` : ''}
             ${modeHintHtml()}
             ${liveStatusHtml()}
             ${cloudStatusHtml('cuenta')}
             <div class="lg-float-card rounded-3xl p-4 space-y-3.5 hx-account-card">
-              ${hxAccountModes().length ? `<div class="hx-account-topbar">
-                <span class="hx-account-topbar-spacer"></span>
-                ${hxModeSwitchHtml()}
-              </div>` : ''}
               <div class="flex items-center gap-3.5">
                 <span class="hx-account-avatar-wrap">
                   ${hxProfileHtml('avatar-cam-btn')}
@@ -3418,6 +3419,12 @@
           </div>
         `;
 
+        document.getElementById('account-back-btn')?.addEventListener('click', () => {
+          state.modeMenuOpen = false;
+          state.hxDrawerOpen = false; state.walletOpen = false; state.quickTaxiSheet = false;
+          state.homeNav = 'Explorar';
+          setScreen('home');
+        });
         document.getElementById('acc-verify-email')?.addEventListener('click', async () => {
           if (!window.HXCloud) return;
           const res = await window.HXCloud.cloud.resendEmailVerification();

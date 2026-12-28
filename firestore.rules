@@ -15,12 +15,28 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/allies/$(uid)/lines/$(categoryId)) &&
         get(/databases/$(database)/documents/allies/$(uid)/lines/$(categoryId)).data.status == 'ACTIVE';
     }
+    // Correos staff de escaneo (etapa 5, 2026-12-28): viven en el
+    // subdocumento privado allies/{uid}/private/staff (solo dueño/admin),
+    // nunca en la ficha pública legible sin sesión. El respaldo al campo
+    // público heredado solo aplica mientras una cuenta aún no guarda con
+    // el cliente nuevo; ese guardado escribe el subdoc y borra el campo.
+    function staffPrivatePath(uid) {
+      return /databases/$(database)/documents/allies/$(uid)/private/staff;
+    }
     function staffEmailsOf(uid) {
-      return exists(/databases/$(database)/documents/allies/$(uid))
-        ? get(/databases/$(database)/documents/allies/$(uid)).data.get(
+      return exists(staffPrivatePath(uid))
+        ? get(staffPrivatePath(uid)).data.get(
             'scanStaffEmails',
-            get(/databases/$(database)/documents/allies/$(uid)).data.get('staffEmails', []))
-        : [];
+            get(staffPrivatePath(uid)).data.get('staffEmails', []))
+        : (exists(/databases/$(database)/documents/allies/$(uid))
+            ? get(/databases/$(database)/documents/allies/$(uid)).data.get(
+                'scanStaffEmails',
+                get(/databases/$(database)/documents/allies/$(uid)).data.get('staffEmails', []))
+            : []);
+    }
+    // La ficha pública no vuelve a cargar datos privados.
+    function allyPublicClean(data) {
+      return !data.keys().hasAny(['whatsapp', 'staffEmails', 'scanStaffEmails']);
     }
     function authEmail() {
       return signedIn() && request.auth.token.email is string
@@ -221,21 +237,42 @@ service cloud.firestore {
       }
     }
 
-    // Ficha del colaborador. tieneLineaActiva solo lo cambia admin
-    // (al aceptar/pausar), para que el catálogo público sea confiable.
+    // Ficha pública del colaborador: solo oferta (nombre, menú,
+    // tieneLineaActiva). Legible sin sesión si hay línea activa, por eso
+    // WhatsApp y correos staff están prohibidos aquí (etapa 5): el
+    // WhatsApp vive en users/{uid} y los correos en private/staff.
+    // tieneLineaActiva solo lo cambia admin (al aceptar/pausar), para que
+    // el catálogo público sea confiable.
     match /allies/{uid} {
       allow read: if resource.data.get('tieneLineaActiva', false) == true
                   || isOwner(uid) || isAdmin();
-      allow create: if isAdmin()
+      allow create: if allyPublicClean(request.resource.data)
+                    && (isAdmin()
                     || (isOwner(uid)
                         && request.resource.data.ownerUid == uid
-                        && request.resource.data.get('tieneLineaActiva', false) == false);
-      allow update: if isAdmin()
+                        && request.resource.data.get('tieneLineaActiva', false) == false));
+      allow update: if allyPublicClean(request.resource.data)
+                    && (isAdmin()
                     || (isOwner(uid)
                         && request.resource.data.ownerUid == uid
                         && request.resource.data.get('tieneLineaActiva', false)
-                           == resource.data.get('tieneLineaActiva', false));
+                           == resource.data.get('tieneLineaActiva', false)));
       allow delete: if isAdmin();
+
+      // Correos staff: privado, solo dueño/admin, ni con línea activa.
+      match /private/{docId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if docId == 'staff'
+          && (isOwner(uid) || isAdmin())
+          && request.resource.data.keys().hasOnly(
+               ['ownerUid', 'staffEmails', 'scanStaffEmails', 'updatedAt'])
+          && request.resource.data.ownerUid == uid
+          && request.resource.data.get('staffEmails', []) is list
+          && request.resource.data.get('staffEmails', []).size() <= 100
+          && request.resource.data.get('scanStaffEmails', []) is list
+          && request.resource.data.get('scanStaffEmails', []).size() <= 100;
+        allow delete: if isOwner(uid) || isAdmin();
+      }
 
       // Línea de verificación: pública solo ACTIVE. El dueño crea/edita y
       // envía a revisión, pero no se activa ni se fija comisión.

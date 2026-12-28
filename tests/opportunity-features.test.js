@@ -54,7 +54,7 @@ test('carga diferida: MapLibre y QRCode no bloquean el arranque', () => {
   assert.match(app, /ensureMapProvider/);
   assert.match(app, /function loadQrCode\(\)/);
   assert.match(app, /pass-qr-code/);
-  assert.match(index, /hx-features\.js\?v=20261227c/);
+  assert.match(index, /hx-features\.js\?v=20261228a/);
 });
 
 test('estados visibles en español y conexión honesta con reintento', () => {
@@ -167,7 +167,8 @@ test('flotilla: permisos puros, staff con unidad y mapeo cloud', () => {
   const docs = C.accountToCloudDocs(owner);
   assert.equal(docs.fleetWorkers.length, 1);
   assert.equal(docs.fleetWorkers[0].id, 'luis@example.com');
-  assert.deepEqual(docs.ally.scanStaffEmails, []);
+  assert.deepEqual(docs.allyPrivate.scanStaffEmails, []);
+  assert.ok(!('scanStaffEmails' in docs.ally) && !('whatsapp' in docs.ally));
   assert.match(rules, /fleetWorkers/);
   assert.match(app, /Conductor de flotilla/);
   assert.match(app, /Conductor \/ Viajes \/ Ganancias \/ Mis datos|driver:mis-datos/);
