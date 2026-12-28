@@ -8723,6 +8723,18 @@
       if (incoming || (active && active.status === 'LLEGO')) renderAfterPhone();
     }, 1000);
 
-    renderPhones();
+    try {
+      renderPhones();
+      if (window.__hxBootWatchdog) { clearTimeout(window.__hxBootWatchdog); window.__hxBootWatchdog = null; }
+    } catch (err) {
+      // Nunca pantalla negra muda: si el primer pintado truena con el
+      // estado guardado de este dispositivo, aviso con Recargar.
+      if (window.console) console.error('HX boot render', err);
+      const host = document.getElementById('phone-native');
+      if (host) host.innerHTML = '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center">'
+        + '<div style="font-size:24px;letter-spacing:.18em"><strong>HYPE</strong> <span style="font-weight:200">XPERIENCE</span></div>'
+        + '<div style="opacity:.75;font-size:15px">Algo no cargó en este dispositivo. Recarga para intentarlo de nuevo.</div>'
+        + '<button type="button" onclick="location.reload()" style="padding:12px 28px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:15px">Recargar</button></div>';
+    }
     initCloud();
     if (state.screen === 'staff-invite') loadStaffInvitePreview();
