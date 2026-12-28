@@ -203,6 +203,13 @@
       try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
       catch (_) { return fallback; }
     }
+    // Arranque resiliente (Pedro 2026-12-28): el estado guardado puede
+    // traer piezas inválidas (null, string, objeto donde va arreglo).
+    // Se valida por pieza al cargar: lo inválido se ignora, lo válido
+    // (sesión, pases) se conserva y la app pinta igual.
+    const isPlainObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    function loadJsonObj(key) { const v = loadJson(key, {}); return isPlainObj(v) ? v : {}; }
+    function cleanObjectList(v) { return (Array.isArray(v) ? v : []).filter(isPlainObj); }
     function saveJson(key, value) {
       try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {}
     }
@@ -214,7 +221,7 @@
     // para no ocultar un error real.
     const NOTICE_PREFS_KEY = 'hx_notice_prefs_v1';
     function noticePrefs() {
-      const raw = loadJson(NOTICE_PREFS_KEY, {});
+      const raw = loadJsonObj(NOTICE_PREFS_KEY);
       return { reservas: raw.reservas !== false, viajes: raw.viajes !== false,
         guardado: raw.guardado !== false };
     }
@@ -239,7 +246,7 @@
         accountUid: state.cloudUser ? state.cloudUser.uid : (state.session ? state.session.accountId : '')
       });
       if (!event) return;
-      const events = loadJson('hx_funnel_events_v1', []);
+      const events = cleanObjectList(loadJson('hx_funnel_events_v1', []));
       events.push(event);
       saveJson('hx_funnel_events_v1', events.slice(-500));
       if (state.cloudEnabled && state.cloudUser && window.HXCloud) {
@@ -257,12 +264,26 @@
     function loadPartnerRegistry() {
       try {
         const raw = localStorage.getItem('hx_partner_registry_v3');
-        if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) return parsed; }
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            // Por pieza: cuenta inválida fuera, cuenta válida normalizada.
+            return parsed.filter(isPlainObj).map(acc => {
+              try { return window.HypeServices.ensureAccountShape(acc); } catch (_) { return acc; }
+            });
+          }
+        }
       } catch (_) {}
       return window.HypeServices.createRegistry(); // desde cero: sin cuentas demo
     }
     function loadSession() {
-      try { return JSON.parse(localStorage.getItem('hx_session_v1') || 'null'); } catch (_) { return null; }
+      // Sesión inválida se ignora en memoria (pinta como invitado) sin
+      // borrar la clave: la nube puede restaurarla al iniciar sesión.
+      try {
+        const parsed = JSON.parse(localStorage.getItem('hx_session_v1') || 'null');
+        return isPlainObj(parsed) && typeof parsed.accountId === 'string' && parsed.accountId
+          ? parsed : null;
+      } catch (_) { return null; }
     }
     function savePartnerRegistry(opts) {
       try { localStorage.setItem('hx_partner_registry_v3', JSON.stringify(state.partnerRegistry)); } catch (_) {}
@@ -475,11 +496,11 @@
     let knownDriverTripIds = new Set();
     const TRIP_ACTIVE = ['SOLICITADO', 'EN_CAMINO', 'LLEGO', 'EN_VIAJE'];
     function myActiveTrip() {
-      return (state.myTrips || []).find(t => TRIP_ACTIVE.includes(t.status)) || null;
+      return (Array.isArray(state.myTrips) ? state.myTrips : []).find(t => t && TRIP_ACTIVE.includes(t.status)) || null;
     }
     function driverActiveTrip() {
       const uid = state.cloudUser && state.cloudUser.uid;
-      return (state.driverTrips || []).find(t => t.driverUid === uid
+      return (Array.isArray(state.driverTrips) ? state.driverTrips : []).find(t => t && t.driverUid === uid
         && ['EN_CAMINO', 'LLEGO', 'EN_VIAJE'].includes(t.status)) || null;
     }
     function tripStatusLabel(t) { return F.tripStatusLabel(t && t.status); }
@@ -663,8 +684,8 @@
       driverCoords: null,
       driverLocations: [],
       selectedDriverId: '',
-      myTrips: loadJson('hx_offline_snapshot_v1', {}).myTrips || [],
-      driverTrips: loadJson('hx_offline_snapshot_v1', {}).driverTrips || [],
+      myTrips: cleanObjectList(loadJsonObj('hx_offline_snapshot_v1').myTrips),
+      driverTrips: cleanObjectList(loadJsonObj('hx_offline_snapshot_v1').driverTrips),
       tripNotice: '', tripBusy: false,
       fleetAssignment: null, driverSection: 'conductor', driverShell: false,
       driverQrCameraOpen: false, driverQrMessage: '', driverQrManual: '',
@@ -818,7 +839,7 @@
 
     const H = window.HypeServices;
     function currentAccount() {
-      const acc = state.partnerRegistry.find(a => a.id === state.session?.accountId);
+      const acc = state.partnerRegistry.find(a => a && a.id === state.session?.accountId);
       return acc ? H.ensureAccountShape(acc) : null;
     }
     function moneyMXN(n) {
@@ -898,7 +919,7 @@
       </div>`;
     }
     // ===== Staff: invitaciones compartibles, membresías y espacio propio =====
-    function staffSecrets() { return loadJson('hx_staff_invite_secrets_v1', {}); }
+    function staffSecrets() { return loadJsonObj('hx_staff_invite_secrets_v1'); }
     function saveStaffSecret(inviteId, secret) {
       const all = staffSecrets();
       if (secret) all[inviteId] = secret; else delete all[inviteId];
@@ -1336,7 +1357,7 @@
       const acc = currentAccount();
       const inner = state.screen === 'admin-review' && state.cloudIsAdmin ? 'A'
         : acc && acc.profile && acc.profile.photo ? `<img src="${escHtml(acc.profile.photo)}" alt="" />`
-        : acc ? `<span class="hx-avatar-initials">${escHtml(acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX')}</span>`
+        : acc ? `<span class="hx-avatar-initials">${escHtml(String(acc.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX')}</span>`
         : ic('user', 'w-4 h-4');
       // Pedro 2026-12-28: el punto ámbar ya no vive suelto en el avatar;
       // vive con conteo en la campana de notificaciones.
@@ -1372,7 +1393,7 @@
             text: live.trip.serviceType + ' · ' + live.trip.originText + ' → ' + live.trip.destText,
             action: '<button type="button" data-live-open="taxi" class="hx-notice-btn lg-pill-active">Ver viaje</button>' });
         }
-        const completed = (state.myTrips || []).find(t => t.status === 'COMPLETADO' && !t.driverRatingByExplorer);
+        const completed = (Array.isArray(state.myTrips) ? state.myTrips : []).find(t => t && t.status === 'COMPLETADO' && !t.driverRatingByExplorer);
         if (completed && prefs.viajes && !(live && live.kind === 'viaje')) {
           items.push({ kind: 'viaje', icon: 'taxi', title: 'Viaje completado',
             text: 'Califica a tu conductor cuando quieras.',
@@ -2685,6 +2706,12 @@
       mapboxFailed: false
     };
 
+    // Mapbox carga async sin bloquear el splash ni el primer pintado:
+    // Explorar pinta con el fondo/pines SVG y al llegar Mapbox repinta.
+    window.__hxMapboxLoaded = () => {
+      window.__hxMapboxState = window.mapboxgl ? 'ready' : 'failed';
+      if (state.screen === 'home') renderAfterPhone();
+    };
     let mapLibrePromise = null;
     function loadMapLibre() {
       if (window.maplibregl) return Promise.resolve(window.maplibregl);
@@ -2950,10 +2977,12 @@
       if (!canvasEl) return;
       const isNight = state.glassTheme === 'night';
       let provider = mapProvider();
-      if (!provider) {
+      if (!provider && window.__hxMapboxState !== 'loading') {
         provider = await ensureMapProvider();
         if (state.screen !== 'home') return;
       }
+      // Con Mapbox en camino no se espera red: pinta el fondo con pines
+      // SVG y __hxMapboxLoaded repinta con el mapa real al llegar.
       const pins = window.HypeServices.mapPins(state.partnerRegistry);
       const drivers = window.HypeServices.driverPins(state.driverLocations)
         .filter(d => !(state.cloudUser && d.uid === state.cloudUser.uid));
@@ -8285,7 +8314,8 @@
     function syncWalletPassTransitions() {
       const acc = currentAccount();
       if (!acc) return;
-      (acc.passes || []).forEach(pass => {
+      (Array.isArray(acc.passes) ? acc.passes : []).forEach(pass => {
+        if (!pass || typeof pass !== 'object' || !pass.folio) return;
         const prev = state.walletPassSeen[pass.folio];
         if (prev && prev !== 'Usado' && pass.status === 'Usado'
           && state.walletOpen && state.walletDetailFolio === pass.folio
@@ -8659,8 +8689,10 @@
       const cloud = window.HXCloud.cloud;
       cloud.loadPublicCatalog().then((catalog) => {
         for (const acc of catalog) {
+          if (!isPlainObj(acc)) continue;
+          try { window.HypeServices.ensureAccountShape(acc); } catch (_) { continue; }
           if (state.cloudUser && acc.id === state.cloudUser.uid) continue;
-          const existing = state.partnerRegistry.find(a => a.id === acc.id);
+          const existing = state.partnerRegistry.find(a => a && a.id === acc.id);
           if (!existing) state.partnerRegistry.push(acc);
           else if (existing._cloudPartial) upsertAccount(acc);
         }
@@ -8670,7 +8702,10 @@
       const acc = currentAccount();
       if (state.cloudUser && acc) setupTripSubscriptions(acc);
     }
+    let cloudWired = false;
     function initCloud() {
+      if (cloudWired) return;
+      cloudWired = true;
       trackFunnel('entra', {});
       window.addEventListener('offline', () => {
         state.cloudStatus = 'sin-senal';
@@ -8687,7 +8722,20 @@
         refreshCloudData();
         renderAfterPhone();
       });
-      if (!state.cloudEnabled || !window.HXCloud) return;
+      if (!state.cloudEnabled || !window.HXCloud) {
+        // Firebase carga sin bloquear el pintado (index): cuando su CDN
+        // llega, firebase-init avisa y la nube se conecta tarde, sin
+        // recargar. Mientras tanto la app pinta en modo local.
+        window.__hxCloudLateInit = () => {
+          if (!window.HX_CLOUD_ENABLED || state.cloudEnabled) return;
+          state.cloudEnabled = true;
+          state.cloudStatus = 'conectando';
+          cloudWired = false;
+          initCloud();
+          renderAfterPhone();
+        };
+        return;
+      }
       const cloud = window.HXCloud.cloud;
       cloud.onStatus((s) => { state.cloudStatus = navigator.onLine === false ? 'sin-senal' : s; });
       if (cloud.onReadStatus) cloud.onReadStatus((s) => {
@@ -8700,8 +8748,10 @@
       // cualquier lugar, sin cuenta.
       cloud.loadPublicCatalog().then((catalog) => {
         for (const acc of catalog) {
+          if (!isPlainObj(acc)) continue;
+          try { window.HypeServices.ensureAccountShape(acc); } catch (_) { continue; }
           if (state.cloudUser && acc.id === state.cloudUser.uid) continue;
-          const existing = state.partnerRegistry.find(a => a.id === acc.id);
+          const existing = state.partnerRegistry.find(a => a && a.id === acc.id);
           if (!existing) state.partnerRegistry.push(acc);
           else if (existing._cloudPartial) upsertAccount(acc);
         }
@@ -8723,18 +8773,53 @@
       if (incoming || (active && active.status === 'LLEGO')) renderAfterPhone();
     }, 1000);
 
+    function bootErrorText(err) {
+      const name = (err && err.name) || 'Error';
+      const msg = (err && err.message) || String(err || '');
+      const line = err && err.stack ? String(err.stack).split('\n').slice(1, 3).join(' ').trim() : '';
+      return (name + ': ' + msg + (line ? ' · ' + line : '')).slice(0, 400);
+    }
+    function sanitizeStateForBoot() {
+      // Última red: sanea en memoria por pieza y vuelve a Explorar.
+      // No borra claves locales: sesión y pases válidos se conservan.
+      state.partnerRegistry = cleanObjectList(state.partnerRegistry).map(acc => {
+        try { return window.HypeServices.ensureAccountShape(acc); } catch (_) { return acc; }
+      });
+      state.myTrips = cleanObjectList(state.myTrips);
+      state.driverTrips = cleanObjectList(state.driverTrips);
+      state.driverLocations = cleanObjectList(state.driverLocations);
+      if (!isPlainObj(state.session) || typeof state.session.accountId !== 'string') state.session = null;
+      state.screen = 'home';
+      state.walletOpen = false;
+      state.hxDrawerOpen = false;
+      state.quickTaxiSheet = false;
+      state.notificationsOpen = false;
+      state.modeMenuOpen = false;
+      state.exploreFace = 'map';
+    }
     try {
       renderPhones();
       if (window.__hxBootWatchdog) { clearTimeout(window.__hxBootWatchdog); window.__hxBootWatchdog = null; }
     } catch (err) {
-      // Nunca pantalla negra muda: si el primer pintado truena con el
-      // estado guardado de este dispositivo, aviso con Recargar.
+      // Nunca pantalla negra muda ni aviso como primera salida: si el
+      // primer pintado truena con el estado guardado, se sanea por
+      // pieza y se reintenta pintando como explorador/invitado.
       if (window.console) console.error('HX boot render', err);
-      const host = document.getElementById('phone-native');
-      if (host) host.innerHTML = '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center">'
-        + '<div style="font-size:24px;letter-spacing:.18em"><strong>HYPE</strong> <span style="font-weight:200">XPERIENCE</span></div>'
-        + '<div style="opacity:.75;font-size:15px">Algo no cargó en este dispositivo. Recarga para intentarlo de nuevo.</div>'
-        + '<button type="button" onclick="location.reload()" style="padding:12px 28px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:15px">Recargar</button></div>';
+      window.__hxBootError = bootErrorText(err);
+      try {
+        sanitizeStateForBoot();
+        renderPhones();
+        if (window.__hxBootWatchdog) { clearTimeout(window.__hxBootWatchdog); window.__hxBootWatchdog = null; }
+      } catch (err2) {
+        if (window.console) console.error('HX boot render retry', err2);
+        window.__hxBootError = bootErrorText(err2);
+        const host = document.getElementById('phone-native');
+        if (host) host.innerHTML = '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center">'
+          + '<div style="font-size:24px;letter-spacing:.18em"><strong>HYPE</strong> <span style="font-weight:200">XPERIENCE</span></div>'
+          + '<div style="opacity:.75;font-size:15px">Algo no cargó en este dispositivo. Recarga para intentarlo de nuevo.</div>'
+          + '<div style="opacity:.55;font-size:11px;max-width:320px;word-break:break-word;user-select:all;-webkit-user-select:all">' + escHtml(window.__hxBootError) + '</div>'
+          + '<button type="button" onclick="location.reload()" style="padding:12px 28px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:15px">Recargar</button></div>';
+      }
     }
     initCloud();
     if (state.screen === 'staff-invite') loadStaffInvitePreview();

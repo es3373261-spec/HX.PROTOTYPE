@@ -601,8 +601,9 @@
 
   // ===== Galería multimedia del aliado por categoría =====
   function mediaList(account, categoryId) {
-    if (!account.media) account.media = {};
-    if (!account.media[categoryId]) account.media[categoryId] = [];
+    if (!account.media || typeof account.media !== 'object' || Array.isArray(account.media)) account.media = {};
+    if (!Array.isArray(account.media[categoryId])) account.media[categoryId] = [];
+    account.media[categoryId] = account.media[categoryId].filter(m => m && typeof m === 'object');
     return account.media[categoryId];
   }
   function addMedia(account, categoryId, input) {
@@ -641,7 +642,8 @@
     return { ok: true };
   }
   function coverMedia(account, categoryId) {
-    const list = (account.media && account.media[categoryId]) || [];
+    const raw = account && account.media && typeof account.media === 'object' ? account.media[categoryId] : null;
+    const list = (Array.isArray(raw) ? raw : []).filter(m => m && typeof m === 'object');
     return list.find(m => m.cover) || list[0] || null;
   }
 
@@ -677,24 +679,43 @@
   // One By Pro), el servicio nuevo de esa categoría entra ACTIVE; si no,
   // entra PENDING_REVIEW y One By Pro lo acepta/declina/pausa en admin.
   // Solo ACTIVE se ve público.
+  // Arranque resiliente (Pedro 2026-12-28, pantalla negra): el estado
+  // guardado en el dispositivo puede traer piezas inválidas de versiones
+  // anteriores o de la nube (línea/servicio/pase nulo, nombre no texto,
+  // perfil string...). Cada pieza inválida se descarta o se normaliza
+  // aquí; nunca truena el primer pintado ni se borra lo válido.
+  function isPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function objectList(v) { return (Array.isArray(v) ? v : []).filter(isPlainObject); }
   function ensureAccountShape(account) {
-    if (!account) return account;
-    if (!Array.isArray(account.services)) account.services = [];
-    if (!Array.isArray(account.passes)) account.passes = [];
-    if (!account.profile) account.profile = { photo: '', birthday: '', phone: '', allergies: [] };
+    if (!isPlainObject(account)) return account;
+    account.name = typeof account.name === 'string' ? account.name : '';
+    account.email = typeof account.email === 'string' ? account.email : '';
+    account.whatsapp = typeof account.whatsapp === 'string' ? account.whatsapp : '';
+    account.services = objectList(account.services);
+    account.passes = objectList(account.passes);
+    if (!isPlainObject(account.profile)) account.profile = { photo: '', birthday: '', phone: '', allergies: [] };
+    if (typeof account.profile.photo !== 'string') account.profile.photo = '';
     if (!Array.isArray(account.profile.allergies)) account.profile.allergies = [];
-    if (!account.lines) account.lines = {};
-    if (!account.media) account.media = {};
-    if (!Array.isArray(account.audit)) account.audit = [];
-    if (!Array.isArray(account.staff)) account.staff = [];
-    if (!Array.isArray(account.menuItems)) account.menuItems = [];
-    if (!Array.isArray(account.favorites)) account.favorites = [];
-    if (!account.driverProfile || typeof account.driverProfile !== 'object') account.driverProfile = {};
+    account.profile.allergies = account.profile.allergies.filter(a => typeof a === 'string');
+    if (!isPlainObject(account.lines)) account.lines = {};
+    for (const key of Object.keys(account.lines)) {
+      if (!isPlainObject(account.lines[key])) delete account.lines[key];
+    }
+    if (!isPlainObject(account.media)) account.media = {};
+    for (const key of Object.keys(account.media)) {
+      account.media[key] = objectList(account.media[key]);
+    }
+    account.audit = objectList(account.audit);
+    account.staff = objectList(account.staff);
+    account.menuItems = objectList(account.menuItems);
+    account.favorites = (Array.isArray(account.favorites) ? account.favorites : [])
+      .filter(f => typeof f === 'string');
+    if (!isPlainObject(account.driverProfile)) account.driverProfile = {};
     if (account.payoutSchedule == null) account.payoutSchedule = '';
     for (const line of Object.values(account.lines)) {
-      if (!line.answers) line.answers = {};
-      if (!line.evidence) line.evidence = {};
-      if (!line.evidenceFiles) line.evidenceFiles = {};
+      if (!isPlainObject(line.answers)) line.answers = {};
+      if (!isPlainObject(line.evidence)) line.evidence = {};
+      if (!isPlainObject(line.evidenceFiles)) line.evidenceFiles = {};
       if (line.categoryId === 'mar-tours') {
         const slots = migrateBoardingPoints(line.answers);
         line.answers.boardingPoints = slots;
@@ -705,6 +726,7 @@
       }
     }
     for (const svc of account.services) {
+      if (!Array.isArray(svc.days)) svc.days = typeof svc.days === 'string' ? svc.days.split(/\s+/).filter(Boolean) : [];
       if (svc.categoryId === 'mar-tours') {
         const slots = migrateBoardingPoints(svc);
         svc.boardingPoints = slots;
@@ -968,7 +990,7 @@
   // Solo con confirmación explícita del colaborador (open24) se publica
   // «24 horas»; sin ella, «horario por confirmar» (caso Milk Shake).
   function scheduleText(svc) {
-    const days = svc.days && svc.days.length ? svc.days.join(' ') + ' · ' : '';
+    const days = Array.isArray(svc.days) && svc.days.length ? svc.days.join(' ') + ' · ' : '';
     if (svc.from && svc.from === svc.to) return days + (svc.open24 ? '24 horas' : 'horario por confirmar');
     return days + (svc.from || '') + '–' + (svc.to || '');
   }
@@ -1137,6 +1159,7 @@
   function publicServiceCards(registry) {
     const cards = [];
     for (const account of registry || []) {
+      if (!isPlainObject(account)) continue;
       ensureAccountShape(account);
       for (const svc of account.services) {
         if (!isPublishableService(svc)) continue;
@@ -1700,6 +1723,7 @@
     const o = opts || {};
     const code = String(folio || '').trim().toUpperCase().replace(/^HYPE-WALLET\|/, '').split('|')[0];
     for (const account of registry || []) {
+      if (!isPlainObject(account)) continue;
       ensureAccountShape(account);
       const pass = account.passes.find(p => p.folio === code);
       if (!pass) continue;
@@ -1844,7 +1868,7 @@
     const lines = account.lines || {};
     const active = ['mesas-clubes', 'playa-day-pass'].some(id => lines[id] && lines[id].status === VERIFICATION_STATUS.ACTIVE);
     if (!active) return [];
-    return (account.menuItems || []).filter(x => x.available !== false);
+    return (Array.isArray(account.menuItems) ? account.menuItems : []).filter(x => x && typeof x === 'object' && x.available !== false);
   }
 
 
@@ -1878,6 +1902,7 @@
   function adminEntries(registry) {
     const entries = [];
     for (const account of registry || []) {
+      if (!isPlainObject(account)) continue;
       ensureAccountShape(account);
       for (const line of Object.values(account.lines)) {
         if (line.status === VERIFICATION_STATUS.DRAFT && !line.declineReason) continue;

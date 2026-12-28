@@ -4,23 +4,42 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#000000" />
+  <script>
+    // Red de seguridad de arranque (Pedro 2026-12-28, pantalla negra):
+    // corre antes que cualquier CDN. Si la app no pinta en 15 s, aviso
+    // con Recargar y diagnóstico copiable de qué cargó y qué no; el
+    // pintado base (splash) no depende de red. Si pintó, splash no existe.
+    window.__hxMapboxState = 'loading';
+    window.__hxBootWatchdog = setTimeout(function () {
+      var host = document.getElementById('phone-native');
+      if (!host || !document.getElementById('hx-boot-splash')) return;
+      var diag = 'sin pintar en 15 s · mapbox: ' + (window.mapboxgl ? 'ok' : (window.__hxMapboxState || 'sin cargar'))
+        + ' · firebase: ' + (window.firebase ? 'ok' : 'sin cargar')
+        + ' · app: ' + (window.__hxBootError || 'sin error registrado');
+      host.innerHTML = '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center">'
+        + '<div style="font-size:24px;letter-spacing:.18em"><strong>HYPE</strong> <span style="font-weight:200">XPERIENCE</span></div>'
+        + '<div style="opacity:.75;font-size:15px">La app no terminó de cargar. Revisa tu conexión y vuelve a intentarlo.</div>'
+        + '<div style="opacity:.55;font-size:11px;max-width:320px;word-break:break-word;user-select:all;-webkit-user-select:all">' + diag + '</div>'
+        + '<button type="button" onclick="location.reload()" style="padding:12px 28px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:15px">Recargar</button></div>';
+    }, 15000);
+  </script>
   <title>HYPE XPERIENCE</title>
-  <link rel="icon" href="/icons/favicon.ico?v=20261228d" sizes="16x16 32x32 48x48" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=20261228d" />
-  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png?v=20261228d" />
-  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=20261228d" />
-  <link rel="apple-touch-icon" href="/icons/icon.svg?v=20261228d" />
-  <link rel="manifest" href="/manifest.webmanifest?v=20261228d" />
+  <link rel="icon" href="/icons/favicon.ico?v=20261228e" sizes="16x16 32x32 48x48" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=20261228e" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png?v=20261228e" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=20261228e" />
+  <link rel="apple-touch-icon" href="/icons/icon.svg?v=20261228e" />
+  <link rel="manifest" href="/manifest.webmanifest?v=20261228e" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="HYPE" />
   <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css" rel="stylesheet" />
-  <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js"></script>
+  <script async src="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js" onload="window.__hxMapboxLoaded&&window.__hxMapboxLoaded()" onerror="window.__hxMapboxState='failed';window.__hxMapboxLoaded&&window.__hxMapboxLoaded()"></script>
   <!-- MapLibre y QRCode se cargan diferidos desde app.js solo si se necesitan. -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="/tailwind-fallback.css?v=20261228d" />
-  <link rel="stylesheet" href="/styles.css?v=20261228d" />
+  <script defer src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/tailwind-fallback.css?v=20261228e" />
+  <link rel="stylesheet" href="/styles.css?v=20261228e" />
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
 
@@ -95,34 +114,17 @@
       </aside>
     </div>
   </div>
-
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="/firebase-config.js?v=20261228d"></script>
-  <script src="/hx-staff.js?v=20261228d"></script>
-  <script src="/hx-cloud.js?v=20261228d"></script>
-  <script src="/firebase-init.js?v=20261228d"></script>
-  <script src="/mapbox-config.js?v=20261228d"></script>
-  <script src="/hype-services.js?v=20261228d"></script>
-  <script src="/hx-features.js?v=20261228d"></script>
-  <script src="/aura-config.js?v=20261228d"></script>
-  <script src="/aura-ai.js?v=20261228d"></script>
-  <script src="/hype-view-config.js?v=20261228d"></script>
-  <script src="/hype-view.js?v=20261228d"></script>
-  <script>
-    // Red de seguridad de arranque (Pedro 2026-12-28, pantalla negra):
-    // si app.js falla o no pinta en 8 s, nunca pantalla negra muda:
-    // aviso con botón Recargar. Si pintó, el splash ya no existe.
-    window.__hxBootWatchdog = setTimeout(function () {
-      var host = document.getElementById('phone-native');
-      if (!host || !document.getElementById('hx-boot-splash')) return;
-      host.innerHTML = '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center">'
-        + '<div style="font-size:24px;letter-spacing:.18em"><strong>HYPE</strong> <span style="font-weight:200">XPERIENCE</span></div>'
-        + '<div style="opacity:.75;font-size:15px">La app no terminó de cargar. Revisa tu conexión y vuelve a intentarlo.</div>'
-        + '<button type="button" onclick="location.reload()" style="padding:12px 28px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:15px">Recargar</button></div>';
-    }, 8000);
-  </script>
-  <script src="/app.js?v=20261228d"></script>
+  <script src="/firebase-config.js?v=20261228e"></script>
+  <script src="/hx-staff.js?v=20261228e"></script>
+  <script src="/hx-cloud.js?v=20261228e"></script>
+  <script src="/firebase-init.js?v=20261228e"></script>
+  <script src="/mapbox-config.js?v=20261228e"></script>
+  <script src="/hype-services.js?v=20261228e"></script>
+  <script src="/hx-features.js?v=20261228e"></script>
+  <script src="/aura-config.js?v=20261228e"></script>
+  <script src="/aura-ai.js?v=20261228e"></script>
+  <script src="/hype-view-config.js?v=20261228e"></script>
+  <script src="/hype-view.js?v=20261228e"></script>
+  <script src="/app.js?v=20261228e"></script>
 </body>
 </html>

@@ -386,7 +386,8 @@
     const reqs = requirements || {};
     const lines = [];
     let totalChecks = 0, doneChecks = 0;
-    for (const line of Object.values(acc.lines || {})) {
+    for (const line of Object.values(acc.lines && typeof acc.lines === 'object' ? acc.lines : {})) {
+      if (!line || typeof line !== 'object') continue;
       const req = reqs[line.categoryId] || { questions: [], evidence: [] };
       const checks = [];
       const add = (key, label, ok, module) => checks.push({ key, label, ok: !!ok, module: module || 'servicios' });
@@ -478,7 +479,8 @@
     const push = (kind, title, detail, accountId, categoryId, entryKey) =>
       anomalies.push({ id: kind + ':' + (entryKey || accountId || title), kind, title, detail, accountId: accountId || '', categoryId: categoryId || '', entryKey: entryKey || '' });
     for (const acc of registry || []) {
-      for (const svc of acc.services || []) {
+      for (const svc of Array.isArray(acc.services) ? acc.services : []) {
+      if (!svc || typeof svc !== 'object') continue;
         const key = 'svc:' + acc.id + ':' + svc.id;
         if (!(Number(svc.price) > 0)) push('precio-cero', svc.name + ' · precio cero o faltante', 'El precio a reportar debe ser mayor a $0 MXN.', acc.id, svc.categoryId, key);
         if (!(svc.media || []).length && !((acc.media || {})[svc.categoryId] || []).length) {
@@ -494,7 +496,8 @@
             acc.id, svc.categoryId, key);
         }
       }
-      for (const line of Object.values(acc.lines || {})) {
+      for (const line of Object.values(acc.lines && typeof acc.lines === 'object' ? acc.lines : {})) {
+      if (!line || typeof line !== 'object') continue;
         const key = 'line:' + acc.id + ':' + line.categoryId;
         const files = line.evidenceFiles || {};
         for (const [field, fileName] of Object.entries(line.evidence || {})) {
@@ -523,24 +526,29 @@
     const acc = account || {};
     const events = [];
     const add = (at, title, detail) => { if (at) events.push({ at, title, detail: detail || '' }); };
-    for (const line of Object.values(acc.lines || {})) {
+    for (const line of Object.values(acc.lines && typeof acc.lines === 'object' ? acc.lines : {})) {
+      if (!line || typeof line !== 'object') continue;
       add(line.submittedAt, 'Línea enviada a revisión', line.categoryId + ' · ' + statusLabel(line.status));
       add(line.activatedAt, 'Línea activada', line.categoryId);
       if (line.declineReason) add(line.submittedAt, 'Corrección solicitada', line.declineReason);
     }
-    for (const svc of acc.services || []) {
+    for (const svc of Array.isArray(acc.services) ? acc.services : []) {
+      if (!svc || typeof svc !== 'object') continue;
       add(svc.createdAt, 'Servicio creado', svc.name + ' · ' + statusLabel(svc.status));
       add(svc.activatedAt, 'Servicio activado', svc.name);
     }
-    for (const audit of acc.audit || []) {
+    for (const audit of Array.isArray(acc.audit) ? acc.audit : []) {
+      if (!audit || typeof audit !== 'object') continue;
       add(audit.at, 'Decisión de One By Pro', [audit.categoryId, audit.decision, audit.reason].filter(Boolean).join(' · '));
     }
-    for (const pass of o.passes || []) {
+    for (const pass of Array.isArray(o.passes) ? o.passes : []) {
+      if (!pass || typeof pass !== 'object') continue;
       add(pass.createdAt, 'Reserva recibida', pass.name + ' · ' + pass.folio + ' · ' + passStatusLabel(pass));
       add(pass.decisionAt, pass.decisionStatus === 'rechazada' ? 'Reserva rechazada' : 'Reserva aceptada', pass.folio);
       add(pass.usedAt, 'Pase usado', pass.folio);
     }
-    for (const trip of o.trips || []) {
+    for (const trip of Array.isArray(o.trips) ? o.trips : []) {
+      if (!trip || typeof trip !== 'object') continue;
       add(trip.createdAt ? new Date(trip.createdAt).toISOString() : '', 'Viaje solicitado', trip.originText + ' → ' + trip.destText);
       add(trip.acceptedAt ? new Date(trip.acceptedAt).toISOString() : '', 'Viaje aceptado', trip.serviceType);
       add(trip.completedAt ? new Date(trip.completedAt).toISOString() : '', 'Viaje completado', trip.serviceType);
@@ -556,15 +564,15 @@
   }
   function favoriteCards(cards, favoriteIds) {
     const ids = new Set(favoriteIds || []);
-    return (cards || []).filter(c => c.status === 'ACTIVE' && ids.has(c.id));
+    return (Array.isArray(cards) ? cards : []).filter(c => c && c.status === 'ACTIVE' && ids.has(c.id));
   }
   function repeatCandidates(passes, cards) {
-    const byId = new Map((cards || []).filter(c => c.status === 'ACTIVE').map(c => [c.id, c]));
+    const byId = new Map((Array.isArray(cards) ? cards : []).filter(c => c && c.status === 'ACTIVE').map(c => [c.id, c]));
     const counts = new Map();
     for (const pass of passes || []) {
       if (!pass || ['Cancelado', 'Rechazado'].includes(pass.status) || pass.decisionStatus === 'rechazada') continue;
       const card = byId.get(pass.serviceId)
-        || (cards || []).find(c => c.status === 'ACTIVE' && c.ownerId === pass.ownerId
+        || (Array.isArray(cards) ? cards : []).find(c => c && c.status === 'ACTIVE' && c.ownerId === pass.ownerId
           && c.categoryId === pass.categoryId && normalizeText(c.name) === normalizeText(pass.name));
       if (!card) continue;
       const row = counts.get(card.id) || { card, passCount: 0, lastPassAt: '' };
@@ -575,9 +583,11 @@
     return [...counts.values()].sort((a, b) => b.passCount - a.passCount || String(b.lastPassAt).localeCompare(String(a.lastPassAt)));
   }
   function liveReservation(passes, trips) {
-    const trip = (trips || []).find(t => ['SOLICITADO', 'EN_CAMINO', 'LLEGO', 'EN_VIAJE'].includes(t.status));
+    const trip = (Array.isArray(trips) ? trips : [])
+      .find(t => t && typeof t === 'object' && ['SOLICITADO', 'EN_CAMINO', 'LLEGO', 'EN_VIAJE'].includes(t.status));
     if (trip) return { kind: 'viaje', trip, label: tripStatusLabel(trip.status) };
-    const pass = (passes || []).filter(p => p.status === 'Activo' && p.decisionStatus !== 'rechazada')
+    const pass = (Array.isArray(passes) ? passes : [])
+      .filter(p => p && typeof p === 'object' && p.status === 'Activo' && p.decisionStatus !== 'rechazada')
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
     return pass ? { kind: 'reserva', pass, label: passStatusLabel(pass) } : null;
   }

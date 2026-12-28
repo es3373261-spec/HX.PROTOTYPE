@@ -7,7 +7,7 @@ const vm = require('node:vm');
 // Pantalla negra (Pedro 2026-12-28 tras desplegar 76200d6): el
 // contenedor nacía vacío sobre fondo negro y cualquier fallo o
 // tardanza de arranque se veía como pantalla negra muda. Ahora hay
-// splash visible desde el HTML, watchdog de 8 s con Recargar si la
+// splash visible desde el HTML, watchdog de 15 s con Recargar y diagnóstico si la
 // app no pinta, y el primer render protegido con aviso.
 const PUB = path.join(__dirname, '..', 'public');
 const indexHtml = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
@@ -19,7 +19,7 @@ test('boot: splash visible en el HTML, nunca contenedor vacío en negro', () => 
 });
 
 test('boot: watchdog pinta aviso con Recargar si la app no pintó', () => {
-  const m = indexHtml.match(/window\.__hxBootWatchdog = setTimeout\(function \(\) \{[\s\S]*?\}, 8000\);/);
+  const m = indexHtml.match(/window\.__hxBootWatchdog = setTimeout\(function \(\) \{[\s\S]*?\}, 15000\);/);
   assert.ok(m, 'watchdog presente en index');
   const host = { innerHTML: '<div id="hx-boot-splash"></div>' };
   let timerFn = null;
@@ -34,10 +34,13 @@ test('boot: watchdog pinta aviso con Recargar si la app no pintó', () => {
   timerFn();
   assert.match(host.innerHTML, /Recargar/);
   assert.match(host.innerHTML, /no terminó de cargar/);
+  assert.match(host.innerHTML, /sin pintar en 15 s/, 'diagnóstico copiable en el aviso');
+  assert.match(host.innerHTML, /mapbox:/);
+  assert.match(host.innerHTML, /firebase:/);
 });
 
 test('boot: watchdog no toca la app si ya pintó (splash reemplazado)', () => {
-  const m = indexHtml.match(/window\.__hxBootWatchdog = setTimeout\(function \(\) \{[\s\S]*?\}, 8000\);/);
+  const m = indexHtml.match(/window\.__hxBootWatchdog = setTimeout\(function \(\) \{[\s\S]*?\}, 15000\);/);
   const host = { innerHTML: '<nav>Explorar</nav>' };
   let timerFn = null;
   const sandbox = {
@@ -50,7 +53,18 @@ test('boot: watchdog no toca la app si ya pintó (splash reemplazado)', () => {
   assert.equal(host.innerHTML, '<nav>Explorar</nav>');
 });
 
-test('boot: primer render protegido y watchdog cancelado al pintar', () => {
+test('boot: primer render protegido, reintento saneado y error copiable', () => {
   assert.match(appSrc, /try \{\s*renderPhones\(\);\s*if \(window\.__hxBootWatchdog\)/);
+  assert.match(appSrc, /sanitizeStateForBoot\(\);\s*renderPhones\(\);/, 'reintenta saneando por pieza antes de avisar');
   assert.match(appSrc, /Algo no cargó en este dispositivo/);
+  assert.match(appSrc, /escHtml\(window\.__hxBootError\)/, 'el aviso muestra el error real copiable');
+});
+
+test('boot: ningún CDN bloquea el pintado base (splash sin red)', () => {
+  assert.match(indexHtml, /<script async src="https:\/\/api\.mapbox\.com[^"]*mapbox-gl\.js"/, 'Mapbox async');
+  assert.match(indexHtml, /<script defer src="https:\/\/cdn\.tailwindcss\.com"><\/script>/, 'Tailwind diferido');
+  assert.doesNotMatch(indexHtml, /gstatic\.com\/firebasejs/, 'Firebase CDN fuera del camino crítico');
+  const watchdogAt = indexHtml.indexOf('__hxBootWatchdog');
+  const mapboxAt = indexHtml.indexOf('mapbox-gl.js');
+  assert.ok(watchdogAt > -1 && watchdogAt < mapboxAt, 'watchdog corre antes que cualquier CDN');
 });
