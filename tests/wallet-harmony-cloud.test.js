@@ -53,5 +53,5 @@ test('wallet: armonía monocromática, AMOLED en oscuro y claro coherente', () =
 test('assets alineados en una sola versión', () => {
   const versions = [...index.matchAll(/\?v=([0-9a-z]+)/g)].map(m => m[1]);
   assert.ok(versions.length > 5);
-  assert.deepEqual([...new Set(versions)], ['20261228b']);
+  assert.deepEqual([...new Set(versions)], ['20261228c']);
 });

@@ -1386,9 +1386,23 @@
           text: 'Decisiones, evidencia u horarios por rectificar.',
           action: '<button type="button" data-notif-admin class="hx-notice-btn lg-pill-active">Revisar</button>' });
       }
+      // Conteo estable (Pedro 2026-12-28): el mismo aviso no cuenta dos
+      // veces. notificationNotice y tripNotice pueden traer el mismo
+      // texto (mensaje push) y eso hacía saltar la campana 2→3→2 entre
+      // renders. Se deduplica por texto normalizado y el mensaje
+      // técnico de configuración (VAPID) solo lo ve admin, una vez.
+      const seenNotice = new Set(items.map(n => String(n.text || '').trim().toLowerCase()));
       [['accountNotice', state.accountNotice], ['notificationNotice', state.notificationNotice],
        ['tripNotice', state.tripNotice]].forEach(([key, text]) => {
-        if (text) items.push({ kind: 'estado', icon: 'bell', title: 'Aviso', text,
+        const clean = String(text || '').trim();
+        if (!clean) return;
+        const isConfig = /vapid|firebase console/i.test(clean);
+        if (isConfig && !state.cloudIsAdmin) return;
+        const dedupeKey = clean.toLowerCase();
+        if (seenNotice.has(dedupeKey)) return;
+        seenNotice.add(dedupeKey);
+        items.push({ kind: 'estado', icon: 'bell',
+          title: isConfig ? 'Configuración pendiente' : 'Aviso', text: clean,
           dismiss: `<button type="button" data-notif-dismiss="${key}" class="hx-notice-x lg-fab" aria-label="Descartar aviso">×</button>` });
       });
       return items;
@@ -1405,7 +1419,7 @@
     function notificationsPanelHtml(context) {
       if (!state.notificationsOpen) return '';
       const items = hxNotifications(context);
-      return `<section class="hx-notif-panel lg-float-card" aria-label="Notificaciones">
+      return `<section class="hx-notif-panel hx-notif-panel--${context} lg-float-card" aria-label="Notificaciones">
         <div class="hx-notif-head"><strong>Notificaciones</strong>
           <button type="button" data-notif-close class="hx-notice-x lg-fab" aria-label="Cerrar notificaciones">×</button></div>
         ${items.length ? items.map(n => `<div class="hx-notif-row" role="status">
@@ -2194,9 +2208,14 @@
           renderAfterPhone();
         }
       });
-      state.notificationNotice = res.message || (res.ok
-        ? 'Notificaciones activadas en este dispositivo.'
-        : 'Todavía no se puede registrar este dispositivo para notificaciones.');
+      // El detalle técnico (VAPID/Firebase Console) es pendiente de
+      // configuración de One By Pro: solo admin lo ve. Al explorador
+      // se le dice en lenguaje simple que aún no están disponibles.
+      state.notificationNotice = (!res.ok && res.reason === 'falta-vapid' && !state.cloudIsAdmin)
+        ? 'Las notificaciones fuera de la app aún no están disponibles.'
+        : (res.message || (res.ok
+          ? 'Notificaciones activadas en este dispositivo.'
+          : 'Todavía no se puede registrar este dispositivo para notificaciones.'));
       renderAfterPhone();
     }
     function noticeSwitchHtml(key, label, desc) {
@@ -2219,7 +2238,7 @@
         ${noticeSwitchHtml('viajes', 'Viajes', 'Avisos de tu viaje y solicitudes HYPE TAXI.')}
         ${noticeSwitchHtml('guardado', 'Estado de guardado', 'Conteo en la campana cuando algo no se guarda en la nube. En Cuenta el aviso con Reintentar siempre queda en la campana.')}
         <div class="lg-muted">Avisos fuera de la app, en este dispositivo:</div>`}
-        ${state.notificationNotice ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.notificationNotice)}</div>` : ''}
+        ${compact && state.notificationNotice ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.notificationNotice)}</div>` : ''}
         <button type="button" data-enable-notifications class="w-full py-3 rounded-full lg-fab font-bold">Activar notificaciones</button>
       </div>`;
     }
@@ -3391,24 +3410,21 @@
             </header>
             ${notificationsPanelHtml('cuenta')}
             ${modeHintHtml()}
-            <div class="lg-float-card rounded-3xl p-3 space-y-2.5 hx-account-card">
-              <div class="flex items-center gap-3.5">
+            <div class="lg-float-card rounded-3xl p-3 space-y-2 hx-account-card hx-profile-card">
+              <div class="flex items-center gap-3">
                 <span class="hx-account-avatar-wrap">
                   ${hxProfileHtml('avatar-cam-btn')}
                   <button type="button" id="profile-photo-btn" class="cam-badge" aria-label="${photo ? 'Cambiar foto de perfil desde tu dispositivo' : 'Subir foto de perfil desde tu dispositivo'}">${ic('camera', 'w-4 h-4')}</button>
                 </span>
                 <input id="profile-photo-input" type="file" accept="image/*" class="hidden" />
                 <div class="min-w-0 flex-1">
-                  <div class="font-bold text-base break-words">${acc ? escHtml(acc.name) : 'Invitado'}</div>
-                  ${acc ? '' : '<div class="lg-muted">Explora sin cuenta. Regístrate cuando quieras.</div>'}
+                  <div class="hx-profile-name font-bold" title="${acc ? escHtml(acc.name) : 'Invitado'}">${acc ? escHtml(acc.name) : 'Invitado'}</div>
+                  ${acc ? '<div class="lg-muted">Apariencia</div>' : '<div class="lg-muted">Explora sin cuenta. Regístrate cuando quieras.</div>'}
                 </div>
-              </div>
-              <div class="flex items-center gap-3">
-                <div class="font-bold flex-1">Apariencia</div>
-                <button id="theme-toggle-btn" class="px-3.5 py-2 rounded-full lg-fab font-bold" aria-label="Cambiar apariencia">${state.glassTheme === 'day' ? 'Claro' : 'Oscuro'}</button>
+                <button id="theme-toggle-btn" class="hx-theme-btn px-3 py-1.5 rounded-full lg-fab font-bold shrink-0" aria-label="Cambiar apariencia, ahora ${state.glassTheme === 'day' ? 'claro' : 'oscuro'}">${state.glassTheme === 'day' ? 'Claro' : 'Oscuro'}</button>
               </div>
               ${acc ? `
-                <button id="profile-toggle" class="w-full py-3 rounded-full lg-pill-active font-bold" aria-expanded="${state.profileOpen}">${state.profileOpen ? 'Ocultar mi perfil' : 'Ver mi perfil'}</button>
+                <button id="profile-toggle" class="w-full py-2 rounded-full lg-pill-active font-bold hx-profile-toggle" aria-expanded="${state.profileOpen}">${state.profileOpen ? 'Ocultar mi perfil' : 'Ver mi perfil'}</button>
               ` : `
                 <div class="space-y-2">
                   <button id="acc-open-auth" class="w-full py-3 rounded-full lg-pill-active font-bold">Crear Cuenta</button>

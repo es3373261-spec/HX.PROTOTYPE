@@ -1890,3 +1890,70 @@ html[data-theme="light"] .hx-switch.is-on .hx-switch-knob { background: #f4f4f6;
 .hx-notif-body span { opacity: .78; overflow-wrap: anywhere; }
 .hx-notif-empty { padding: 10px 4px; opacity: .72; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .hx-bell-btn { transition: none; } }
+
+/* Correcciones del video de Cuenta (Pedro 2026-12-28): título sin
+   encimar, panel flotante, interruptores del sistema, espacio para
+   la barra inferior y perfil compacto. */
+.hx-account-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  min-height: 52px;
+}
+.hx-account-title {
+  position: static;
+  transform: none;
+  white-space: nowrap;
+  overflow: visible;
+  font-size: 15px;
+}
+.hx-account-header .hx-account-back,
+.hx-account-header .hx-bell-btn { width: 40px; height: 40px; min-height: 40px; }
+.hx-account-header .hx-mode-switch-btn {
+  min-height: 40px;
+  max-width: 132px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.hx-account-screen,
+.hx-admin-content,
+.hx-staff-scroll {
+  padding-bottom: calc(184px + env(safe-area-inset-bottom, 0px)) !important;
+  scroll-padding-bottom: calc(184px + env(safe-area-inset-bottom, 0px));
+}
+.hx-switch {
+  width: 48px; height: 30px; min-height: 30px; flex: 0 0 48px;
+  margin-block: 7px;
+  background: linear-gradient(145deg, rgba(120,120,130,.34), rgba(120,120,130,.20));
+  border-color: rgba(255,255,255,.22);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  cursor: pointer;
+}
+.hx-switch-knob { left: 4px; width: 22px; height: 22px; }
+.hx-switch.is-on .hx-switch-knob { left: 20px; }
+.hx-switch:active { transform: scale(.96); }
+.hx-notif-panel {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 72px);
+  left: 12px;
+  right: 12px;
+  z-index: 980;
+  max-height: min(54vh, 440px);
+  box-shadow: 0 28px 60px -24px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.30);
+}
+.hx-profile-card { padding: 10px 12px !important; }
+.hx-profile-card .avatar-cam-btn { width: 52px; height: 52px; flex: 0 0 52px; font-size: 17px; }
+.hx-profile-card .hx-account-avatar-wrap .cam-badge {
+  width: 28px; height: 28px; min-height: 28px;
+}
+.hx-profile-name {
+  font-size: 15px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hx-theme-btn, .hx-profile-toggle { min-height: 40px; }
+@media (prefers-reduced-motion: reduce) { .hx-switch { transition: none; } }
