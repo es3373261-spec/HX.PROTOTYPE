@@ -100,13 +100,14 @@ test('texto honesto de error de lectura', () => {
     'No se pudo leer la información de la nube. Lo que ves puede estar incompleto; toca Reintentar.');
 });
 
-test('aviso: punto en avatar, tarjeta solo en Cuenta/Wallet, nunca sobre el mapa', () => {
+test('aviso: conteo en campana, panel en Cuenta, tarjeta en Wallet, nunca sobre el mapa', () => {
   assert.match(app, /state\.cloudReadStatus === 'error-lectura'/);
-  assert.match(app, /class="hx-cloud-dot"/);
+  assert.match(app, /class="hx-bell-badge"/);
+  assert.doesNotMatch(app, /class="hx-cloud-dot"/);
   const explore = app.slice(app.indexOf('uiLayer.innerHTML = `'), app.indexOf('syncMap(mapCanvas);'));
   assert.doesNotMatch(explore, /cloudStatusHtml\(/);
-  const cuenta = app.slice(app.indexOf("if (state.screen === 'account')"), app.indexOf('hx-account-card'));
-  assert.match(cuenta, /cloudStatusHtml\('cuenta'\)/);
+  const cuenta = app.slice(app.indexOf('function renderAfterScreens'), app.indexOf('hx-account-card'));
+  assert.match(cuenta, /notificationsPanelHtml\('cuenta'\)/);
   const wallet = app.slice(app.indexOf('function walletSectionHtml()'), app.indexOf('function walletSheetHtml()'));
   assert.match(wallet, /cloudStatusHtml\('wallet'\)/);
 });

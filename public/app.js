@@ -655,6 +655,7 @@
       cloudReady: false, // true solo tras cargar la nube: sin eso no se sube nada
       cloudNotice: '',
       modeMenuOpen: false,
+      notificationsOpen: false,
       accountViewMode: null,
       selectedMapPinId: '',
       driverOnline: false,
@@ -1337,13 +1338,83 @@
         : acc && acc.profile && acc.profile.photo ? `<img src="${escHtml(acc.profile.photo)}" alt="" />`
         : acc ? `<span class="hx-avatar-initials">${escHtml(acc.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'HX')}</span>`
         : ic('user', 'w-4 h-4');
-      const cloudIssue = cloudHasIssue() && noticePrefs().guardado;
+      // Pedro 2026-12-28: el punto ámbar ya no vive suelto en el avatar;
+      // vive con conteo en la campana de notificaciones.
       return `<span class="hx-profile-wrap">
         <button type="button" data-hx-profile class="${btnClass || 'hx-avatar'} hx-profile-avatar"
-          title="${cloudIssue ? 'Cuenta · aviso de la nube' : 'Cuenta'}"
-          aria-label="${cloudIssue ? 'Cuenta, hay un aviso de la nube' : 'Cuenta'}">${inner}</button>
-        ${cloudIssue ? '<span class="hx-cloud-dot" aria-hidden="true"></span>' : ''}
+          title="Cuenta" aria-label="Cuenta">${inner}</button>
       </span>`;
+    }
+    // Centro de notificaciones (Pedro 2026-12-28): campana con conteo y
+    // panel con todo lo accionable en un solo lugar. Respeta los
+    // interruptores de avisos; el error de guardado siempre queda en
+    // Cuenta con Reintentar aunque «Estado de guardado» esté apagado.
+    function hxNotifications(context) {
+      const prefs = noticePrefs();
+      const items = [];
+      const acc = currentAccount();
+      if (cloudHasIssue() && (context === 'cuenta' || prefs.guardado)) {
+        items.push({ kind: 'guardado', icon: 'alert', title: 'Estado de guardado',
+          text: cloudStatusText() + (state.cloudNotice ? ' ' + state.cloudNotice : ''),
+          action: (state.cloudStatus === 'error-guardado' || state.cloudReadStatus === 'error-lectura')
+            ? '<button type="button" data-cloud-retry class="hx-notice-btn lg-pill-active">Reintentar</button>' : '' });
+      }
+      if (acc) {
+        const live = F.liveReservation(acc.passes || [], state.myTrips || []);
+        if (live && live.kind === 'reserva' && prefs.reservas && state.liveDismissedFolio !== live.pass.folio) {
+          items.push({ kind: 'reserva', icon: 'calendar', title: 'Reserva ' + F.passStatusLabel(live.pass).toLowerCase(),
+            text: live.pass.name + ' · ' + live.pass.folio,
+            action: '<button type="button" data-live-open="wallet" class="hx-notice-btn lg-pill-active">Ver pase</button>',
+            dismiss: `<button type="button" data-live-dismiss="${escHtml(live.pass.folio)}" class="hx-notice-x lg-fab" aria-label="Ocultar aviso">×</button>` });
+        }
+        if (live && live.kind === 'viaje' && prefs.viajes) {
+          items.push({ kind: 'viaje', icon: 'taxi', title: F.tripStatusLabel(live.trip.status),
+            text: live.trip.serviceType + ' · ' + live.trip.originText + ' → ' + live.trip.destText,
+            action: '<button type="button" data-live-open="taxi" class="hx-notice-btn lg-pill-active">Ver viaje</button>' });
+        }
+        const completed = (state.myTrips || []).find(t => t.status === 'COMPLETADO' && !t.driverRatingByExplorer);
+        if (completed && prefs.viajes && !(live && live.kind === 'viaje')) {
+          items.push({ kind: 'viaje', icon: 'taxi', title: 'Viaje completado',
+            text: 'Califica a tu conductor cuando quieras.',
+            action: '<button type="button" data-live-open="wallet" class="hx-notice-btn lg-pill-active">Ver pase</button>' });
+        }
+      }
+      if (state.cloudIsAdmin) {
+        const pending = window.HypeServices.adminAlerts(state.partnerRegistry, {}).length;
+        if (pending) items.push({ kind: 'admin', icon: 'bell',
+          title: pending + (pending === 1 ? ' pendiente' : ' pendientes') + ' de One By Pro',
+          text: 'Decisiones, evidencia u horarios por rectificar.',
+          action: '<button type="button" data-notif-admin class="hx-notice-btn lg-pill-active">Revisar</button>' });
+      }
+      [['accountNotice', state.accountNotice], ['notificationNotice', state.notificationNotice],
+       ['tripNotice', state.tripNotice]].forEach(([key, text]) => {
+        if (text) items.push({ kind: 'estado', icon: 'bell', title: 'Aviso', text,
+          dismiss: `<button type="button" data-notif-dismiss="${key}" class="hx-notice-x lg-fab" aria-label="Descartar aviso">×</button>` });
+      });
+      return items;
+    }
+    function hxBellHtml(context) {
+      const count = hxNotifications(context).length;
+      const label = count ? `Notificaciones, ${count} ${count === 1 ? 'aviso' : 'avisos'}` : 'Notificaciones, sin avisos';
+      return `<span class="hx-bell-wrap">
+        <button type="button" data-hx-bell class="hx-bell-btn" aria-haspopup="true"
+          aria-expanded="${state.notificationsOpen}" aria-label="${label}" title="${label}">${ic('bell', 'w-5 h-5')}</button>
+        ${count ? `<span class="hx-bell-badge" aria-hidden="true">${count > 9 ? '9+' : count}</span>` : ''}
+      </span>`;
+    }
+    function notificationsPanelHtml(context) {
+      if (!state.notificationsOpen) return '';
+      const items = hxNotifications(context);
+      return `<section class="hx-notif-panel lg-float-card" aria-label="Notificaciones">
+        <div class="hx-notif-head"><strong>Notificaciones</strong>
+          <button type="button" data-notif-close class="hx-notice-x lg-fab" aria-label="Cerrar notificaciones">×</button></div>
+        ${items.length ? items.map(n => `<div class="hx-notif-row" role="status">
+          <span class="hx-notif-icon" aria-hidden="true">${ic(n.icon, 'w-4 h-4')}</span>
+          <span class="hx-notif-body"><strong>${escHtml(n.title)}</strong><span>${escHtml(n.text)}</span></span>
+          ${n.action || ''}${n.dismiss || ''}
+        </div>`).join('')
+        : '<div class="hx-notif-empty">Sin notificaciones por ahora.</div>'}
+      </section>`;
     }
     function boardingPointsListHtml(points, opts) {
       const o = opts || {};
@@ -1686,6 +1757,22 @@
           asientos: 'Publicar asientos por evento' };
         runCollabAura(labels[b.dataset.collabAuraAction] || b.dataset.collabAuraAction);
       }));
+      root.querySelectorAll('[data-hx-bell]').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.notificationsOpen = !state.notificationsOpen;
+        state.modeMenuOpen = false;
+        renderAfterPhone();
+      }));
+      root.querySelectorAll('[data-notif-close]').forEach(b => b.addEventListener('click', () => {
+        state.notificationsOpen = false; renderAfterPhone();
+      }));
+      root.querySelectorAll('[data-notif-dismiss]').forEach(b => b.addEventListener('click', () => {
+        state[b.dataset.notifDismiss] = ''; renderAfterPhone();
+      }));
+      root.querySelectorAll('[data-notif-admin]').forEach(b => b.addEventListener('click', () => {
+        state.notificationsOpen = false; state.adminSection = 'pendientes';
+        setScreen('admin-review');
+      }));
       root.querySelectorAll('[data-hx-mode-switch]').forEach(b => b.addEventListener('click', (e) => {
         e.stopPropagation();
         state.modeMenuOpen = !state.modeMenuOpen;
@@ -1694,14 +1781,17 @@
       if (!root.dataset.hxModeOutsideBound) {
         root.dataset.hxModeOutsideBound = '1';
         root.addEventListener('click', (e) => {
-          if (!state.modeMenuOpen) return;
-          if (e.target.closest && e.target.closest('.hx-mode-switch-wrap')) return;
-          state.modeMenuOpen = false;
+          const inMode = e.target.closest && e.target.closest('.hx-mode-switch-wrap');
+          const inBell = e.target.closest && (e.target.closest('.hx-bell-wrap') || e.target.closest('.hx-notif-panel'));
+          if ((!state.modeMenuOpen || inMode) && (!state.notificationsOpen || inBell)) return;
+          if (!inMode) state.modeMenuOpen = false;
+          if (!inBell) state.notificationsOpen = false;
           renderAfterPhone();
         });
         root.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape' && state.modeMenuOpen) {
+          if (e.key === 'Escape' && (state.modeMenuOpen || state.notificationsOpen)) {
             state.modeMenuOpen = false;
+            state.notificationsOpen = false;
             renderAfterPhone();
           }
         });
@@ -2127,7 +2217,7 @@
         ${compact ? '' : `
         ${noticeSwitchHtml('reservas', 'Reservas', 'Aviso de reserva pendiente y cambios de estado.')}
         ${noticeSwitchHtml('viajes', 'Viajes', 'Avisos de tu viaje y solicitudes HYPE TAXI.')}
-        ${noticeSwitchHtml('guardado', 'Estado de guardado', 'Punto naranja y tarjeta cuando algo no se guarda en la nube. En Cuenta el aviso siempre queda visible.')}
+        ${noticeSwitchHtml('guardado', 'Estado de guardado', 'Conteo en la campana cuando algo no se guarda en la nube. En Cuenta el aviso con Reintentar siempre queda en la campana.')}
         <div class="lg-muted">Avisos fuera de la app, en este dispositivo:</div>`}
         ${state.notificationNotice ? `<div class="lg-fab rounded-2xl p-3 font-semibold" role="status">${escHtml(state.notificationNotice)}</div>` : ''}
         <button type="button" data-enable-notifications class="w-full py-3 rounded-full lg-fab font-bold">Activar notificaciones</button>
@@ -3293,17 +3383,15 @@
         const reservas = acc ? acc.passes.filter(ps => ps.categoryId !== 'movilidad') : [];
         const viajes = acc ? acc.passes.filter(ps => ps.categoryId === 'movilidad') : [];
         box.innerHTML = `
-          <div class="flex-1 overflow-y-auto px-3.5 pt-2.5 pb-28 space-y-3 text-xs hx-content hx-account-screen">
+          <div class="flex-1 overflow-y-auto px-3 pt-2 pb-28 space-y-2 text-xs hx-content hx-account-screen">
             <header class="hx-account-header lg-float-card">
               <button type="button" id="account-back-btn" class="hx-account-back" aria-label="Volver a Explorar" title="Volver a Explorar">${ic('arrowLeft', 'w-5 h-5')}</button>
               <h1 class="hx-account-title">Cuenta</h1>
-              ${hxAccountModes().length ? hxModeSwitchHtml() : '<span class="hx-account-header-spacer" aria-hidden="true"></span>'}
+              <span class="hx-account-header-actions">${hxBellHtml('cuenta')}${hxAccountModes().length ? hxModeSwitchHtml() : ''}</span>
             </header>
-            ${state.accountNotice ? `<div class="lg-float-card rounded-2xl p-3 font-semibold" role="status">${escHtml(state.accountNotice)}</div>` : ''}
+            ${notificationsPanelHtml('cuenta')}
             ${modeHintHtml()}
-            ${liveStatusHtml()}
-            ${cloudStatusHtml('cuenta')}
-            <div class="lg-float-card rounded-3xl p-4 space-y-3.5 hx-account-card">
+            <div class="lg-float-card rounded-3xl p-3 space-y-2.5 hx-account-card">
               <div class="flex items-center gap-3.5">
                 <span class="hx-account-avatar-wrap">
                   ${hxProfileHtml('avatar-cam-btn')}
@@ -3317,7 +3405,7 @@
               </div>
               <div class="flex items-center gap-3">
                 <div class="font-bold flex-1">Apariencia</div>
-                <button id="theme-toggle-btn" class="px-4 py-2 rounded-full lg-fab font-bold" aria-label="Cambiar apariencia">${state.glassTheme === 'day' ? 'Claro' : 'Oscuro'}</button>
+                <button id="theme-toggle-btn" class="px-3.5 py-2 rounded-full lg-fab font-bold" aria-label="Cambiar apariencia">${state.glassTheme === 'day' ? 'Claro' : 'Oscuro'}</button>
               </div>
               ${acc ? `
                 <button id="profile-toggle" class="w-full py-3 rounded-full lg-pill-active font-bold" aria-expanded="${state.profileOpen}">${state.profileOpen ? 'Ocultar mi perfil' : 'Ver mi perfil'}</button>
@@ -3421,6 +3509,7 @@
 
         document.getElementById('account-back-btn')?.addEventListener('click', () => {
           state.modeMenuOpen = false;
+          state.notificationsOpen = false;
           state.hxDrawerOpen = false; state.walletOpen = false; state.quickTaxiSheet = false;
           state.homeNav = 'Explorar';
           setScreen('home');
@@ -7746,9 +7835,10 @@
               <span class="relative inline-flex">${ic('pin', 'w-4 h-4')}${state.usingLiveGps ? '' : '<span class="absolute left-1/2 top-1/2 w-5 h-[2px] rounded-full" style="background:currentColor;transform:translate(-50%,-50%) rotate(-45deg)"></span>'}</span>
             </button>
             <div class="flex-1 flex justify-center pointer-events-none"><div class="hx-home-title lg-float-island rounded-full" aria-hidden="true"><strong>HYPE</strong> <span>XPERIENCE</span></div></div>
-            <span class="pointer-events-auto">${hxProfileHtml('hx-home-avatar')}</span>
+            <span class="hx-home-actions pointer-events-auto">${hxBellHtml('explorar')}${hxProfileHtml('hx-home-avatar')}</span>
           </div>
           <div class="flex justify-center pointer-events-none">${hypeFaceIndicatorHtml()}</div>
+          ${notificationsPanelHtml('explorar')}
         </div>
         <div class="flex-1 pointer-events-none relative">${routeOverlay}</div>
         <div class="px-3 pb-4 space-y-2 text-xs pointer-events-none">
@@ -8337,6 +8427,7 @@
 
     function setScreen(scr) {
       if (scr !== 'account') state.modeMenuOpen = false;
+      if (scr !== state.screen) state.notificationsOpen = false;
       if (['staff-invite', 'staff-space', 'admin-review', 'partner-dashboard', 'partner-interview'].includes(scr)) clearCheckoutIntent();
       if (scr === 'checkout' && !hasValidCheckoutIntent()) {
         state.screen = 'home';

@@ -99,12 +99,11 @@ test('interruptores de avisos: persistentes y con tarjeta siempre en Cuenta', ()
   }
   assert.match(app, /role="switch" aria-checked=/);
   assert.match(app, /data-notice-pref/);
-  // Guardado apagado: sin tarjeta fuera de Cuenta, con tarjeta en Cuenta.
+  // Guardado apagado: sin conteo fuera de Cuenta; en Cuenta el panel
+  // de la campana siempre trae el aviso con Reintentar.
   assert.match(app, /context !== 'cuenta' && !noticePrefs\(\)\.guardado/);
-  assert.match(app, /cloudStatusHtml\('cuenta'\)/);
+  assert.match(app, /cloudHasIssue\(\) && \(context === 'cuenta' \|\| prefs\.guardado\)/);
   assert.match(app, /cloudStatusHtml\('wallet'\)/);
-  // Punto del avatar y banners según interruptor.
-  assert.match(app, /cloudHasIssue\(\) && noticePrefs\(\)\.guardado/);
   assert.match(app, /live\.kind === 'reserva' && noticePrefs\(\)\.reservas/);
   assert.match(app, /live\.kind === 'viaje' && noticePrefs\(\)\.viajes/);
   // El permiso del navegador se conserva, distinguido de los interruptores.

@@ -6,20 +6,21 @@ const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf
 const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 
-test('nube: nada invasivo sobre Explorar al iniciar, punto discreto en avatar', () => {
+test('nube: nada invasivo sobre Explorar al iniciar, conteo en la campana', () => {
   const explore = app.slice(app.indexOf('uiLayer.innerHTML = `'), app.indexOf('syncMap(mapCanvas);'));
   assert.doesNotMatch(explore, /cloudStatusHtml\(/);
-  assert.match(app, /class="hx-cloud-dot"/);
-  assert.match(app, /aviso de la nube/);
-  assert.match(styles, /\.hx-cloud-dot \{[^}]*position:absolute;/s);
+  assert.match(explore, /hxBellHtml\('explorar'\)/);
+  assert.doesNotMatch(app, /class="hx-cloud-dot"/);
+  assert.match(styles, /\.hx-bell-badge \{[^}]*position: absolute;/s);
 });
 
-test('nube: tarjeta completa sin truncar en Cuenta/Wallet, con Reintentar', () => {
+test('nube: panel completo sin truncar en Cuenta y tarjeta en Wallet, con Reintentar', () => {
   assert.match(app, /hx-cloud-card lg-float-card/);
   assert.match(app, /data-cloud-retry/);
   assert.doesNotMatch(styles, /\.hx-cloud-card[^{]*\{[^}]*text-overflow:ellipsis/s);
-  const cuenta = app.slice(app.indexOf("if (state.screen === 'account')"), app.indexOf('hx-account-card'));
-  assert.match(cuenta, /cloudStatusHtml\('(cuenta|wallet)'\)/);
+  const cuenta = app.slice(app.indexOf('function renderAfterScreens'), app.indexOf('hx-account-card'));
+  assert.match(cuenta, /notificationsPanelHtml\('cuenta'\)/);
+  assert.doesNotMatch(cuenta, /liveStatusHtml\(\)|cloudStatusHtml\('cuenta'\)/);
   const wallet = app.slice(app.indexOf('function walletSectionHtml()'), app.indexOf('function walletSheetHtml()'));
   assert.match(wallet, /cloudStatusHtml\('(cuenta|wallet)'\)/);
   // Sin error ni aviso no se pinta nada: no se finge estado.
@@ -52,5 +53,5 @@ test('wallet: armonía monocromática, AMOLED en oscuro y claro coherente', () =
 test('assets alineados en una sola versión', () => {
   const versions = [...index.matchAll(/\?v=([0-9a-z]+)/g)].map(m => m[1]);
   assert.ok(versions.length > 5);
-  assert.deepEqual([...new Set(versions)], ['20261228a']);
+  assert.deepEqual([...new Set(versions)], ['20261228b']);
 });
