@@ -1957,3 +1957,8 @@ html[data-theme="light"] .hx-switch.is-on .hx-switch-knob { background: #f4f4f6;
 }
 .hx-theme-btn, .hx-profile-toggle { min-height: 40px; }
 @media (prefers-reduced-motion: reduce) { .hx-switch { transition: none; } }
+
+/* Ficha Mar y Tours (BoatBooker) y reseña verificada: mismo liquid glass */
+.hx-boat-ficha { text-align: left; }
+.hx-review-box { display: grid; gap: 8px; text-align: left; }
+.hx-review-box .hx-rating-btn { background: transparent; border: 1px solid currentColor; }

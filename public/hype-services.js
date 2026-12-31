@@ -394,6 +394,7 @@
       media: {},
       services: [],
       passes: [],
+      reviews: [],
       staff: [],
       menuItems: [],
       favorites: [],
@@ -708,6 +709,7 @@
     account.audit = objectList(account.audit);
     account.staff = objectList(account.staff);
     account.menuItems = objectList(account.menuItems);
+    account.reviews = normalizeReviews(account.reviews);
     account.favorites = (Array.isArray(account.favorites) ? account.favorites : [])
       .filter(f => typeof f === 'string');
     if (!isPlainObject(account.driverProfile)) account.driverProfile = {};
@@ -740,6 +742,8 @@
       Object.assign(svc, normalizeTableConfig(svc), normalizeUnitConfig(svc));
       svc.activities = normalizeActivities(svc.activities);
       svc.seatOffers = normalizeSeatOffers(svc.seatOffers);
+      svc.inclusions = normalizeInclusions(svc.inclusions);
+      svc.cancellationPolicy = String(svc.cancellationPolicy || '').trim().slice(0, 500);
     }
     for (const member of account.staff) {
       if (!member.role) member.role = 'staff-escaneo';
@@ -826,6 +830,8 @@
       ...normalizeUnitConfig(data, existing),
       activities: normalizeActivities(data.activities != null ? data.activities : (existing && existing.activities)),
       seatOffers: normalizeSeatOffers(data.seatOffers != null ? data.seatOffers : (existing && existing.seatOffers)),
+      inclusions: normalizeInclusions(data.inclusions != null ? data.inclusions : (existing && existing.inclusions)),
+      cancellationPolicy: String(data.cancellationPolicy != null ? data.cancellationPolicy : ((existing && existing.cancellationPolicy) || '')).trim().slice(0, 500),
       activatedAt: (existing && existing.activatedAt) || '',
       createdAt: (existing && existing.createdAt) || new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -897,6 +903,81 @@
     svc.seatOffers = normalizeSeatOffers([...(svc.seatOffers || []), normalized]);
     svc.updatedAt = new Date().toISOString();
     return { ok: true, service: svc, offer: normalized };
+  }
+  // Ficha Mar y Tours (flujo BoatBooker, Pedro 2026-12-30): inclusiones y
+  // política de cancelación estructuradas, capturadas por el colaborador.
+  // Sin captura se muestran «por confirmar», nunca se inventan.
+  function normalizeInclusions(input) {
+    const list = Array.isArray(input) ? input
+      : String(input || '').split(/[\n,;]+/);
+    return [...new Set(list.map(x => String(x || '').trim().slice(0, 120)).filter(x => x.length >= 2))].slice(0, 12);
+  }
+  // Disponibilidad por fecha/salida antes de reservar: ofertas de asientos
+  // por evento menos lo ocupado por pases reales de esa salida (personas de
+  // pases no cancelados/rechazados con esa fecha u oferta). Sin ofertas no
+  // hay disponibilidad que afirmar: lista vacía y la UI lo dice honesto.
+  function availabilityByDate(service, passes) {
+    const svc = service || {};
+    const offers = normalizeSeatOffers(svc.seatOffers);
+    const real = (Array.isArray(passes) ? passes : []).filter(pass => pass
+      && pass.serviceId === svc.id
+      && pass.decisionStatus !== 'rechazada'
+      && !/cancel|rechaz/i.test(String(pass.status || '')));
+    return offers.map(offer => {
+      const passSeats = real.filter(pass => (pass.seatOfferId
+          ? pass.seatOfferId === offer.id
+          : String((pass.booking && pass.booking.date) || '') === offer.date && !!offer.date))
+        .reduce((sum, pass) => sum + Math.max(1, Math.floor(Number(pass.booking && pass.booking.people) || 1)), 0);
+      const occupied = Math.min(offer.seatsTotal, Math.max(offer.seatsSold, passSeats));
+      return { ...offer, occupied, available: offer.seatsTotal - occupied,
+        soldOut: offer.seatsTotal - occupied <= 0 };
+    }).sort((a, b) => String(a.date + a.time).localeCompare(String(b.date + b.time)));
+  }
+  // Reseña solo de quien navegó: pase Mar y Tours marcado usado por
+  // escaneo QR, del propio explorador, una por folio.
+  function normalizeReviews(list) {
+    const seen = new Set();
+    return (Array.isArray(list) ? list : []).filter(r => r && r.folio
+      && Number(r.stars) >= 1 && Number(r.stars) <= 5 && !seen.has(r.folio)
+      && seen.add(r.folio))
+      .map(r => ({ folio: String(r.folio).slice(0, 32),
+        serviceId: String(r.serviceId || '').slice(0, 128),
+        ownerId: String(r.ownerId || '').slice(0, 128),
+        explorerId: String(r.explorerId || r.explorerUid || '').slice(0, 128),
+        categoryId: String(r.categoryId || 'mar-tours').slice(0, 64),
+        serviceName: String(r.serviceName || '').slice(0, 160),
+        explorerName: String(r.explorerName || '').slice(0, 80),
+        stars: Math.round(Number(r.stars)),
+        text: String(r.text || '').trim().slice(0, 500),
+        createdAt: String(r.createdAt || '') }));
+  }
+  function canReviewPass(pass, explorerId) {
+    return !!pass && pass.categoryId === 'mar-tours' && pass.status === 'Usado'
+      && pass.decisionStatus !== 'pendiente' && pass.decisionStatus !== 'rechazada'
+      && (!explorerId || pass.explorerId === explorerId || pass.explorerUid === explorerId);
+  }
+  function createReview(account, pass, input) {
+    if (!account) return { ok: false, error: 'Crea tu cuenta para reseñar' };
+    ensureAccountShape(account);
+    if (!canReviewPass(pass, account.id))
+      return { ok: false, error: 'Solo puedes reseñar tras abordar: tu pase debe estar marcado usado por escaneo QR.' };
+    if (account.reviews.some(r => r.folio === pass.folio))
+      return { ok: false, error: 'Ya reseñaste este pase.' };
+    const stars = Math.round(Number(input && input.stars) || 0);
+    if (stars < 1 || stars > 5) return { ok: false, error: 'Elige de 1 a 5 estrellas.' };
+    const review = normalizeReviews([{ folio: pass.folio, serviceId: pass.serviceId,
+      ownerId: pass.ownerId, explorerId: account.id, categoryId: pass.categoryId,
+      serviceName: pass.name, explorerName: account.name, stars,
+      text: input && input.text, createdAt: (input && input.now) || new Date().toISOString() }])[0];
+    account.reviews.push(review);
+    return { ok: true, review };
+  }
+  function reviewSummary(reviews, serviceId) {
+    const rows = normalizeReviews(reviews).filter(r => !serviceId || r.serviceId === serviceId);
+    if (!rows.length) return { average: null, count: 0, label: 'Sin reseñas verificadas todavía' };
+    const average = rows.reduce((sum, r) => sum + r.stars, 0) / rows.length;
+    return { average, count: rows.length,
+      label: average.toFixed(1) + ' de 5 · ' + rows.length + (rows.length === 1 ? ' reseña verificada' : ' reseñas verificadas') };
   }
   // Cuenta de colaborador separada de los servicios: la cuenta solo exige
   // nombre y método de contacto; cada servicio se agrega con su módulo.
@@ -1158,6 +1239,10 @@
   // Arizmendi) se muestran como tarjeta heredada sin precio inventado.
   function publicServiceCards(registry) {
     const cards = [];
+    const allReviews = normalizeReviews((registry || []).flatMap(a => a
+      ? [...(a.reviews || []), ...(a._publicReviews || [])] : []));
+    const allPasses = (registry || []).flatMap(a => a
+      ? [...(a.passes || []), ...(a._issuedPasses || [])] : []);
     for (const account of registry || []) {
       if (!isPlainObject(account)) continue;
       ensureAccountShape(account);
@@ -1183,6 +1268,9 @@
           schedule: scheduleText(svc),
           cover: (svc.media && svc.media[0]) || null,
           menuItems: ['mesas-clubes','playa-day-pass'].includes(svc.categoryId) ? publicMenuItems(account) : [],
+          availability: svc.categoryId === 'mar-tours' ? availabilityByDate(svc, allPasses) : [],
+          reviews: allReviews.filter(r => r.serviceId === svc.id),
+          reviewSummary: reviewSummary(allReviews, svc.id),
           legacy: false
         });
       }
@@ -1220,6 +1308,10 @@
           cover: cover ? { kind: cover.kind || 'image', src: cover.url || cover.src || cover.dataUrl, url: cover.url || '', path: cover.path || '', name: cover.name } : null,
           status: VERIFICATION_STATUS.ACTIVE,
           menuItems: ['mesas-clubes','playa-day-pass'].includes(line.categoryId) ? publicMenuItems(account) : [],
+          inclusions: normalizeInclusions(a.inclusions),
+          cancellationPolicy: String(a.cancellationPolicy || '').trim().slice(0, 500),
+          seatOffers: [], availability: [],
+          reviews: [], reviewSummary: reviewSummary([], ''),
           legacy: true
         });
       }
@@ -2274,6 +2366,7 @@
     updateService,
     normalizeActivities, normalizeSeatOffers, seatOfferAvailability, reserveSeats,
     addServiceActivity, addSeatOffer, collaboratorAccountStatus, SERVICE_MODULES, serviceModuleFor,
+    normalizeInclusions, availabilityByDate, normalizeReviews, canReviewPass, createReview, reviewSummary,
     setServicePaused,
     removeService,
     adminReviewService,

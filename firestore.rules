@@ -274,6 +274,43 @@ service cloud.firestore {
         allow delete: if isOwner(uid) || isAdmin();
       }
 
+      // Reseña verificada Mar y Tours (flujo BoatBooker): solo quien
+      // navegó. Se crea una por folio, únicamente si el pase existe, es
+      // del explorador que escribe, está aceptado y marcado usado por
+      // escaneo, y los datos coinciden con el pase. Lectura pública solo
+      // con la línea Mar y Tours ACTIVE; el autor, el dueño y admin leen
+      // siempre. Inmutable: sin update, borra solo admin.
+      match /reviews/{folio} {
+        function reviewPass() {
+          return get(/databases/$(database)/documents/passes/$(folio)).data;
+        }
+        allow read: if lineActive(uid, 'mar-tours')
+                    || isAdmin() || isOwner(uid)
+                    || (signedIn() && request.auth.uid == resource.data.explorerUid);
+        allow create: if signedIn()
+                      && request.resource.data.explorerUid == request.auth.uid
+                      && request.resource.data.folio == folio
+                      && request.resource.data.ownerId == uid
+                      && request.resource.data.categoryId == 'mar-tours'
+                      && request.resource.data.stars is int
+                      && request.resource.data.stars >= 1
+                      && request.resource.data.stars <= 5
+                      && request.resource.data.get('text', '').size() <= 500
+                      && request.resource.data.keys().hasOnly(
+                           ['folio', 'serviceId', 'ownerId', 'explorerId', 'explorerUid',
+                            'categoryId', 'serviceName', 'explorerName', 'stars',
+                            'text', 'createdAt'])
+                      && exists(/databases/$(database)/documents/passes/$(folio))
+                      && reviewPass().explorerUid == request.auth.uid
+                      && reviewPass().ownerId == uid
+                      && reviewPass().categoryId == 'mar-tours'
+                      && reviewPass().serviceId == request.resource.data.serviceId
+                      && reviewPass().get('decisionStatus', '') == 'aceptada'
+                      && reviewPass().status == 'Usado';
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+
       // Línea de verificación: pública solo ACTIVE. El dueño crea/edita y
       // envía a revisión, pero no se activa ni se fija comisión.
       match /lines/{categoryId} {

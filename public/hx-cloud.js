@@ -12,6 +12,7 @@
 //  allies/{uid}/services/{id}  servicio (público solo ACTIVE)
 //  allies/{uid}/media/{id}     una foto por documento (límite 1 MiB/doc)
 //  passes/{folio}              pase QR (explorador crea; dueño/staff marca usado)
+//  allies/{uid}/reviews/{folio} reseña verificada (solo pase usado del explorador)
 //  admins/{uid}                solo consola; habilita el panel One By Pro
 //  audit/{id}                  solo admin
 //  trips/{id}                  viaje HYPE TAXI en tiempo real
@@ -238,6 +239,8 @@
       fleetWorkers: [...fleetWorkerByEmail.values()],
       staffMemberships,
       passes: (acc.passes || []).map(p => passToCloudDoc(p, acc)),
+      reviews: (acc.reviews || []).filter(r => r && r.folio && r.ownerId)
+        .map(r => ({ ...r, explorerUid: acc.id })),
       droppedMedia
     };
   }
@@ -299,6 +302,8 @@
       lines, media, services,
       passes: (d.passes || []).map(p => ({ ...sanitizePassBoarding(p),
         explorerId: p.explorerUid || p.explorerId, _cloudSynced: true })),
+      reviews: d.reviews || [],
+      _publicReviews: d.publicReviews || [],
       staff: user.staff || [],
       staffMemberships: d.staffMemberships || [],
       _staffMembershipsLoaded: !!d.staffMembershipsLoaded,
@@ -337,7 +342,7 @@
         user: { name: publicAlly.name || '', whatsapp: '', menuItems: publicAlly.menuItems || [] },
         ally: publicAlly, lines,
         services: Object.fromEntries(services.map(s => [s.id, s])),
-        media: entry.media || [], passes: []
+        media: entry.media || [], passes: [], publicReviews: entry.reviews || []
       });
       acc._cloudPartial = true;
       accounts.push(acc);
@@ -421,6 +426,10 @@
       cloud.staffMemberships = local.staffMemberships;
     }
     cloud.passes = mergePasses(cloud.passes || [], local.passes || [], cloud.id);
+    const reviewByFolio = new Map();
+    for (const r of [...(local.reviews || []), ...(cloud.reviews || [])])
+      if (r && r.folio) reviewByFolio.set(r.folio, r);
+    cloud.reviews = [...reviewByFolio.values()];
     const auditKeys = new Set((cloud.audit || []).map(a => a.at + a.categoryId + a.decision));
     cloud.audit = (cloud.audit || []).concat(
       (local.audit || []).filter(a => !auditKeys.has(a.at + a.categoryId + a.decision)));
@@ -550,7 +559,8 @@
       return JSON.stringify(strip({ user: docs.user, ally: docs.ally, allyPrivate: docs.allyPrivate, lines: docs.lines,
         services: docs.services, media: docs.media, fleetWorkers: docs.fleetWorkers,
         passes: (docs.passes || []).map(x => [x.folio, x.status, x.decisionStatus || '']),
-        issued: (account._issuedPasses || []).map(x => [x.folio, x.status, x.decisionStatus || '']) }));
+        issued: (account._issuedPasses || []).map(x => [x.folio, x.status, x.decisionStatus || '']),
+        reviews: (docs.reviews || []).map(x => [x.folio, x.stars]) }));
     } catch (_) { return ''; }
   }
   // Plan de guardado: cuentas permitidas cuyo contenido cambió desde la
@@ -1336,12 +1346,17 @@
           const mediaSnap = await this.db.collection('allies').doc(uid).collection('media').get();
           mediaSnap.forEach(doc => byUid.get(uid).media.push({ id: doc.id, ...doc.data() }));
         } catch (_) {}
+        try {
+          const reviewSnap = await this.db.collection('allies').doc(uid).collection('reviews').get();
+          byUid.get(uid).reviews = [];
+          reviewSnap.forEach(doc => byUid.get(uid).reviews.push(doc.data()));
+        } catch (_) { byUid.get(uid).reviews = []; }
       }));
       return catalogAccountsFromDocs([...byUid.values()]);
     },
 
     async loadAccount(uid) {
-      const [userSnap, allySnap, linesSnap, svcSnap, mediaSnap, myPassesSnap, issuedSnap, membershipSnap] = await Promise.all([
+      const [userSnap, allySnap, linesSnap, svcSnap, mediaSnap, myPassesSnap, issuedSnap, membershipSnap, myReviewsSnap] = await Promise.all([
         this.db.collection('users').doc(uid).get(),
         this.db.collection('allies').doc(uid).get(),
         this.db.collection('allies').doc(uid).collection('lines').get(),
@@ -1350,19 +1365,22 @@
         this.db.collection('passes').where('explorerUid', '==', uid).get(),
         this.db.collection('passes').where('ownerId', '==', uid).get(),
         this.db.collection('staffMemberships').where('ownerUid', '==', uid).get()
-          .catch(() => ({ forEach: () => {}, _failed: true }))
+          .catch(() => ({ forEach: () => {}, _failed: true })),
+        this.db.collectionGroup('reviews').where('explorerUid', '==', uid).get()
+          .catch(() => ({ forEach: () => {} }))
       ]);
       const lines = {}; linesSnap.forEach(d => { lines[d.id] = d.data(); });
       const services = {}; svcSnap.forEach(d => { services[d.id] = d.data(); });
       const media = []; mediaSnap.forEach(d => media.push({ id: d.id, ...d.data() }));
       const passes = []; myPassesSnap.forEach(d => passes.push(d.data()));
       const issued = []; issuedSnap.forEach(d => issued.push(d.data()));
+      const myReviews = []; myReviewsSnap.forEach(d => myReviews.push(d.data()));
       const staffMemberships = [];
       membershipSnap.forEach(d => staffMemberships.push({ id: d.id, ...d.data() }));
       const account = cloudDocsToAccount(uid, {
         user: userSnap.exists ? userSnap.data() : null,
         ally: allySnap.exists ? allySnap.data() : null,
-        lines, services, media, passes, staffMemberships,
+        lines, services, media, passes, reviews: myReviews, staffMemberships,
         staffMembershipsLoaded: !membershipSnap._failed
       });
       account._issuedPasses = issued;
@@ -1462,6 +1480,13 @@
           // es del propio usuario, el error se reporta en vez de perderse.
           if (account.id === this.user.uid) throw err;
         }
+      }
+      // Reseñas verificadas: una por folio bajo el aliado dueño. Crear una
+      // sola vez; si ya existe, las reglas rechazan reescribirla y se ignora.
+      for (const r of docs.reviews || []) {
+        try {
+          await this.db.collection('allies').doc(r.ownerId).collection('reviews').doc(r.folio).set(r);
+        } catch (_) { /* ya registrada o pase aún sin sincronizar: se reintenta al guardar */ }
       }
       for (const p of account._issuedPasses || []) {
         if (p.status === 'Usado') {

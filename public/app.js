@@ -773,7 +773,7 @@
       walletTab: 'proximos',
       walletContracted: true,
       walletExpandedFolio: '',
-      walletDetailFolio: '',
+      walletDetailFolio: '', reviewStars: {}, reviewNotice: '',
       walletTearingFolio: '',
       walletPassSeen: {},
       selectedServiceOption: 'Restaurantes',
@@ -1553,7 +1553,8 @@
         price: svc.price > 0 ? String(svc.price) : '', unit: svc.unit,
         from: svc.from || '09:00', to: svc.to || '18:00', open24: !!svc.open24,
         detail: svc.detail || '', cap: svc.cap || '', zone: svc.zone || '',
-        lat: svc.lat != null ? String(svc.lat) : '', lng: svc.lng != null ? String(svc.lng) : '' };
+        lat: svc.lat != null ? String(svc.lat) : '', lng: svc.lng != null ? String(svc.lng) : '',
+        inclusions: (svc.inclusions || []).join(', '), cancellationPolicy: svc.cancellationPolicy || '' };
       state.draftSpot = { tableBookingEnabled: !!svc.tableBookingEnabled,
         tableCounts: { ...(svc.tableCounts || {}) }, tableCapacity: svc.tableCapacity || 4,
         unitCounts: { ...(svc.unitCounts || {}) } };
@@ -1876,6 +1877,33 @@
       }));
     }
 
+    // Ficha Mar y Tours (flujo BoatBooker): disponibilidad por fecha,
+    // inclusiones, cancelación y reseñas verificadas. Sin datos capturados
+    // se dice «por confirmar» / vacío honesto; nunca se inventa.
+    function boatFichaHtml(card) {
+      if (!card || card.categoryId !== 'mar-tours') return '';
+      const passes = (state.partnerRegistry || []).flatMap(a => a
+        ? [...(a.passes || []), ...(a._issuedPasses || [])] : []);
+      const availability = card.availability && card.availability.length
+        ? card.availability : H.availabilityByDate(card, passes);
+      const inclusions = H.normalizeInclusions(card.inclusions);
+      const summary = card.reviewSummary || H.reviewSummary(card.reviews || [], card.id);
+      return `<div class="space-y-1.5 pt-1 hx-boat-ficha">
+        <div class="font-bold">Disponibilidad por fecha</div>
+        ${availability.length ? availability.map(o => `<div class="flex items-center justify-between gap-2">
+          <span class="font-semibold">${escHtml(o.title)}${o.date ? ` <span class="lg-muted">· ${escHtml(o.date)}${o.time ? ' ' + escHtml(o.time) : ''}</span>` : ''}
+          <span class="lg-muted block">${o.soldOut ? 'Sin asientos para esta salida' : o.available + ' de ' + o.seatsTotal + ' asientos disponibles'}</span></span>
+          ${o.price ? `<strong>${moneyMXN(o.price)} <span class="lg-muted font-semibold">por asiento</span></strong>` : ''}</div>`).join('')
+        : '<div class="lg-muted">Sin salidas con asientos publicados todavía. La disponibilidad se confirma al reservar.</div>'}
+        <div class="font-bold pt-1">Qué incluye</div>
+        <div class="lg-muted">${inclusions.length ? inclusions.map(escHtml).join(' · ') : 'Inclusiones por confirmar con el colaborador.'}</div>
+        <div class="font-bold pt-1">Cancelación</div>
+        <div class="lg-muted">${card.cancellationPolicy ? escHtml(card.cancellationPolicy) : 'Política de cancelación por confirmar con el colaborador.'}</div>
+        <div class="font-bold pt-1">Reseñas de quien navegó</div>
+        <div class="lg-muted">${escHtml(summary.label)}</div>
+        ${(card.reviews || []).slice(0, 3).map(r => `<div class="lg-muted">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}${r.text ? ' · ' + escHtml(r.text) : ''}${r.explorerName ? ' — ' + escHtml(r.explorerName) : ''}</div>`).join('')}
+      </div>`;
+    }
     function svcCardHtml(card, mode) {
       const cover = card.cover || (card.media && card.media[0]);
       const coverSrc = cover ? (cover.url || cover.src || cover.dataUrl || '') : '';
@@ -1931,7 +1959,8 @@
             <div class="font-bold">Actividades en esta embarcación</div>
             ${card.activities.map(a => `<div class="flex items-center justify-between gap-2"><span class="font-semibold">${escHtml(a.name)}${a.cap ? ` <span class="lg-muted">· hasta ${escHtml(a.cap)}</span>` : ''}</span>${a.price ? `<strong>${moneyMXN(a.price)} <span class="lg-muted font-semibold">${escHtml(a.unit)}</span></strong>` : ''}</div>`).join('')}
           </div>` : ''}
-          ${(card.seatOffers || []).length ? `<div class="space-y-1 pt-1">
+          ${boatFichaHtml(card)}
+          ${card.categoryId !== 'mar-tours' && (card.seatOffers || []).length ? `<div class="space-y-1 pt-1">
             <div class="font-bold">Asientos por evento</div>
             ${card.seatOffers.map(o => `<div class="flex items-center justify-between gap-2"><span class="font-semibold">${escHtml(o.title)}${o.date ? ` <span class="lg-muted">· ${escHtml(o.date)}${o.time ? ' ' + escHtml(o.time) : ''}</span>` : ''}<span class="lg-muted block">${Math.max(0, o.seatsTotal - o.seatsSold)} de ${o.seatsTotal} asientos disponibles</span></span>${o.price ? `<strong>${moneyMXN(o.price)} <span class="lg-muted font-semibold">por asiento</span></strong>` : ''}</div>`).join('')}
           </div>` : ''}
@@ -1993,6 +2022,21 @@
           </div>
         </div>
         ${stub}
+        ${(() => { const accR = currentAccount();
+          const mine = accR && (accR.reviews || []).find(r => r.folio === pass.folio);
+          if (mine) return `<div class="hx-pass-note mt-3">Tu reseña: ${'★'.repeat(mine.stars)}${'☆'.repeat(5 - mine.stars)}${mine.text ? ' · ' + escHtml(mine.text) : ''}</div>`;
+          if (!accR || !H.canReviewPass(pass, accR.id)) return '';
+          const chosen = state.reviewStars[pass.folio] || 0;
+          return `<div class="hx-review-box mt-3">
+            <div class="font-bold">¿Cómo fue tu paseo?</div>
+            <div class="lg-muted">Solo quien navegó puede reseñar: tu pase ya fue escaneado al abordar.</div>
+            <div class="hx-rating-row" role="group" aria-label="Califica de 1 a 5 estrellas">
+              ${[1,2,3,4,5].map(n => `<button type="button" data-review-star="${escHtml(pass.folio)}|${n}" aria-pressed="${chosen === n}" aria-label="${n} estrella(s)" class="hx-rating-btn lg-fab font-bold">${n <= chosen ? '★' : '☆'}</button>`).join('')}
+            </div>
+            <input data-review-text="${escHtml(pass.folio)}" placeholder="Cuéntalo en una línea (opcional)" class="w-full lg-fab rounded-full px-4 py-2.5 outline-none font-semibold" autocomplete="off" />
+            <button type="button" data-review-submit="${escHtml(pass.folio)}" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Publicar reseña verificada</button>
+            ${state.reviewNotice ? `<div class="lg-muted font-semibold" role="status">${escHtml(state.reviewNotice)}</div>` : ''}
+          </div>`; })()}
         ${canRepeat && used ? `<button data-repeat-pass="${escHtml(pass.folio)}" class="w-full py-2.5 rounded-full lg-fab font-bold mt-3">Reservar otra vez</button>` : ''}
       </article>`;
     }
@@ -5160,7 +5204,11 @@
               ${state.draftCategory === 'mar-tours' ? `
               <label class="block space-y-1"><span class="font-semibold">${escHtml(draftCfg.capLabel || 'Capacidad')}</span>
                 <input id="draft-cap" value="${escHtml(state.draftFields.cap)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
-              ${draftBoardingHtml}` : `
+              ${draftBoardingHtml}
+              <label class="block space-y-1"><span class="font-semibold">Qué incluye (separado por comas)</span>
+                <input id="draft-inclusions" value="${escHtml(Array.isArray(state.draftFields.inclusions) ? state.draftFields.inclusions.join(', ') : (state.draftFields.inclusions || ''))}" placeholder="Ej. chaleco, guía, bebidas" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Política de cancelación</span>
+                <input id="draft-cancellation" value="${escHtml(state.draftFields.cancellationPolicy || '')}" placeholder="Ej. Cancelación gratis hasta 3 días antes" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>` : `
               <label class="block space-y-1"><span class="font-semibold">${escHtml(draftCfg.detailLabel || 'Detalle clave')}</span>
                 <input id="draft-detail" value="${escHtml(state.draftFields.detail)}" placeholder="${escHtml(draftCfg.detailPlaceholder || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
               <div class="grid grid-cols-2 gap-2">
@@ -6309,6 +6357,8 @@
                 ? (first.lat != null ? String(first.lat) : '') : (state.draftFields.lat || ''),
               lng: state.draftCategory === 'mar-tours'
                 ? (first.lng != null ? String(first.lng) : '') : (state.draftFields.lng || ''),
+              inclusions: get('draft-inclusions') ?? state.draftFields.inclusions ?? '',
+              cancellationPolicy: get('draft-cancellation') ?? state.draftFields.cancellationPolicy ?? '',
               open24: state.draftFields.from === get('draft-from') && state.draftFields.to === get('draft-to') ? !!state.draftFields.open24 : false
             };
           };
@@ -6460,6 +6510,8 @@
               lng: state.draftFields.lng ? Number(state.draftFields.lng) : null,
               boardingPoints: state.draftCategory === 'mar-tours'
                 ? H.migrateBoardingPoints(state.draftBoardingPoints) : [],
+              inclusions: state.draftCategory === 'mar-tours' ? H.normalizeInclusions(state.draftFields.inclusions || '') : [],
+              cancellationPolicy: state.draftCategory === 'mar-tours' ? (state.draftFields.cancellationPolicy || '') : '',
               media: state.draftMedia.slice(),
               tableBookingEnabled: !!state.draftSpot.tableBookingEnabled,
               tableCounts: { ...state.draftSpot.tableCounts },
@@ -6500,7 +6552,8 @@
               name: svc.name, desc: svc.desc || '', price: String(svc.price), unit: svc.unit,
               from: svc.from || '09:00', to: svc.to || '18:00', open24: !!svc.open24,
               detail: svc.detail || '', cap: svc.cap || '', zone: svc.zone || '',
-              lat: svc.lat != null ? String(svc.lat) : '', lng: svc.lng != null ? String(svc.lng) : ''
+              lat: svc.lat != null ? String(svc.lat) : '', lng: svc.lng != null ? String(svc.lng) : '',
+              inclusions: (svc.inclusions || []).join(', '), cancellationPolicy: svc.cancellationPolicy || ''
             };
             state.draftSpot = { tableBookingEnabled: !!svc.tableBookingEnabled,
               tableCounts: { ...(svc.tableCounts || {}) }, tableCapacity: svc.tableCapacity || 4,
@@ -7430,6 +7483,7 @@
         </div>
         ${b.tableId ? `<p class="lg-muted">Mesa elegida: <b>${escHtml(b.tableId)}</b></p>` : ''}
         ${b.unitId ? `<p class="lg-muted">Unidad elegida: <b>${escHtml(b.unitId)}</b></p>` : ''}
+        ${boatFichaHtml(card)}
         <div class="cf-label">Fecha</div>${cfChips(['Hoy', 'Mañana', 'Otro día'], 'date', b.date)}
         <div class="cf-label">${cat.id === 'estancias-villa' ? 'Llegada' : 'Hora'}</div>${cfChips(CF_TIMES[cat.id] || ['11:00'], 'time', b.time)}
         ${cfStepper(fields.peopleLabel, 'people', b.people)}
@@ -8255,6 +8309,25 @@
         if (pass2) state.walletTab = F.passBucket(pass2);
         renderAfterPhone();
       });
+      qa('[data-review-star]').forEach(b => b.addEventListener('click', () => {
+        const [folio, n] = b.dataset.reviewStar.split('|');
+        const textEl = document.querySelector('[data-review-text="' + folio + '"]');
+        state.reviewStars[folio] = Number(n);
+        state.reviewNotice = '';
+        renderAfterPhone();
+        const again = document.querySelector('[data-review-text="' + folio + '"]');
+        if (again && textEl) again.value = textEl.value;
+      }));
+      qa('[data-review-submit]').forEach(b => b.addEventListener('click', () => {
+        const accR = currentAccount();
+        const passR = accR && (accR.passes || []).find(x => x.folio === b.dataset.reviewSubmit);
+        const textEl = document.querySelector('[data-review-text="' + b.dataset.reviewSubmit + '"]');
+        const res = H.createReview(accR, passR, { stars: state.reviewStars[b.dataset.reviewSubmit] || 0,
+          text: textEl ? textEl.value : '' });
+        state.reviewNotice = res.ok ? 'Reseña publicada. Gracias por navegar con Hype.' : res.error;
+        if (res.ok) savePartnerRegistry();
+        renderAfterPhone();
+      }));
       // Pago de la reserva: efectivo o tarjeta antes de crear el pase QR.
       qa('.pay-method-btn').forEach(b => b.addEventListener('click', () => { state.payMethod = b.dataset.payMethod; renderAfterPhone(); }));
       qa('[data-boarding-choice]').forEach(b => b.addEventListener('click', () => {
