@@ -707,6 +707,7 @@
       account.media[key] = objectList(account.media[key]);
     }
     account.audit = objectList(account.audit);
+    account.dataRequests = normalizeDataRequests(account.dataRequests);
     account.staff = objectList(account.staff);
     account.menuItems = objectList(account.menuItems);
     account.reviews = normalizeReviews(account.reviews);
@@ -832,6 +833,13 @@
       seatOffers: normalizeSeatOffers(data.seatOffers != null ? data.seatOffers : (existing && existing.seatOffers)),
       inclusions: normalizeInclusions(data.inclusions != null ? data.inclusions : (existing && existing.inclusions)),
       cancellationPolicy: String(data.cancellationPolicy != null ? data.cancellationPolicy : ((existing && existing.cancellationPolicy) || '')).trim().slice(0, 500),
+      acceptsReservations: data.acceptsReservations != null ? !!data.acceptsReservations
+        : (existing && existing.acceptsReservations != null ? !!existing.acceptsReservations : null),
+      eventDate: String(data.eventDate || (existing && existing.eventDate) || '').slice(0, 10),
+      checkIn: String(data.checkIn || (existing && existing.checkIn) || '').slice(0, 80),
+      checkOut: String(data.checkOut || (existing && existing.checkOut) || '').slice(0, 80),
+      plates: String(data.plates || (existing && existing.plates) || '').slice(0, 20),
+      social: String(data.social || (existing && existing.social) || '').slice(0, 160),
       activatedAt: (existing && existing.activatedAt) || '',
       createdAt: (existing && existing.createdAt) || new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -2380,6 +2388,338 @@
   }
 
 
+  // ===== Estructura única de carga de datos por servicio (2027-01-01) =====
+  // Una sola fuente de verdad para checklist admin, progreso del
+  // colaborador, puerta de publicación y requerimiento de datos.
+  // Indispensable bloquea aceptar directo; recomendado/opcional no.
+  const DATA_STRUCTURE = Object.freeze({
+    base: Object.freeze([
+      ['name', 'Nombre comercial del servicio'],
+      ['type', 'Categoría y tipo'],
+      ['location', 'Ubicación: pin en mapa + zona'],
+      ['schedule', 'Horario real o «por confirmar» declarado'],
+      ['price', 'Precio a reportar en MXN'],
+      ['contact', 'Contacto: WhatsApp o teléfono'],
+      ['photo', 'Foto principal real'],
+      ['owner', 'Responsable de la línea']
+    ]),
+    categories: Object.freeze({
+      'mesas-clubes': Object.freeze({
+        required: Object.freeze([['menu', 'Carta o menú con precios'], ['capacity', 'Capacidad / mesas'], ['acceptsReservations', '¿Acepta reservas? sí/no']]),
+        recommended: Object.freeze([['tablePlan', 'Plano de mesas'], ['gallery', 'Fotos del lugar'], ['inclusions', 'Inclusiones y cancelación']]),
+        optional: Object.freeze([['video', 'Video del lugar'], ['social', 'Redes sociales']])
+      }),
+      'mar-tours': Object.freeze({
+        required: Object.freeze([['vessel', 'Embarcación identificada'], ['capacity', 'Capacidad por salida'], ['boarding1', 'Punto de abordaje 1 con pin'], ['boarding2', 'Punto de abordaje 2 con pin'], ['activities', 'Actividades con precio']]),
+        recommended: Object.freeze([['departures', 'Horarios de salida'], ['inclusions', 'Inclusiones y cancelación'], ['gallery', 'Fotos de la embarcación']]),
+        optional: Object.freeze([['seatOffers', 'Asientos por evento'], ['video', 'Video']])
+      }),
+      'playa-day-pass': Object.freeze({
+        required: Object.freeze([['camastroTypes', 'Tipos de camastro y precio'], ['quantity', 'Cantidad disponible'], ['access', 'Acceso y ubicación']]),
+        recommended: Object.freeze([['menu', 'Carta de alimentos'], ['inclusions', 'Inclusiones del day pass'], ['gallery', 'Fotos']]),
+        optional: Object.freeze([['amenities', 'Toallas / regaderas']])
+      }),
+      'eventos': Object.freeze({
+        required: Object.freeze([['datetime', 'Fecha y hora'], ['venue', 'Venue con pin'], ['capacityPriceZone', 'Aforo y precio por zona']]),
+        recommended: Object.freeze([['lineup', 'Lineup / programa'], ['inclusions', 'Cancelación'], ['gallery', 'Fotos del venue']]),
+        optional: Object.freeze([['vip', 'Mesas VIP']])
+      }),
+      'estancias-villa': Object.freeze({
+        required: Object.freeze([['units', 'Unidades y capacidad'], ['priceNight', 'Precio por noche'], ['checkinout', 'Check-in / check-out']]),
+        recommended: Object.freeze([['gallery', 'Fotos por unidad'], ['inclusions', 'Inclusiones'], ['cancellation', 'Cancelación']]),
+        optional: Object.freeze([['extras', 'Servicios extra']])
+      }),
+      'movilidad': Object.freeze({
+        required: Object.freeze([['driver', 'Conductor identificado'], ['unit', 'Unidad: marca, modelo, placas'], ['zone', 'Zona de operación'], ['fare', 'Tarifa base']]),
+        recommended: Object.freeze([['gallery', 'Foto de la unidad'], ['documents', 'Documentos verificados']]),
+        optional: Object.freeze([['fleet', 'Flotilla / staff']])
+      })
+    })
+  });
+  function dsText(v) { return String(v == null ? '' : v).trim(); }
+  function dsNum(v) { const n = Number(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return Number.isFinite(n) ? n : 0; }
+  function serviceDataChecklist(account, entry) {
+    const acc = account || {};
+    const e = entry || {};
+    const svc = e.service || (e.categoryId && !e.line && e.name ? e : null)
+      || (acc.services || []).find(s => s.categoryId === e.categoryId) || {};
+    const line = e.line || (acc.lines || {})[e.categoryId || svc.categoryId] || {};
+    const a = line.answers || {};
+    const categoryId = e.categoryId || svc.categoryId || line.categoryId || '';
+    const gallery = [...((acc.media || {})[categoryId] || []), ...(svc.media || [])]
+      .filter(m => m && typeof m === 'object');
+    const slots = migrateBoardingPoints(svc.categoryId === 'mar-tours' || categoryId === 'mar-tours' ? (svc.boardingPoints ? svc : a) : []);
+    const pinOk = categoryId === 'mar-tours'
+      ? isCompleteBoardingPoint(slots[0])
+      : validBoardingCoords(svc.lat != null ? svc.lat : a.pinLat, svc.lng != null ? svc.lng : a.pinLng);
+    const zone = dsText(svc.zone || a.zone || (slots[0] && slots[0].zone));
+    const scheduleOk = svc.from && svc.to
+      ? !scheduleAmbiguous(svc.from, svc.to, svc.open24)
+      : !!(dsText(a.schedule) && !scheduleAmbiguous(a.scheduleFrom, a.scheduleTo, a.schedule24Confirmed));
+    const price = dsNum(svc.price != null ? svc.price : (a.price || a.reportPrice));
+    const menuOk = (acc.menuItems || []).some(m => m && dsNum(m.price) > 0)
+      || dsText(a.menu || a.carta);
+    const cap = dsNum(svc.cap || svc.capacity || a.capacity || a.inventory);
+    const tablePlan = tablePlanFor ? tablePlanFor(svc, []) : { enabled: false, tables: [] };
+    const cam = camastroUnitsFor ? camastroUnitsFor(svc, []) : { units: [] };
+    const values = {
+      name: dsText(svc.name || a.serviceName || a.businessName || a.brand),
+      type: dsText(svc.type || a.type || a.tier),
+      location: pinOk && zone ? 'ok' : '',
+      schedule: scheduleOk ? 'ok' : '',
+      price: price > 0 ? price : '',
+      contact: dsText(acc.whatsapp || acc.email || (acc.profile && acc.profile.phone)),
+      photo: gallery.length ? 'ok' : '',
+      owner: dsText(acc.name),
+      menu: menuOk ? 'ok' : '',
+      capacity: cap > 0 || tablePlan.tables.length ? 'ok' : '',
+      acceptsReservations: (svc.acceptsReservations === true || svc.acceptsReservations === false
+        || svc.tableBookingEnabled === true || a.acceptsReservations === true || a.acceptsReservations === false) ? 'ok' : '',
+      vessel: dsText(svc.vesselName || svc.name || a.serviceName),
+      boarding1: isCompleteBoardingPoint(slots[0]) ? 'ok' : '',
+      boarding2: isCompleteBoardingPoint(slots[1]) && !boardingPointErrors(slots).some(x => /mismo pin/.test(x)) ? 'ok' : '',
+      activities: (svc.activities || []).some(x => x && dsNum(x.price) > 0) ? 'ok' : '',
+      camastroTypes: cam.units.length || dsText(a.camastroTypes || svc.detail) ? 'ok' : '',
+      quantity: cap > 0 || cam.units.length ? 'ok' : '',
+      access: dsText(svc.detail || a.access || a.inventory) && pinOk ? 'ok' : '',
+      datetime: dsText(svc.eventDate || a.eventDate || ((svc.seatOffers || [])[0] && svc.seatOffers[0].date) || a.schedule),
+      venue: dsText(svc.detail || a.venue) && pinOk ? 'ok' : '',
+      capacityPriceZone: cap > 0 && price > 0 ? 'ok' : '',
+      units: cap > 0 ? 'ok' : '',
+      priceNight: price > 0 && (svc.unit === 'por noche' || categoryId === 'estancias-villa') ? 'ok' : '',
+      checkinout: dsText(svc.checkIn || a.checkIn || a.rules) ? 'ok' : '',
+      driver: dsText((acc.driverProfile && acc.driverProfile.name) || acc.name),
+      unit: dsText(svc.detail || a.model) && dsText(a.plates || svc.plates || (acc.driverProfile && acc.driverProfile.plates)) ? 'ok' : '',
+      zone,
+      fare: price > 0 ? price : '',
+      tablePlan: tablePlan.enabled && tablePlan.tables.length ? 'ok' : '',
+      gallery: gallery.length > 1 ? 'ok' : '',
+      inclusions: (svc.inclusions || []).length || dsText(a.inclusions || svc.cancellationPolicy || a.cancellationPolicy) ? 'ok' : '',
+      cancellation: dsText(svc.cancellationPolicy || a.cancellationPolicy) ? 'ok' : '',
+      departures: dsText(a.schedule) || (svc.from && svc.to) ? 'ok' : '',
+      seatOffers: (svc.seatOffers || []).length ? 'ok' : '',
+      video: gallery.some(m => m.kind === 'video') ? 'ok' : '',
+      social: dsText(a.social || svc.social) ? 'ok' : '',
+      amenities: dsText(a.amenities || svc.desc) ? 'ok' : '',
+      lineup: dsText(a.lineup || svc.desc) ? 'ok' : '',
+      vip: dsText(a.vip) ? 'ok' : '',
+      extras: dsText(a.extras || svc.desc) ? 'ok' : '',
+      documents: Object.keys(line.evidence || {}).length ? 'ok' : '',
+      fleet: (acc.staff || []).length ? 'ok' : ''
+    };
+    const cat = DATA_STRUCTURE.categories[categoryId] || { required: [], recommended: [], optional: [] };
+    const mk = (list, level) => list.map(([id, label]) => ({ id, label, level, ok: !!values[id] }));
+    const required = [...mk(DATA_STRUCTURE.base, 'indispensable'), ...mk(cat.required, 'indispensable')];
+    const recommended = mk(cat.recommended, 'recomendado');
+    const optional = mk(cat.optional, 'opcional');
+    const missing = required.filter(i => !i.ok);
+    return {
+      categoryId, items: required, required, recommended, optional,
+      complete: missing.length === 0,
+      missing: missing.map(i => i.label),
+      missingItems: missing,
+      done: required.length - missing.length,
+      total: required.length,
+      percent: required.length ? Math.round(((required.length - missing.length) / required.length) * 100) : 100,
+      photoCount: gallery.length
+    };
+  }
+  function publishGate(checklist, reason) {
+    if (checklist && checklist.complete) return { ok: true, needsReason: false };
+    if (dsText(reason)) return { ok: true, needsReason: true };
+    return { ok: false, needsReason: true, missing: (checklist && checklist.missing) || [] };
+  }
+  function entrySubmittedAt(entry) {
+    const raw = (entry && entry.line && entry.line.submittedAt)
+      || (entry && entry.service && (entry.service.submittedAt || entry.service.createdAt)) || '';
+    const t = new Date(raw).getTime();
+    return Number.isFinite(t) ? t : Number.MAX_SAFE_INTEGER;
+  }
+  function adminDecisionQueue(registry, filters, now) {
+    const f = filters || {};
+    const at = now ? new Date(now).getTime() : Date.now();
+    return adminEntries(registry)
+      .filter(e => e.status === VERIFICATION_STATUS.PENDING_REVIEW)
+      .filter(e => {
+        if (f.category && f.category !== 'todas' && e.categoryId !== f.category) return false;
+        if (f.zone && f.zone !== 'todas' && e.zone !== f.zone && e.zone !== 'Todo Acapulco') return false;
+        const q = normalize(f.query);
+        if (!q) return true;
+        const hay = normalize([e.account.name, e.account.email, e.account.whatsapp,
+          e.account.profile && e.account.profile.phone, e.name, e.categoryTitle, e.zone].filter(Boolean).join(' '));
+        return q.split(/\s+/).every(t => hay.includes(t));
+      })
+      .map(e => {
+        const check = serviceDataChecklist(e.account, e);
+        const chips = [];
+        if (check.missing.some(m => /horario/i.test(m))) chips.push('FALTA HORARIO');
+        if (!check.photoCount) chips.push('FOTOS 0/12');
+        if (!check.complete) chips.push('FICHA INCOMPLETA ' + check.done + '/' + check.total);
+        if (!chips.length) chips.push('EN REVISIÓN');
+        const submitted = entrySubmittedAt(e);
+        return { ...e, checklist: check, chips,
+          submittedAt: submitted === Number.MAX_SAFE_INTEGER ? '' : new Date(submitted).toISOString(),
+          ageDays: submitted === Number.MAX_SAFE_INTEGER ? null : Math.max(0, Math.floor((at - submitted) / 86400000)) };
+      })
+      .sort((x, y) => entrySubmittedAt(x) - entrySubmittedAt(y) || String(x.name).localeCompare(String(y.name)));
+  }
+  function normalizeDataRequests(list) {
+    return (Array.isArray(list) ? list : []).filter(r => r && typeof r === 'object' && r.id)
+      .map(r => ({
+        id: String(r.id).slice(0, 80), entryKey: String(r.entryKey || '').slice(0, 160),
+        categoryId: String(r.categoryId || '').slice(0, 64),
+        serviceId: String(r.serviceId || '').slice(0, 128),
+        serviceName: String(r.serviceName || '').slice(0, 160),
+        missing: (Array.isArray(r.missing) ? r.missing : []).map(x => String(x).slice(0, 160)).slice(0, 24),
+        reason: String(r.reason || '').slice(0, 500),
+        channel: ['app', 'whatsapp', 'correo'].includes(r.channel) ? r.channel : 'app',
+        status: ['pendiente', 'completado'].includes(r.status) ? r.status : 'pendiente',
+        requestedAt: String(r.requestedAt || ''), completedAt: String(r.completedAt || '')
+      })).slice(-50);
+  }
+  function requestServiceData(account, entry, opts) {
+    if (!account || !entry) return { ok: false, error: 'Expediente no encontrado' };
+    ensureAccountShape(account);
+    const o = opts || {};
+    const check = serviceDataChecklist(account, entry);
+    const missing = check.missing.length ? check.missing : ['Revisión de datos'];
+    const req = {
+      id: 'req-' + Math.random().toString(36).slice(2, 10),
+      entryKey: entry.key || '', categoryId: entry.categoryId || '',
+      serviceId: entry.service ? entry.service.id : '',
+      serviceName: entry.name || '', missing,
+      reason: dsText(o.reason), channel: o.channel || 'app',
+      status: 'pendiente', requestedAt: o.now || new Date().toISOString(), completedAt: ''
+    };
+    account.dataRequests = normalizeDataRequests([...(account.dataRequests || []), req]);
+    account.audit.push({ categoryId: req.categoryId, serviceId: req.serviceId,
+      decision: 'correction', from: entry.status || '', to: entry.status || '',
+      admin: o.admin || 'One By Pro', reason: req.reason, missing, channel: req.channel,
+      at: req.requestedAt });
+    return { ok: true, request: req, checklist: check };
+  }
+  function dataRequestProgress(account, entry) {
+    const check = serviceDataChecklist(account, entry);
+    const reqs = normalizeDataRequests(account && account.dataRequests)
+      .filter(r => !entry || r.entryKey === entry.key || r.categoryId === entry.categoryId);
+    const open = reqs.filter(r => r.status === 'pendiente');
+    return { checklist: check, requests: reqs, open,
+      complete: check.complete, done: check.done, total: check.total,
+      banner: open.length
+        ? 'One By Pro te pide ' + check.missing.length + (check.missing.length === 1 ? ' dato' : ' datos')
+        : check.complete ? 'Datos completos, en revisión' : '' };
+  }
+  function refreshDataRequests(account, now) {
+    if (!account) return [];
+    ensureAccountShape(account);
+    const changed = [];
+    account.dataRequests = normalizeDataRequests(account.dataRequests).map(r => {
+      if (r.status !== 'pendiente') return r;
+      const entry = adminEntries([account]).find(e => e.key === r.entryKey)
+        || adminEntries([account]).find(e => e.categoryId === r.categoryId);
+      const check = entry ? serviceDataChecklist(account, entry) : null;
+      if (check && check.complete) {
+        const done = { ...r, status: 'completado', completedAt: now || new Date().toISOString() };
+        changed.push(done);
+        account.audit.push({ categoryId: r.categoryId, serviceId: r.serviceId,
+          decision: 'data-completed', from: '', to: '', admin: 'Aura',
+          reason: 'Ficha completa según estructura', at: done.completedAt });
+        return done;
+      }
+      return r;
+    });
+    return changed;
+  }
+  function whatsappDataRequestText(request, link) {
+    const r = request || {};
+    const list = (r.missing || []).map((m, i) => (i + 1) + ') ' + m).join('\n');
+    return 'Hola, soy de HYPE XPERIENCE. Tu servicio ' + (r.serviceName || '')
+      + ' está casi listo para publicarse. Faltan estos datos:\n' + list
+      + (link ? '\nComplétalos aquí: ' + link : '\nComplétalos en tu panel de colaborador.')
+      + '\nEn cuanto estén, lo revisamos y se publica.';
+  }
+  // Aura Administrador determinista: interpreta intención y responde solo
+  // desde datos reales del panel. Nunca decide ni inventa.
+  function adminAuraAnswer(registry, text, opts) {
+    const o = opts || {};
+    const q = normalize(text);
+    const queue = adminDecisionQueue(registry, {}, o.now);
+    const analytics = adminAnalytics(registry, { period: o.period || 'mes' }, o.now);
+    const incomplete = queue.filter(e => !e.checklist.complete);
+    const waiting = (registry || []).flatMap(a => (a && a.passes) || [])
+      .filter(p => p && p.decisionStatus === 'pendiente');
+    const drivers = driverPins ? driverPins(registry, o.now) : [];
+    const money = (n) => '$' + Number(n || 0).toLocaleString('es-MX') + ' MXN';
+    if (/corte|liquidar|ventas|comision|ingreso/.test(q)) {
+      return { intent: 'corte', action: 'corte',
+        text: 'Corte del periodo: ventas ' + money(analytics.totals.sales)
+          + ', comisión Hype ' + money(analytics.totals.commission)
+          + ', a liquidar a colaboradores ' + money(analytics.totals.collaboratorIncome)
+          + ', cancelaciones ' + analytics.totals.cancellations + ' aparte. ¿Abro Corte?' };
+    }
+    if (/ficha|incompleta|foto|horario|que falta|qué falta/.test(q) && !/decidir|pendiente|cola/.test(q)) {
+      return { intent: 'fichas', action: incomplete.length ? 'expediente' : 'pendientes',
+        entryKey: incomplete.length ? incomplete[0].key : '',
+        text: incomplete.length
+          ? incomplete.length + ' ficha(s) incompleta(s) para vender. La más antigua: '
+            + incomplete[0].name + ', faltan ' + incomplete[0].checklist.missing.join(', ')
+            + '. ¿Abro su expediente o preparo el requerimiento?'
+          : 'Ninguna ficha en revisión está incompleta según la estructura. ¿Reviso Pendientes?' };
+    }
+    if (/reserva|esperando|aceptacion/.test(q)) {
+      return { intent: 'reservas', action: 'operacion',
+        text: waiting.length
+          ? waiting.length + ' reserva(s) esperando aceptación del colaborador. ¿Abro Operación?'
+          : 'Sin reservas esperando aceptación ahora. ¿Abro Operación?' };
+    }
+    if (/conductor|en linea|taxi/.test(q)) {
+      return { intent: 'conductores', action: 'operacion',
+        text: drivers.length
+          ? drivers.length + ' conductor(es) con línea ACTIVA y En línea. ¿Abro Operación?'
+          : 'Ningún conductor con línea ACTIVA y En línea ahora. ¿Abro Operación?' };
+    }
+    if (/pendiente|decidir|quien|cola|revis/.test(q)) {
+      return { intent: 'pendientes', action: queue.length ? 'expediente' : 'pendientes',
+        entryKey: queue.length ? queue[0].key : '',
+        text: queue.length
+          ? queue.length + ' línea(s) por decidir. La más antigua: ' + queue[0].name
+            + ' (' + queue[0].categoryTitle + ', ' + queue[0].zone + '), '
+            + queue[0].chips.join(', ').toLowerCase() + '. ¿Abro su expediente?'
+          : '0 pendientes por decidir. ¿Reviso Resumen?' };
+    }
+    return { intent: 'desconocida', action: '',
+      text: 'Eso no está en los datos del panel que puedo consultar. Pregúntame por pendientes, fichas incompletas, reservas esperando, conductores en línea o el corte, y respondo desde datos reales, sin inventar.' };
+  }
+  function operationPins(registry, opts) {
+    const o = opts || {};
+    const pins = [];
+    for (const d of (driverPins ? driverPins(registry, o.now) : [])) {
+      pins.push({ kind: 'taxi', label: 'TAXI · EN CAMINO', name: d.name || 'Conductor',
+        lat: d.lat, lng: d.lng, detail: 'Conductor con línea ACTIVA y En línea' });
+    }
+    for (const acc of registry || []) {
+      for (const pass of (acc && acc.passes) || []) {
+        if (!pass || pass.decisionStatus === 'rechazada' || /cancel/i.test(String(pass.status || ''))) continue;
+        const owner = (registry || []).find(x => x.id === pass.ownerId);
+        const svc = owner && (owner.services || []).find(s => s.id === pass.serviceId);
+        const lat = svc && svc.lat != null ? Number(svc.lat) : null;
+        const lng = svc && svc.lng != null ? Number(svc.lng) : null;
+        pins.push({ kind: pass.decisionStatus === 'pendiente' ? 'reserva' : 'pase',
+          label: pass.decisionStatus === 'pendiente' ? 'RESERVA · ESPERA' : 'PASE ACTIVO',
+          name: pass.name || 'Reserva', lat, lng,
+          detail: pass.decisionStatus === 'pendiente' ? 'Espera aceptación del colaborador' : 'Pase QR activo' });
+      }
+      for (const svc of (acc && acc.services) || []) {
+        if (svc.categoryId === 'mar-tours' && svc.status === VERIFICATION_STATUS.ACTIVE) {
+          const slots = completeBoardingPoints(svc);
+          if (slots[0]) pins.push({ kind: 'embarcacion', label: 'EMBARCACIÓN',
+            name: svc.name, lat: slots[0].lat, lng: slots[0].lng, detail: slots[0].label });
+        }
+      }
+    }
+    return pins;
+  }
+
   return {
     SERVICE_CATEGORIES,
     VERIFICATION_STATUS,
@@ -2465,6 +2805,9 @@
     collaboratorAnalytics,
     ADMIN_ZONES, adminStatusLabel, adminZoneFor, adminEntries, adminCollaborators,
     adminAnalytics, adminAlerts, adminCsv,
+    DATA_STRUCTURE, serviceDataChecklist, publishGate, adminDecisionQueue,
+    normalizeDataRequests, requestServiceData, dataRequestProgress,
+    refreshDataRequests, whatsappDataRequestText, adminAuraAnswer, operationPins,
     verifyPass,
     TABLE_ZONES, CAMASTRO_TYPES, MENU_TYPES, ACAPULCO_ZONES,
     normalizeTableConfig, normalizeUnitConfig, tablePlanFor, camastroUnitsFor,

@@ -435,7 +435,8 @@ test('panel admin: cada acceso de Cuenta pinta su sección con datos heredados i
     btn.click();
     assert.match(html(), anchor, 'sección ' + section + ' pinta en el panel');
     assert.match(html(), new RegExp('data-hx-nav="admin:' + section + '"'), 'barra admin presente en ' + section);
-    assert.doesNotMatch(html(), /aura-search-input/, 'no cae a Explorar al abrir ' + section);
+    assert.match(html(), /id="admin-aura-input"/, 'Aura Administrador sobre la barra en ' + section);
+    assert.doesNotMatch(html(), /¿Qué plan buscas/, 'no cae a Explorar al abrir ' + section);
     assert.doesNotMatch(html(), /Algo no cargó/, 'sin aviso de error en ' + section);
     goAccountAdmin();
   }
@@ -456,7 +457,7 @@ test('panel admin: cada acceso de Cuenta pinta su sección con datos heredados i
   assert.ok(alertBtn, 'alerta tocable en Pendientes');
   alertBtn.click();
   assert.match(html(), /hx-entry-picker|Checklist del expediente/, 'alerta abre el expediente');
-  assert.doesNotMatch(html(), /aura-search-input/, 'alerta no cae a Explorar');
+  assert.match(html(), /id="admin-aura-input"/, 'alerta abre expediente con Aura Administrador');
   // «Revisar» del aviso de pendientes abre Pendientes del panel.
   goAccountAdmin();
   const bell = box.querySelectorAll('[data-hx-bell]')[0];
@@ -466,7 +467,7 @@ test('panel admin: cada acceso de Cuenta pinta su sección con datos heredados i
   assert.ok(revisar, 'botón Revisar en notificaciones');
   revisar.click();
   assert.match(html(), anchors.pendientes, 'Revisar abre Pendientes del panel');
-  assert.doesNotMatch(html(), /aura-search-input/, 'Revisar no cae a Explorar');
+  assert.match(html(), /id="admin-aura-input"/, 'Revisar abre Pendientes con Aura Administrador');
 });
 
 // Mismo video: conteo de campana 1→2→3 al tocar interruptores, aviso

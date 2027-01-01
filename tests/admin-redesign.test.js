@@ -148,7 +148,7 @@ test('rediseño: aceptar y declinar comparten diseño, solo cambia verde/rojo', 
   assert.match(css, /\.hx-decision-btn \{[^}]*min-height: 48px/);
   assert.match(css, /\.hx-decision-btn\.is-accept \{ color: var\(--hx-green\)/);
   assert.match(css, /\.hx-decision-btn\.is-decline \{ color: var\(--hx-red\)/);
-  assert.match(app, /Pedir corrección devuelve el expediente a borrador/);
+  assert.match(app, /Pedir corrección genera la lista exacta de faltantes/);
 });
 
 test('admin buscador: colaborador, negocio, categoría, zona, correo y teléfono', () => {
@@ -162,8 +162,8 @@ test('admin buscador: colaborador, negocio, categoría, zona, correo y teléfono
 });
 
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20270101b/);
-  assert.match(index, /app\.js\?v=20270101b/);
+  assert.match(index, /styles\.css\?v=20270101c/);
+  assert.match(index, /app\.js\?v=20270101c/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
 });

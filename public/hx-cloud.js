@@ -211,7 +211,7 @@
       uid,
       user: {
         name: acc.name || '', email: acc.email || '', whatsapp: acc.whatsapp || '',
-        profile, staff: acc.staff || [], audit: acc.audit || [], interview,
+        profile, staff: acc.staff || [], audit: acc.audit || [], dataRequests: acc.dataRequests || [], interview,
         favorites: acc.favorites || [], driverProfile: acc.driverProfile || {},
         payoutSchedule: acc.payoutSchedule || '',
         menuItems: (acc.menuItems || []).map(m => (m.photo && byteLen(m.photo) > MAX_DOC_BYTES) ? { ...m, photo: '' } : m),
@@ -314,7 +314,7 @@
       termsVersion: user.termsVersion || '',
       termsAcceptedAt: user.termsAcceptedAt || '',
       marketingOptIn: !!user.marketingOptIn,
-      audit: user.audit || [],
+      audit: user.audit || [], dataRequests: user.dataRequests || [],
       migratedFromLocalId: user.migratedFromLocalId || ''
     };
   }
@@ -371,6 +371,8 @@
     if (!(cloud.profile.allergies || []).length && (lp.allergies || []).length) cloud.profile.allergies = lp.allergies.slice();
     if (!(cloud.menuItems || []).length && (local.menuItems || []).length) cloud.menuItems = local.menuItems;
     cloud.favorites = [...new Set([...(cloud.favorites || []), ...(local.favorites || [])])];
+    const reqIds = new Set((cloud.dataRequests || []).map(r => r.id));
+    cloud.dataRequests = (cloud.dataRequests || []).concat((local.dataRequests || []).filter(r => !reqIds.has(r.id)));
     cloud.driverProfile = { ...(local.driverProfile || {}), ...(cloud.driverProfile || {}) };
     if (!cloud.payoutSchedule && local.payoutSchedule) cloud.payoutSchedule = local.payoutSchedule;
     cloud.lines = cloud.lines || {};

@@ -721,6 +721,8 @@
       adminEvidence: null,
       adminFocus: null,
       adminFilterOpen: '',
+      adminAuraOpen: false, adminAuraDraft: '', adminAuraMessages: [],
+      adminReviewedToday: 0, adminWhatsAppUrl: '', adminWhatsAppText: '',
 
       userCoords: null,
       usingLiveGps: false,
@@ -1416,6 +1418,13 @@
             action: '<button type="button" data-live-open="wallet" class="hx-notice-btn lg-pill-active">Ver pase</button>' });
         }
       }
+      if (acc && (acc.dataRequests || []).some(r => r && r.status === 'pendiente')) {
+        const openReq = acc.dataRequests.filter(r => r && r.status === 'pendiente');
+        items.push({ id: 'datos-requeridos', kind: 'datos', icon: 'alert',
+          title: 'One By Pro te pide datos',
+          text: openReq.map(r => (r.missing || []).join(', ')).filter(Boolean).join(' · ') || 'Completa tu ficha para publicar.',
+          action: '<button type="button" data-notif-data-request class="hx-notice-btn lg-pill-active">Completar ahora</button>' });
+      }
       if (state.cloudIsAdmin) {
         const pending = window.HypeServices.adminAlerts(state.partnerRegistry, {}).length;
         if (pending) items.push({ id: 'admin-pendientes', kind: 'admin', icon: 'bell',
@@ -1668,6 +1677,26 @@
         setScreen('partner-interview');
         return 'Te abrí la entrevista para agregar otra categoría.';
       }
+      if (['falta','ingresos','menu','staff','reservas','media'].includes(intent)) {
+        state.driverShell = false; state.accountMode = 'aliado';
+        state.dashModule = intent === 'ingresos' ? 'ingresos' : intent === 'staff' ? 'staff'
+          : intent === 'reservas' ? 'reservas' : intent === 'menu' ? 'menu' : 'servicios';
+        if (state.screen !== 'partner-dashboard') setScreen('partner-dashboard'); else renderAfterPhone();
+        if (intent === 'falta') {
+          const entries = H.adminEntries([acc || {}]);
+          const first = entries[0];
+          const check = first ? H.serviceDataChecklist(acc, first) : null;
+          return check
+            ? (check.complete ? 'Tu ficha está completa según la estructura (' + check.done + ' de ' + check.total + '). One By Pro decide la publicación.'
+              : 'Te faltan ' + check.missing.length + ' de ' + check.total + ': ' + check.missing.join(', ') + '. Toca Completar en Servicios y te llevo al campo exacto.')
+            : 'Agrega tu primer servicio y te digo qué falta según la estructura de su categoría.';
+        }
+        if (intent === 'ingresos') return 'En Ingresos ves ventas, comisión Hype y tu monto íntegro a recibir, solo desde pases reales. Sin ventas: cero honesto.';
+        if (intent === 'menu') return 'En Menú subes la foto del menú impreso: lo transcribo tal cual, sin inventar platillos ni precios, y tú revisas antes de guardar.';
+        if (intent === 'staff') return 'En Staff invitas por enlace, código o QR, 7 días un solo uso. Staff opera pases, no ve finanzas.';
+        if (intent === 'reservas') return 'En Reservas aceptas o rechazas con motivo. Al aceptar nace el pase QR en el Wallet del explorador.';
+        return 'En Servicios cargas fotos hasta 12 con conteo, pin y mapa de mesas solo si habilitas reserva por mesa. El video hoy vive solo en la sesión: Storage aún no persiste, no lo prometo guardado.';
+      }
       // servicio genérico
       if (acc && Object.keys(acc.lines || {}).length) fillDraftFromLine(state.draftCategory || 'mar-tours');
       openCollabServiceForm('#draft-name');
@@ -1675,6 +1704,12 @@
     }
     function collabAuraIntent(text) {
       const t = String(text || '').toLowerCase();
+      if (/falta|publicar|ficha|complet/.test(t)) return 'falta';
+      if (/vend|ingreso|corte|gan/.test(t)) return 'ingresos';
+      if (/menu|menú|carta|platillo/.test(t)) return 'menu';
+      if (/staff|mesero|invit|escan/.test(t)) return 'staff';
+      if (/reserva/.test(t)) return 'reservas';
+      if (/foto|video|mesa/.test(t)) return 'media';
       if (/embarcaci|lancha|yate|barco/.test(t) && /agreg|nueva|otra|registr/.test(t)) return 'embarcacion';
       if (/abordaje|embarque|muelle|malec|puerto marqu/.test(t)) return 'abordaje';
       if (/asiento|año nuevo|pirotecnia|evento/.test(t)) return 'asientos';
@@ -1717,7 +1752,8 @@
       if (state.screen !== 'partner-dashboard' || state.driverShell) return '';
       const quick = [['embarcacion', 'Agregar embarcación'], ['precio', 'Completar precio'],
         ['abordaje', 'Puntos de abordaje'], ['actividad', 'Agregar actividad'],
-        ['asientos', 'Asientos por evento']];
+        ['asientos', 'Asientos por evento'], ['falta', '¿Qué me falta?'],
+        ['menu', 'Menú por foto'], ['ingresos', 'Mis ingresos'], ['staff', 'Invitar staff']];
       return `<div class="hx-collab-aura">
         ${state.collabAuraOpen ? `<div class="lg-float-island rounded-3xl p-4 space-y-2.5 hx-collab-aura-card">
           <button type="button" id="collab-aura-close" class="absolute top-2 right-2 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar chat de Aura">${ic('close', 'w-4 h-4')}</button>
@@ -1736,11 +1772,41 @@
         </div>
       </div>`;
     }
+    function adminAuraBarHtml() {
+      if (state.screen !== 'admin-review' || !state.cloudIsAdmin) return '';
+      const quick = ['¿Quién falta por decidir?', 'Resume el corte', '¿Qué fichas están incompletas?', '¿Reservas esperando?', '¿Conductores en línea?'];
+      return `<div class="hx-collab-aura hx-admin-aura">
+        ${state.adminAuraOpen ? `<div class="lg-float-island rounded-3xl p-4 space-y-2.5 hx-collab-aura-card">
+          <button type="button" id="admin-aura-close" class="absolute top-2 right-2 w-9 h-9 rounded-full lg-fab flex items-center justify-center" aria-label="Cerrar Aura Administrador">${ic('close', 'w-4 h-4')}</button>
+          <div class="font-bold text-base pr-10">Aura · Administrador</div>
+          <p class="lg-muted">Responde solo desde datos reales del panel. Nunca decide por ti ni inventa cifras.</p>
+          ${state.adminAuraMessages.slice(-4).map(m => `<div class="${m.from === 'aura' ? 'lg-float-card' : 'lg-pill-active'} rounded-2xl px-3 py-2 ${m.from === 'user' ? 'ml-10' : 'mr-6'}">${escHtml(m.text)}${m.action ? `<div class="pt-1.5"><button type="button" data-admin-aura-go="${escHtml(m.action)}" data-admin-aura-key="${escHtml(m.entryKey || '')}" class="lg-pill px-3 py-1.5 rounded-full font-bold">Abrir</button></div>` : ''}</div>`).join('')}
+          <div class="flex flex-wrap gap-1.5">${quick.map(q =>
+            `<button type="button" data-admin-aura-quick="${escHtml(q)}" class="lg-pill px-3 py-2 rounded-full font-semibold">${escHtml(q)}</button>`).join('')}</div>
+        </div>` : ''}
+        <div class="lg-float-island rounded-full p-1.5 flex items-center gap-2">
+          <button type="button" id="admin-aura-symbol" class="aura-symbol-btn ${state.adminAuraOpen ? 'open' : ''}"
+            aria-expanded="${state.adminAuraOpen}" aria-label="${state.adminAuraOpen ? 'Cerrar Aura Administrador' : 'Abrir Aura Administrador'}">${ic('sparkles', 'w-5 h-5')}</button>
+          <input id="admin-aura-input" class="aura-search-input flex-1 min-w-0 bg-transparent outline-none font-semibold" type="search" autocomplete="off"
+            placeholder="Pregúntale a Aura con tus palabras…" value="${escHtml(state.adminAuraDraft)}" aria-label="Mensaje para Aura Administrador" />
+          <button type="button" id="admin-aura-send" class="lg-pill-active w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition" title="Enviar" aria-label="Enviar a Aura Administrador">${ic('search', 'w-4 h-4')}</button>
+        </div>
+      </div>`;
+    }
+    function runAdminAura(text) {
+      const query = String(text || '').trim();
+      if (!query) { state.adminAuraOpen = true; renderAfterPhone(); return; }
+      state.adminAuraOpen = true; state.adminAuraDraft = '';
+      state.adminAuraMessages.push({ from: 'user', text: query });
+      const ans = H.adminAuraAnswer(state.partnerRegistry, query, { period: state.adminPeriod });
+      state.adminAuraMessages.push({ from: 'aura', text: ans.text, action: ans.action, entryKey: ans.entryKey || '' });
+      renderAfterPhone();
+    }
     function hxChromeHtml() {
       const nav = hxNavItems();
       const items = nav.items.map(item => ({ ...item, id: item.id }));
       // hxBottomNavHtml compara contra activeId cuando existe.
-      return `<div class="hx-bottom-nav-wrap">${collabAuraBarHtml()}${hxBottomNavHtml(items.map(item => ({ ...item, _active: nav.active === item.activeId })), '__none__')}</div>`;
+      return `<div class="hx-bottom-nav-wrap">${adminAuraBarHtml()}${collabAuraBarHtml()}${hxBottomNavHtml(items.map(item => ({ ...item, _active: nav.active === item.activeId })), '__none__')}</div>`;
     }
     function hxGoNav(id) {
       const [mode, dest] = String(id).split(':');
@@ -1818,7 +1884,8 @@
       root.querySelectorAll('[data-collab-aura-action]').forEach(b => b.addEventListener('click', () => {
         const labels = { embarcacion: 'Quiero agregar una embarcación', precio: 'Completar el precio',
           abordaje: 'Completar los puntos de abordaje', actividad: 'Agregar una actividad',
-          asientos: 'Publicar asientos por evento' };
+          asientos: 'Publicar asientos por evento', falta: '¿Qué me falta para publicar?',
+          menu: 'Quiero cargar mi menú por foto', ingresos: '¿Cuánto vendí?', staff: 'Invitar staff a escanear' };
         runCollabAura(labels[b.dataset.collabAuraAction] || b.dataset.collabAuraAction);
       }));
       root.querySelectorAll('[data-hx-bell]').forEach(b => b.addEventListener('click', (e) => {
@@ -1832,6 +1899,30 @@
       }));
       root.querySelectorAll('[data-notif-dismiss]').forEach(b => b.addEventListener('click', () => {
         state[b.dataset.notifDismiss] = ''; renderAfterPhone();
+      }));
+      const adminAuraInput = root.querySelector('#admin-aura-input');
+      root.querySelector('#admin-aura-symbol')?.addEventListener('click', () => {
+        state.adminAuraOpen = !state.adminAuraOpen; renderAfterPhone();
+      });
+      root.querySelector('#admin-aura-close')?.addEventListener('click', () => {
+        state.adminAuraOpen = false; renderAfterPhone();
+      });
+      adminAuraInput?.addEventListener('focus', () => {
+        if (!state.adminAuraOpen) { state.adminAuraOpen = true; renderAfterPhone(); }
+      });
+      adminAuraInput?.addEventListener('input', () => { state.adminAuraDraft = adminAuraInput.value; });
+      const sendAdminAura = () => runAdminAura(adminAuraInput ? adminAuraInput.value : state.adminAuraDraft);
+      root.querySelector('#admin-aura-send')?.addEventListener('click', sendAdminAura);
+      adminAuraInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendAdminAura(); });
+      root.querySelectorAll('[data-admin-aura-quick]').forEach(b => b.addEventListener('click', () => runAdminAura(b.dataset.adminAuraQuick)));
+      root.querySelectorAll('[data-admin-aura-go]').forEach(b => b.addEventListener('click', () => {
+        if (b.dataset.adminAuraKey) state.adminSelectedKey = b.dataset.adminAuraKey;
+        state.adminSection = b.dataset.adminAuraGo; state.adminAuraOpen = false;
+        if (state.screen !== 'admin-review') setScreen('admin-review'); else renderAfterPhone();
+      }));
+      root.querySelectorAll('[data-notif-data-request]').forEach(b => b.addEventListener('click', () => {
+        state.notificationsOpen = false; state.dashModule = 'servicios'; state.driverShell = false;
+        setScreen('partner-dashboard');
       }));
       root.querySelectorAll('[data-notif-admin]').forEach(b => b.addEventListener('click', () => {
         if (!state.cloudIsAdmin) return;
@@ -2409,28 +2500,41 @@
       </div>`;
     }
     function progressHtml(acc) {
-      const progress = F.collaboratorProgress(acc, H.CATEGORY_REQUIREMENTS);
-      if (!progress.lines.length) {
+      if (!acc) return '';
+      H.refreshDataRequests(acc);
+      const entries = H.adminEntries([acc]);
+      const openReqs = (acc.dataRequests || []).filter(r => r && r.status === 'pendiente');
+      if (!entries.length && !openReqs.length) {
         return `<div class="lg-float-card rounded-3xl p-4 space-y-2">
           <div class="font-bold">Completa tu publicación</div>
           <div class="lg-muted">Agrega una categoría con Aura para empezar a publicar servicios.</div>
           <button type="button" data-go-interview class="w-full py-3 rounded-full lg-pill-active font-bold">Empezar entrevista</button>
         </div>`;
       }
+      const cards = entries.map(entry => {
+        const prog = H.dataRequestProgress(acc, entry);
+        const check = prog.checklist;
+        const cat = H.SERVICE_CATEGORIES.find(c => c.id === entry.categoryId);
+        return `<div class="lg-fab rounded-2xl p-3 space-y-2">
+          <div class="flex justify-between gap-2"><strong>${escHtml(entry.name)}</strong><span>${check.done} de ${check.total} · ${escHtml(cat ? cat.title : entry.categoryId)}</span></div>
+          <div class="hx-progress ${check.complete ? 'is-complete' : ''}" aria-label="Ficha ${check.percent}%"><i style="width:${check.percent}%"></i></div>
+          ${check.items.map(i => `<div class="hx-task-row"><span class="hx-task-dot ${i.ok ? 'is-done' : ''}" aria-hidden="true">${i.ok ? '✓' : '!'}</span><span class="flex-1">${escHtml(i.label)}</span>${i.ok ? '' : `<button type="button" data-progress-module="servicios" data-progress-category="${escHtml(entry.categoryId)}" class="lg-pill px-3 py-1.5 rounded-full font-bold">Completar</button>`}</div>`).join('')}
+          ${check.complete
+            ? '<div class="lg-muted"><strong>Datos completos, en revisión.</strong> One By Pro decide y te avisa aquí mismo cuando se publique.</div>'
+            : `<button type="button" data-progress-module="servicios" data-progress-category="${escHtml(entry.categoryId)}" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Completar ahora: ${escHtml(check.missing[0] || '')}</button>`}
+        </div>`;
+      }).join('');
+      const banner = openReqs.length ? `<div class="hx-data-banner" role="alert">
+          <strong>One By Pro te pide ${openReqs.reduce((n, r) => n + (r.missing || []).length, 0)} dato(s)</strong>
+          <span>${escHtml(openReqs.map(r => (r.missing || []).join(', ')).filter(Boolean).join(' · '))}</span>
+          <button type="button" data-progress-module="servicios" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Completar ahora</button>
+        </div>` : '';
+      const totalDone = entries.reduce((n, e) => n + H.serviceDataChecklist(acc, e).done, 0);
+      const totalAll = entries.reduce((n, e) => n + H.serviceDataChecklist(acc, e).total, 0);
       return `<div class="lg-float-card rounded-3xl p-4 space-y-3">
-        <div class="flex items-center justify-between gap-2"><div class="font-bold">Progreso para publicar</div><strong>${progress.scorePct}%</strong></div>
-        <div class="hx-progress" aria-label="Progreso ${progress.scorePct}%"><i style="width:${progress.scorePct}%"></i></div>
-        ${progress.lines.map(line => {
-          const cat = H.SERVICE_CATEGORIES.find(c => c.id === line.categoryId);
-          return `<div class="lg-fab rounded-2xl p-3 space-y-2">
-            <div class="flex justify-between gap-2"><strong>${escHtml(cat ? cat.title : line.categoryId)}</strong><span>${line.scorePct}% · ${escHtml(F.statusLabel(line.status))}</span></div>
-            ${line.missing.length ? `<div class="space-y-1.5">
-                ${line.missing.slice(0, 5).map(m => `<div class="flex items-center gap-2"><span class="lg-muted">•</span><span class="flex-1">Falta: ${escHtml(m.label)}</span></div>`).join('')}
-                <button type="button" data-progress-module="${escHtml(line.missing[0].module)}" data-progress-key="${escHtml(line.missing[0].key)}" data-progress-category="${escHtml(line.categoryId)}" class="w-full py-2.5 rounded-full lg-pill-active font-bold">Completar ahora: ${escHtml(line.missing[0].label)}</button>
-              </div>`
-              : '<div class="lg-muted">Datos completos para esta línea.</div>'}
-          </div>`;
-        }).join('')}
+        ${banner}
+        <div class="flex items-center justify-between gap-2"><div class="font-bold">Completa tu servicio</div><strong>${totalAll ? Math.round(totalDone / totalAll * 100) : 0}%</strong></div>
+        ${cards}
       </div>`;
     }
     function incomeCutHtml(analytics, acc) {
@@ -3811,7 +3915,7 @@
               <span class="hx-header-mode-spacer" aria-hidden="true"></span>
             </div>
             <div class="hx-topbar">
-              <label class="hx-search">${ic('search', 'w-4 h-4')}<input id="admin-search" type="search" value="${escHtml(state.adminQuery)}" placeholder="Buscar colaborador, negocio, categoría o zona" autocomplete="off" aria-label="Buscar en administrador" />
+              <label class="hx-search">${ic('search', 'w-4 h-4')}<input id="admin-search" type="search" value="${escHtml(state.adminQuery)}" placeholder="Buscar colaborador, negocio, categoría, zona, correo, teléfono" autocomplete="off" aria-label="Buscar en administrador" />
               ${state.adminQuery ? `<button type="button" id="admin-search-clear" class="hx-search-clear" aria-label="Limpiar búsqueda">${ic('close', 'w-3.5 h-3.5')}</button>` : ''}</label>
               ${hxProfileHtml('hx-avatar')}
             </div>
@@ -4683,6 +4787,8 @@
             const filters = { query: state.adminQuery, period: state.adminPeriod, category: state.adminCategory, zone: state.adminZone };
             const analytics = H.adminAnalytics(state.partnerRegistry, filters);
             const alerts = H.adminAlerts(state.partnerRegistry, filters);
+            const queue = H.adminDecisionQueue(state.partnerRegistry, filters);
+            const todayAnalytics = H.adminAnalytics(state.partnerRegistry, { period: 'hoy' });
             const entries = analytics.entries;
             if (!entries.some(e => e.key === state.adminSelectedKey)) state.adminSelectedKey = entries[0] ? entries[0].key : '';
             const selected = entries.find(e => e.key === state.adminSelectedKey) || null;
@@ -4709,11 +4815,11 @@
                 </div>
               </div>`;
             const kpisHtml = `
-              <div class="hx-kpis">
-                <div class="hx-kpi"><span>Ventas</span><strong>${money(analytics.totals.sales)}</strong><small>${periodLabel} · precio final</small></div>
-                <div class="hx-kpi"><span>Reservas</span><strong>${analytics.totals.reservations}</strong><small>${analytics.totals.used} pases usados</small></div>
-                <div class="hx-kpi"><span>Ingreso colaborador</span><strong class="hx-green-text">${money(analytics.totals.collaboratorIncome)}</strong><small>precio a reportar</small></div>
-                <div class="hx-kpi"><span>Comisión Hype</span><strong>${money(analytics.totals.commission)}</strong><small>${analytics.totals.ticketAverage ? 'ticket ' + money(analytics.totals.ticketAverage) : 'sin ticket todavía'}</small></div>
+              <div class="hx-kpis hx-kpi-strip" aria-label="Indicadores">
+                <div class="hx-kpi"><span>Ventas hoy</span><strong>${money(todayAnalytics.totals.sales)}</strong><small>precio final</small></div>
+                <div class="hx-kpi"><span>Reservas</span><strong>${analytics.totals.reservations}</strong><small>${periodLabel} · ${analytics.totals.used} pases usados</small></div>
+                <div class="hx-kpi"><span>Comisión</span><strong>${money(analytics.totals.commission)}</strong><small>${periodLabel} · Hype</small></div>
+                <div class="hx-kpi"><span>Por decidir</span><strong>${queue.length}</strong><small>cola de decisiones</small></div>
               </div>`;
             const tableHtml = (rows, compact) => `
               <div class="hx-table-wrap"><table class="hx-table">
@@ -4790,7 +4896,7 @@
                 trips: [...(state.myTrips || []), ...(state.driverTrips || [])].filter(t => t && typeof t === 'object' && (t.driverUid === acc.id || t.explorerUid === acc.id))
               });
               const commission = H.commissionPctFor(item);
-              const checklist = H.adminChecklist(acc, entry);
+              const checklist = H.serviceDataChecklist(acc, entry);
               const reportSvc = entry.kind === 'service' ? entry.service : (acc.services || []).find(x => x.categoryId === entry.categoryId);
               const breakdown = H.priceBreakdown(reportSvc ? reportSvc.price : null, item);
               const reasonOpen = state.adminReasonKey === entry.key;
@@ -4818,6 +4924,9 @@
                   <div class="hx-card">
                     <div class="hx-card-head"><strong>Datos</strong><span>${entry.kind === 'line' ? 'línea de servicio' : 'servicio'}</span></div>
                     <dl class="hx-data-list">${dataRows.length ? dataRows.map(([k,v]) => `<div><dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd></div>`).join('') : '<p class="lg-muted">Sin datos capturados todavía.</p>'}
+                      <div><dt>Carta</dt><dd>${(acc.menuItems || []).length ? (acc.menuItems.length + ' platillo(s) cargado(s)') : 'Sin carta cargada'}</dd></div>
+                      <div><dt>Inclusiones</dt><dd>${escHtml(((entry.service && entry.service.inclusions) || []).join(', ') || answers.inclusions || 'por confirmar')}</dd></div>
+                      <div><dt>Cancelación</dt><dd>${escHtml((entry.service && entry.service.cancellationPolicy) || answers.cancellationPolicy || 'por confirmar')}</dd></div>
                       <div><dt>Zona derivada</dt><dd>${escHtml(entry.zone)}</dd></div>
                       <div><dt>${boardingSlots.length ? 'Pines de abordaje' : 'Pin'}</dt><dd>${boardingSlots.length
                         ? boardingSlots.map((point, i) => (i + 1) + ': ' + (point.lat != null ? Number(point.lat).toFixed(5) + ', ' + Number(point.lng).toFixed(5) : 'sin pin')).join(' · ')
@@ -4841,16 +4950,19 @@
                     ${entry.kind === 'line' && entry.line.declineReason ? `<p class="hx-red-text">Motivo registrado: ${escHtml(entry.line.declineReason)}</p>` : ''}
                   </div>
                   <div class="hx-card">
-                    <div class="hx-card-head"><strong>Checklist del expediente</strong><span>${checklist.complete ? 'completo' : 'faltan ' + checklist.missing.length}</span></div>
+                    <div class="hx-card-head"><strong>Checklist del expediente</strong><span>${checklist.done} de ${checklist.total} · ${checklist.percent}%</span></div>
+                    <div class="hx-progress" aria-label="Ficha ${checklist.percent}%"><i style="width:${checklist.percent}%"></i></div>
                     <ul class="hx-checklist">${checklist.items.map(i => `<li class="${i.ok ? 'is-ok' : 'is-missing'}"><i aria-hidden="true"></i><span>${escHtml(i.label)}</span><small>${i.ok ? 'Cumple' : 'Falta'}</small></li>`).join('')}</ul>
+                    ${checklist.recommended.some(i => !i.ok) ? `<p class="lg-muted">Recomendado, no bloquea: ${escHtml(checklist.recommended.filter(i => !i.ok).map(i => i.label).join(', '))}.</p>` : ''}
                     ${checklist.complete ? '' : '<p class="lg-muted">Aceptar con faltante exige motivo registrado en auditoría.</p>'}
                   </div>
                   <div class="hx-card hx-decision-card">
                     <div class="hx-card-head"><strong>Comisión y decisión</strong><span>${item.commissionPct != null ? 'manual' : 'automática Maestro'}</span></div>
                     <dl class="hx-data-list">
                       <div><dt>Precio a reportar</dt><dd>${breakdown.reportPrice != null ? money(breakdown.reportPrice) : 'Sin precio cargado'}</dd></div>
-                      <div><dt>Comisión Hype ${breakdown.commissionPct}%</dt><dd>${breakdown.commissionAmount != null ? money(breakdown.commissionAmount) : '—'}</dd></div>
-                      <div><dt>Precio final al explorador</dt><dd><strong>${breakdown.finalPrice != null ? money(breakdown.finalPrice) : 'Por definir'}</strong></dd></div>
+                      <div><dt id="admin-commission-label">Comisión Hype ${breakdown.commissionPct}%</dt><dd id="admin-commission-amount">${breakdown.commissionAmount != null ? money(breakdown.commissionAmount) : '—'}</dd></div>
+                      <div><dt>Precio final al explorador</dt><dd><strong id="admin-final-price">${breakdown.finalPrice != null ? money(breakdown.finalPrice) : 'Por definir'}</strong></dd></div>
+                      <div><dt>Colaborador recibe</dt><dd>${breakdown.reportPrice != null ? money(breakdown.reportPrice) + ' íntegro' : 'Sin precio'}</dd></div>
                     </dl>
                     <div class="hx-commission-row">
                       <button type="button" data-admin-commission-step="-1" class="hx-step-btn" aria-label="Bajar comisión">${ic('minus','w-4 h-4')}</button>
@@ -4873,14 +4985,19 @@
                         <button type="button" data-admin-decision="correction" class="hx-decision-btn is-neutral" ${entry.status !== 'PENDING_REVIEW' ? 'disabled' : ''}>Pedir corrección</button>
                         <button type="button" data-admin-decision="pause" class="hx-decision-btn is-neutral" ${entry.status !== 'ACTIVE' ? 'disabled' : ''}>Pausar</button>
                       </div>`}
-                    <p class="lg-muted">Pedir corrección devuelve el expediente a borrador con tu motivo; no crea un estado nuevo. Solo lo activo se ofrece públicamente.</p>
+                    <p class="lg-muted">Pedir corrección genera la lista exacta de faltantes: aviso en su panel y WhatsApp preparado para que lo envíes. Solo lo activo se ofrece públicamente.</p>
+                    ${state.adminWhatsAppUrl ? `<a class="hx-export-btn" href="${escHtml(state.adminWhatsAppUrl)}" target="_blank" rel="noopener">Enviar requerimiento por WhatsApp</a>
+                    <p class="lg-muted">Mensaje preparado, no enviado automáticamente. Tú lo envías con un toque.</p>` : ''}
                   </div>
                 </div>
               </div>`;
             };
             const resumenHtml = () => `
               ${filtersHtml}${kpisHtml}
-              ${alerts.length ? `<button type="button" data-admin-go="pendientes" class="hx-alert-banner">${ic('bell','w-4 h-4')}<span><strong>${alerts.length} pendientes</strong><small>Decisiones, evidencia u horarios por rectificar</small></span>${ic('chevRight','w-4 h-4')}</button>` : ''}
+              <div class="hx-card"><div class="hx-card-head"><strong>Qué requiere tu atención</strong><span>datos reales</span></div>
+                <p class="lg-muted">${queue.length ? queue.length + ' por decidir · ' + queue.filter(e => !e.checklist.complete).length + ' ficha(s) incompleta(s) · ' + analytics.totals.pendingCount + ' reserva(s) esperando aceptación.' : 'Sin pendientes por decidir. ' + analytics.totals.pendingCount + ' reserva(s) esperando aceptación.'}</p>
+                <button type="button" data-admin-go="pendientes" class="hx-export-btn">Ir a Pendientes</button></div>
+              ${chartHtml}
               <div class="hx-card"><div class="hx-card-head"><strong>Colaboradores</strong><span>${analytics.collaborators.length} con este filtro</span></div>${tableHtml(analytics.collaborators, true)}</div>
               ${funnelAdminHtml()}
               ${rankingHtml}`;
@@ -4891,8 +5008,17 @@
                   <span><strong>${escHtml(e.account.name)}</strong><small>${escHtml(e.name)} · ${escHtml(e.categoryTitle)}</small></span>${statusChip(e.status)}
                 </button>`).join('') : '<span class="lg-muted">Sin expedientes para este filtro.</span>'}</div>
               ${entryDetailHtml(selected)}`;
-            const operacionHtml = () => `${filtersHtml}${kpisHtml}<div class="hx-two-col">${chartHtml}${rankingHtml}</div>
+            const operacionHtml = () => {
+              const pins = H.operationPins(state.partnerRegistry);
+              return `${filtersHtml}${kpisHtml}
+              <div class="hx-card"><div class="hx-card-head"><strong>Operación en vivo</strong><span>${pins.length} pin(es)</span></div>
+                ${pins.length ? `<div class="hx-operation-map">${pins.map(pin => `<button type="button" data-admin-pin="${escHtml(pin.label + ' · ' + pin.name)}" class="hx-operation-pin is-${escHtml(pin.kind)}"><strong>${escHtml(pin.label)}</strong><small>${escHtml(pin.name)} · ${escHtml(pin.detail)}</small></button>`).join('')}</div>
+                <p class="lg-muted">Conductor solo con línea ACTIVA y En línea. Toca un pin para ver su detalle.</p>`
+                : '<p class="lg-muted">Sin operación en vivo: sin reservas de hoy ni conductores en línea. El mapa aparece cuando haya actividad real.</p>'}
+              </div>
+              <div class="hx-two-col">${chartHtml}${rankingHtml}</div>
               <div class="hx-card"><div class="hx-card-head"><strong>Operación por colaborador</strong><span>${periodLabel}</span></div>${tableHtml(analytics.collaborators, false)}</div>`;
+            };
             const corteHtml = () => `
               ${filtersHtml}${kpisHtml}
               <div class="hx-two-col">
@@ -4907,10 +5033,15 @@
                     <div><dt>Cancelaciones</dt><dd>${analytics.totals.cancellations}</dd></div>
                     <div><dt>Ticket promedio</dt><dd>${money(analytics.totals.ticketAverage)}</dd></div>
                   </dl>
+                  <div class="hx-table-wrap"><table class="hx-table"><thead><tr><th>Colaborador</th><th>Ventas</th><th>Comisión</th><th>A liquidar</th></tr></thead>
+                  <tbody>${analytics.collaborators.length ? analytics.collaborators.map(r => `<tr><td><strong>${escHtml(r.name)}</strong></td><td>${money(r.sales)}</td><td>${money(r.commission)}</td><td><strong>${money(r.collaboratorIncome)}</strong></td></tr>`).join('')
+                    + `<tr><td><strong>Total</strong></td><td><strong>${money(analytics.totals.sales)}</strong></td><td><strong>${money(analytics.totals.commission)}</strong></td><td><strong>${money(analytics.totals.collaboratorIncome)}</strong></td></tr>`
+                    : '<tr><td colspan="4" class="hx-empty-cell">Sin colaboradores para este filtro.</td></tr>'}</tbody></table></div>
+                  <p class="lg-muted">Cancelaciones aparte: ${analytics.totals.cancellations}. ${analytics.totals.sales ? '' : 'Sin ventas en el periodo: CSV y PDF se habilitan con la primera venta.'}</p>
                   <div class="hx-export-row">
-                    <button type="button" id="admin-export-csv" class="hx-export-btn is-csv">${ic('download','w-4 h-4')}CSV</button>
-                    <button type="button" id="admin-export-pdf" class="hx-export-btn is-pdf">${ic('doc','w-4 h-4')}PDF</button>
-                    <button type="button" id="admin-share" class="hx-export-btn">${ic('share','w-4 h-4')}Compartir</button>
+                    <button type="button" id="admin-export-csv" class="hx-export-btn is-csv" ${analytics.totals.sales ? '' : 'disabled'}>${ic('download','w-4 h-4')}CSV</button>
+                    <button type="button" id="admin-export-pdf" class="hx-export-btn is-pdf" ${analytics.totals.sales ? '' : 'disabled'}>${ic('doc','w-4 h-4')}PDF / Compartir</button>
+                    <button type="button" id="admin-share" class="hx-export-btn" ${analytics.totals.sales ? '' : 'disabled'}>${ic('share','w-4 h-4')}Compartir</button>
                   </div>
                 </div>
                 ${chartHtml}
@@ -4924,7 +5055,16 @@
                 || (state.adminAlertFilter === 'decisiones' && a.kind === 'decision')
                 || (state.adminAlertFilter === 'datos' && a.kind !== 'decision'));
               return `
-              ${filtersHtml}
+              ${filtersHtml}${kpisHtml}
+              <div class="hx-card"><div class="hx-card-head"><strong>Cola de decisiones</strong><span>${state.adminReviewedToday} de ${state.adminReviewedToday + queue.length} hoy</span></div>
+                <div class="hx-progress" aria-label="Decisiones de hoy"><i style="width:${(state.adminReviewedToday + queue.length) ? Math.round(state.adminReviewedToday / (state.adminReviewedToday + queue.length) * 100) : 100}%"></i></div>
+                ${queue.length ? queue.map(e => `<button type="button" data-admin-open="${escHtml(e.key)}" class="hx-queue-row">
+                    <span><strong>${escHtml(e.name)}</strong><small>${escHtml(e.categoryTitle)} · ${escHtml(e.zone)}${e.ageDays != null ? ' · hace ' + e.ageDays + (e.ageDays === 1 ? ' día' : ' días') : ''} · ficha ${e.checklist.done}/${e.checklist.total}</small></span>
+                    <span class="hx-chips">${e.chips.map(c => `<i class="hx-chip ${/FALTA|INCOMPLETA/.test(c) ? 'is-urgent' : ''}">${escHtml(c)}</i>`).join('')}</span>
+                  </button>`).join('')
+                  + `<button type="button" data-admin-open="${escHtml(queue[0].key)}" class="hx-export-btn">Revisar el más antiguo</button>`
+                : '<p class="lg-muted"><strong>Sin pendientes por decidir.</strong> Cuando un colaborador envíe una línea a revisión, aparecerá aquí ordenada por antigüedad.</p>'}
+              </div>
               <div class="hx-segment hx-alert-filters" role="group" aria-label="Tipo de pendiente">
                 ${[['todas','Todas'],['decisiones','Decisiones'],['datos','Datos']].map(([v,l]) => `<button type="button" data-admin-alert-filter="${v}" class="${state.adminAlertFilter === v ? 'is-active' : ''}">${l}</button>`).join('')}
               </div>
@@ -4944,8 +5084,12 @@
             const sectionBuilders = { resumen: resumenHtml, expediente: expedienteHtml, operacion: operacionHtml, corte: corteHtml, pendientes: pendientesHtml };
             const sectionHtml = (sectionBuilders[state.adminSection] || expedienteHtml)();
             box.innerHTML = `${adminHeader()}
-              <div class="flex-1 overflow-y-auto px-3.5 pt-2 pb-28 text-xs hx-content hx-admin-content">
+              <div class="flex-1 overflow-y-auto px-3.5 pt-2 pb-52 text-xs hx-content hx-admin-content">
                 ${state.adminNotice ? `<div class="hx-notice" role="status">${escHtml(state.adminNotice)}</div>` : ''}
+                ${state.cloudReadStatus === 'error-lectura' ? `<div class="hx-card hx-error-card" role="alert"><strong>No se pudo leer la nube</strong>
+                  <p class="lg-muted">Estás viendo la última copia guardada en este dispositivo. Nada se marcó como guardado sin confirmación.</p>
+                  <button type="button" data-cloud-retry class="hx-export-btn">Reintentar</button></div>` : ''}
+                ${state.cloudStatus === 'conectando' ? '<div class="hx-skeleton" aria-label="Cargando"><i></i><i></i><i></i><span>Cargando…</span></div>' : ''}
                 ${sectionHtml}
               </div>
               ${state.adminEvidence ? `<div class="hx-evidence-overlay" role="dialog" aria-label="Evidencia">
@@ -5043,26 +5187,59 @@
                 if (res.ok) savePartnerRegistry();
                 rerender();
               };
+              document.getElementById('admin-commission')?.addEventListener('input', (ev) => {
+                const pct = Math.max(0, Math.min(100, Number(ev.target.value) || 0));
+                const reportSvc2 = selected.kind === 'service' ? selected.service
+                  : (acc.services || []).find(x => x.categoryId === selected.categoryId);
+                const bd = H.priceBreakdown(reportSvc2 ? reportSvc2.price : null, { ...item, commissionPct: pct });
+                const label = document.getElementById('admin-commission-label');
+                const amount = document.getElementById('admin-commission-amount');
+                const finalEl = document.getElementById('admin-final-price');
+                if (label) label.textContent = 'Comisión Hype ' + pct + '%';
+                if (amount) amount.textContent = bd.commissionAmount != null ? money(bd.commissionAmount) : '—';
+                if (finalEl) finalEl.textContent = bd.finalPrice != null ? money(bd.finalPrice) : 'Por definir';
+              });
               document.getElementById('admin-commission-save')?.addEventListener('click', () => saveCommission(document.getElementById('admin-commission')?.value));
               box.querySelectorAll('[data-admin-commission-step]').forEach(b => b.addEventListener('click', () => {
                 saveCommission(H.commissionPctFor(item) + Number(b.dataset.adminCommissionStep));
               }));
               const applyDecision = (decision, reason) => {
+                if (decision === 'correction') {
+                  const res = H.requestServiceData(acc, selected, { admin: 'One By Pro', reason, channel: 'app' });
+                  if (res.ok) {
+                    savePartnerRegistry();
+                    state.adminReasonKey = ''; state.adminReasonAction = '';
+                    const phone = String(acc.whatsapp || (acc.profile && acc.profile.phone) || '').replace(/\D/g, '');
+                    const link = location.origin + location.pathname + '?native=1';
+                    state.adminWhatsAppText = H.whatsappDataRequestText(res.request, link);
+                    state.adminWhatsAppUrl = phone
+                      ? 'https://wa.me/' + (phone.length === 10 ? '52' + phone : phone) + '?text=' + encodeURIComponent(state.adminWhatsAppText) : '';
+                    state.adminNotice = 'Requerimiento creado para ' + selected.name + ': faltan '
+                      + res.request.missing.join(', ') + '. Ya se ve en su panel; WhatsApp quedó preparado para que lo envíes.';
+                  } else state.adminNotice = res.error || 'No se pudo crear el requerimiento.';
+                  rerender(); return;
+                }
                 const res = selected.kind === 'line'
                   ? H.adminReviewLine(acc, selected.categoryId, decision, { admin: 'One By Pro', reason })
                   : H.adminReviewService(acc, selected.service.id, decision, { admin: 'One By Pro', reason });
                 if (res.ok) {
                   savePartnerRegistry();
                   state.adminReasonKey = ''; state.adminReasonAction = '';
+                  state.adminWhatsAppUrl = '';
+                  state.adminReviewedToday += 1;
                   state.adminNotice = decision === 'accept' ? selected.name + ' quedó activo y publicado.'
                     : decision === 'pause' ? selected.name + ' quedó pausado.'
                     : selected.name + ' volvió a borrador con el motivo registrado.';
+                  const nextQueue = H.adminDecisionQueue(state.partnerRegistry, filters)
+                    .filter(e => e.key !== selected.key);
+                  if (nextQueue.length) { state.adminSelectedKey = nextQueue[0].key; state.adminSection = 'expediente'; }
+                  else state.adminSection = 'pendientes';
                 } else state.adminNotice = res.error || 'No se pudo aplicar la decisión.';
                 rerender();
               };
               box.querySelectorAll('[data-admin-decision]').forEach(b => b.addEventListener('click', () => {
                 const decision = b.dataset.adminDecision;
-                if (decision === 'accept' && H.adminChecklist(acc, selected).complete) applyDecision('accept', '');
+                if (decision === 'accept' && H.serviceDataChecklist(acc, selected).complete) applyDecision('accept', '');
                 else if (decision === 'accept') { state.adminReasonKey = selected.key; state.adminReasonAction = 'accept-incomplete'; rerender(); }
                 else { state.adminReasonKey = selected.key; state.adminReasonAction = decision; rerender(); }
               }));
@@ -5070,9 +5247,12 @@
               document.getElementById('admin-reason-confirm')?.addEventListener('click', () => {
                 const reason = String(document.getElementById('admin-reason')?.value || '').trim();
                 if (!reason) { state.adminNotice = 'Escribe el motivo antes de confirmar.'; rerender(); return; }
-                applyDecision(state.adminReasonAction === 'pause' ? 'pause' : state.adminReasonAction === 'accept-incomplete' ? 'accept' : 'decline', reason);
+                applyDecision(state.adminReasonAction === 'pause' ? 'pause' : state.adminReasonAction === 'accept-incomplete' ? 'accept' : state.adminReasonAction === 'correction' ? 'correction' : 'decline', reason);
               });
             }
+            box.querySelectorAll('[data-admin-pin]').forEach(b => b.addEventListener('click', () => {
+              state.adminNotice = b.dataset.adminPin; rerender();
+            }));
             const corteText = () => [
               'Corte Hype · ' + periodLabel,
               'Ventas: ' + money(analytics.totals.sales),
