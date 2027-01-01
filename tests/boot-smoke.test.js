@@ -229,3 +229,64 @@ test('explorador con sesión: Servicios, Wallet y Taxi pintan al navegar con cli
   taxiFab.click();
   assert.match(html(), /id="taxi-confirm"|HYPE GO/, 'Taxi pinta su panel');
 });
+
+// Regresión 2027-01-01 (foto de Pedro): Explorar tronaba con
+// «Cannot read properties of undefined (reading 'fare')» en
+// liveStatusHtml. Causa: con una reserva activa y el interruptor de
+// avisos de Reservas apagado, el flujo caía a la tarjeta de viaje
+// completado sin que existiera viaje completado (completed undefined).
+// Además un viaje activo/completado heredado sin fare debe pintar
+// «Precio por confirmar», nunca tronar ni inventar tarifa.
+test('Explorar pinta con reserva activa y avisos de Reservas apagados, sin viaje completado', () => {
+  const account = {
+    id: 'exp-fare', name: 'Explorador Fare', email: 'fare@example.com', whatsapp: '',
+    lines: {}, services: [], staff: [], menuItems: [], favorites: [],
+    media: {}, audit: [], profile: { photo: '', birthday: '', phone: '', allergies: [] },
+    passes: [{ id: 'p1', folio: 'HX-FARE1', ownerId: 'owner-1', categoryId: 'mesas-clubes',
+      name: 'Milk Shake', status: 'Activo', decisionStatus: 'pendiente',
+      createdAt: '2027-01-01T00:00:00' }]
+  };
+  const { byId } = bootApp('?native=1', {
+    hx_partner_registry_v3: JSON.stringify([account]),
+    hx_session_v1: JSON.stringify({ accountId: 'exp-fare' }),
+    hx_notice_prefs_v1: JSON.stringify({ reservas: false, viajes: true, guardado: true })
+  });
+  const box = byId.get('phone-native');
+  const uiLayer = box.querySelector('#home-ui-layer');
+  assert.ok(uiLayer, 'capa de interfaz pintada');
+  const html = box.innerHTML + uiLayer.innerHTML;
+  assert.match(html, /hx-map-canvas/, 'Explorar pinta el mapa');
+  assert.match(html, /aura-search-input/, 'Explorar pinta Aura');
+  assert.doesNotMatch(html, /Algo no cargó/, 'sin aviso de error de arranque');
+  assert.doesNotMatch(html, /Viaje completado/, 'sin tarjeta de viaje completado fantasma');
+});
+
+test('Explorar pinta viaje activo y completado heredados sin fare: Precio por confirmar', () => {
+  const account = {
+    id: 'exp-fare2', name: 'Explorador Fare', email: 'fare@example.com', whatsapp: '',
+    lines: {}, services: [], passes: [], staff: [], menuItems: [], favorites: [],
+    media: {}, audit: [], profile: { photo: '', birthday: '', phone: '', allergies: [] }
+  };
+  const seed = (trips) => ({
+    hx_partner_registry_v3: JSON.stringify([account]),
+    hx_session_v1: JSON.stringify({ accountId: 'exp-fare2' }),
+    hx_offline_snapshot_v1: JSON.stringify({ myTrips: trips, driverTrips: [] })
+  });
+  const htmlOf = ({ byId }) => {
+    const box = byId.get('phone-native');
+    const uiLayer = box.querySelector('#home-ui-layer');
+    assert.ok(uiLayer, 'capa de interfaz pintada');
+    return box.innerHTML + uiLayer.innerHTML;
+  };
+  const activo = htmlOf(bootApp('?native=1', seed([
+    { id: 't1', status: 'EN_CAMINO', serviceType: 'HYPE GO', originText: 'Costera', destText: 'Zócalo' }
+  ])));
+  assert.match(activo, /Precio por confirmar/, 'viaje activo sin fare muestra precio por confirmar');
+  assert.doesNotMatch(activo, /Algo no cargó/, 'sin aviso de error con viaje activo sin fare');
+  const completado = htmlOf(bootApp('?native=1', seed([
+    { id: 't2', status: 'COMPLETADO', serviceType: 'HYPE GO', originText: 'Costera', destText: 'Zócalo' }
+  ])));
+  assert.match(completado, /Viaje completado/, 'tarjeta de viaje completado presente');
+  assert.match(completado, /Precio por confirmar/, 'completado sin fare muestra precio por confirmar');
+  assert.doesNotMatch(completado, /Algo no cargó/, 'sin aviso de error con completado sin fare');
+});

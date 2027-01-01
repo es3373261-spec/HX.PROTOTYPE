@@ -2316,9 +2316,15 @@
       const acc = currentAccount();
       if (!acc) return '';
       const live = F.liveReservation(acc.passes || [], state.myTrips || []);
-      const completed = (state.myTrips || []).find(t => t.status === 'COMPLETADO' && !t.driverRatingByExplorer);
+      const completed = (Array.isArray(state.myTrips) ? state.myTrips : [])
+        .find(t => t && t.status === 'COMPLETADO' && !t.driverRatingByExplorer);
       if (!live && !completed) return '';
       if (!noticePrefs().viajes && (!live || live.kind !== 'reserva')) return '';
+      // Sin viaje completado no hay tarjeta de completado: con reserva
+      // activa y avisos de Reservas apagados el flujo caía aquí y
+      // tronaba leyendo completed.fare (foto de Pedro 2027-01-01).
+      if (!completed && !(live && ((live.kind === 'viaje' && noticePrefs().viajes)
+        || (live.kind === 'reserva' && noticePrefs().reservas)))) return '';
       if (live && live.kind === 'viaje' && noticePrefs().viajes) {
         const t = live.trip;
         const expired = t.status === 'SOLICITADO' && F.requestSecondsLeft(t) <= 0;
@@ -2342,6 +2348,7 @@
           <button type="button" data-live-dismiss="${escHtml(pass.folio)}" class="hx-notice-x lg-fab" aria-label="Ocultar aviso">×</button>
         </div>`;
       }
+      if (!completed || !noticePrefs().viajes) return '';
       return `<div class="lg-float-card rounded-3xl p-3.5 space-y-2 pointer-events-auto" role="status">
         <div class="font-bold">Viaje completado</div>
         ${fareBreakdownHtml(completed.fare, true)}
