@@ -677,7 +677,12 @@
       cloudNotice: '',
       modeMenuOpen: false,
       notificationsOpen: false,
-      accountViewMode: null,
+      // El modo de Cuenta se conserva entre recargas (Pedro 2027-01-01:
+      // su cuenta especial debe seguir en Administrador al volver).
+      // ?admin=1 marca Administrador; sin sesión admin no otorga nada,
+      // hxCurrentModeId y el perfil exigen cloudIsAdmin.
+      accountViewMode: urlParams.get('admin') === '1' ? 'Administrador'
+        : (() => { try { return localStorage.getItem('hx_account_view_mode') || null; } catch (_) { return null; } })(),
       selectedMapPinId: '',
       driverOnline: false,
       driverError: '',
@@ -1311,6 +1316,10 @@
           || state.accountViewMode === 'Colaborador') return 'collaborator';
       return 'explorer';
     }
+    function setAccountViewMode(label) {
+      state.accountViewMode = label;
+      try { localStorage.setItem('hx_account_view_mode', label); } catch (_) {}
+    }
     function hxAccountModes() {
       const acc = currentAccount();
       const current = hxCurrentModeId();
@@ -1726,7 +1735,7 @@
         return;
       }
       if (mode === 'staff') {
-        if (dest === 'cuenta') { state.accountViewMode = 'Staff'; state.staffShell = false; setScreen('account'); return; }
+        if (dest === 'cuenta') { setAccountViewMode('Staff'); state.staffShell = false; setScreen('account'); return; }
         if (dest === 'explorar') { state.staffShell = false; state.driverShell = false; setScreen('home'); return; }
         if (dest === 'invitacion') { setScreen('staff-invite'); return; }
         openStaffSpace();
@@ -1839,7 +1848,7 @@
           renderAfterPhone();
         }
         else if (currentAccount() || state.screen === 'admin-review') {
-          state.accountViewMode = { explorer: 'Explorador', collaborator: 'Colaborador', driver: 'Conductor', staff: 'Staff', admin: 'Administrador' }[hxCurrentModeId()];
+          setAccountViewMode({ explorer: 'Explorador', collaborator: 'Colaborador', driver: 'Conductor', staff: 'Staff', admin: 'Administrador' }[hxCurrentModeId()]);
           setScreen('account');
         }
         else { state.authIntent = 'explorer'; setScreen('auth'); }
@@ -1847,14 +1856,14 @@
       root.querySelectorAll('[data-profile-mode]').forEach(b => b.addEventListener('click', () => {
         const mode = b.dataset.profileMode;
         state.modeMenuOpen = false;
-        if (mode === 'admin' && state.cloudIsAdmin) { state.accountViewMode = 'Administrador'; setScreen('admin-review'); return; }
-        if (mode === 'staff') { state.accountViewMode = 'Staff'; openStaffSpace(); return; }
+        if (mode === 'admin' && state.cloudIsAdmin) { setAccountViewMode('Administrador'); state.profileOpen = false; setScreen('account'); return; }
+        if (mode === 'staff') { setAccountViewMode('Staff'); openStaffSpace(); return; }
         if (mode === 'driver') {
           state.staffShell = false;
           state.driverShell = true;
           state.driverSection = 'mis-datos';
           state.dashModule = 'conductor';
-          state.accountViewMode = 'Conductor';
+          setAccountViewMode('Conductor');
           state.accountMode = 'aliado';
           setupTripSubscriptions(currentAccount());
           setScreen('partner-dashboard');
@@ -1864,15 +1873,17 @@
           state.driverShell = false;
           const acc = currentAccount();
           const hasActive = acc && (Object.values(acc.lines || {}).some(l => l.status === 'ACTIVE') || (acc.services || []).some(svc => svc.status === 'ACTIVE'));
-          state.accountViewMode = 'Colaborador';
+          setAccountViewMode('Colaborador');
           state.accountMode = 'aliado';
           setScreen(hasActive || (acc && acc.services.length) ? 'partner-dashboard' : 'partner-interview');
           return;
         }
         state.driverShell = false;
-        state.accountViewMode = 'Explorador';
+        setAccountViewMode('Explorador');
         state.accountMode = 'explorador';
-        if (state.screen === 'admin-review') adminReturnToExplorer();
+        state.profileOpen = false;
+        if (state.screen === 'account') renderAfterPhone();
+        else if (state.screen === 'admin-review') adminReturnToExplorer();
         else setScreen('home');
       }));
     }
@@ -3486,6 +3497,12 @@
         const hasActive = acc && (Object.values(acc.lines).some(l => l.status === 'ACTIVE') || acc.services.some(svc => svc.status === 'ACTIVE'));
         const reservas = acc ? acc.passes.filter(ps => ps.categoryId !== 'movilidad') : [];
         const viajes = acc ? acc.passes.filter(ps => ps.categoryId === 'movilidad') : [];
+        // Perfil según modo activo (Pedro 2027-01-01): su cuenta especial
+        // en Administrador ve perfil One By Pro, no el de explorador.
+        const isAdminProfile = !!(acc && state.cloudIsAdmin && state.accountViewMode === 'Administrador');
+        const adminPending = isAdminProfile ? window.HypeServices.adminAlerts(state.partnerRegistry, {}).length : 0;
+        const adminTotals = isAdminProfile
+          ? window.HypeServices.adminAnalytics(state.partnerRegistry, { period: 'todo' }).totals : null;
         box.innerHTML = `
           <div class="flex-1 overflow-y-auto px-3 pt-2 pb-28 space-y-2 text-xs hx-content hx-account-screen">
             <header class="hx-account-header lg-float-card">
@@ -3504,12 +3521,15 @@
                 <input id="profile-photo-input" type="file" accept="image/*" class="hidden" />
                 <div class="min-w-0 flex-1">
                   <div class="hx-profile-name font-bold" title="${acc ? escHtml(acc.name) : 'Invitado'}">${acc ? escHtml(acc.name) : 'Invitado'}</div>
-                  ${acc ? '<div class="lg-muted">Apariencia</div>' : '<div class="lg-muted">Explora sin cuenta. Regístrate cuando quieras.</div>'}
+                  ${isAdminProfile ? '<div class="lg-muted font-bold">Administrador One By Pro</div><div class="lg-muted">Apariencia</div>'
+                    : acc ? '<div class="lg-muted">Apariencia</div>' : '<div class="lg-muted">Explora sin cuenta. Regístrate cuando quieras.</div>'}
                 </div>
                 <button id="theme-toggle-btn" class="hx-theme-btn px-3 py-1.5 rounded-full lg-fab font-bold shrink-0" aria-label="Cambiar apariencia, ahora ${state.glassTheme === 'day' ? 'claro' : 'oscuro'}">${state.glassTheme === 'day' ? 'Claro' : 'Oscuro'}</button>
               </div>
               ${acc ? `
-                <button id="profile-toggle" class="w-full py-2 rounded-full lg-pill-active font-bold hx-profile-toggle" aria-expanded="${state.profileOpen}">${state.profileOpen ? 'Ocultar mi perfil' : 'Ver mi perfil'}</button>
+                ${isAdminProfile
+                  ? '<button type="button" data-admin-profile-go="pendientes" class="w-full py-2 rounded-full lg-pill-active font-bold hx-profile-toggle">Abrir panel One By Pro</button>'
+                  : `<button id="profile-toggle" class="w-full py-2 rounded-full lg-pill-active font-bold hx-profile-toggle" aria-expanded="${state.profileOpen}">${state.profileOpen ? 'Ocultar mi perfil' : 'Ver mi perfil'}</button>`}
               ` : `
                 <div class="space-y-2">
                   <button id="acc-open-auth" class="w-full py-3 rounded-full lg-pill-active font-bold">Crear Cuenta</button>
@@ -3520,7 +3540,7 @@
                 </div>`}
             </div>
 
-            ${acc && state.profileOpen ? `
+            ${acc && state.profileOpen && !isAdminProfile ? `
             <div class="space-y-1.5">
               <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Mi perfil</div>
               <div class="lg-float-card rounded-3xl p-4 space-y-3">
@@ -3552,17 +3572,40 @@
               <div class="lg-muted">Te enviamos un enlace a ${escHtml(state.cloudUser.email)}. Ábrelo para confirmar que el correo es tuyo; sin verificar no puede vincularse acceso staff a este correo.</div>
               <button id="acc-verify-email" class="w-full py-3 rounded-full lg-pill-active font-bold">Reenviar correo de verificación</button>
             </div>` : ''}
-            ${acc ? `
+            ${isAdminProfile ? `
+            <div class="space-y-1.5">
+              <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Administración</div>
+              <div class="lg-float-card rounded-3xl p-4 space-y-3 hx-admin-profile-card">
+                <div class="flex items-center gap-3">
+                  <div class="flex-1 min-w-0"><div class="font-bold">Pendientes por revisar</div>
+                  <div class="lg-muted">${adminPending ? 'Decisiones, evidencia u horarios por rectificar.' : 'Sin pendientes por revisar.'}</div></div>
+                  <strong class="hx-admin-profile-count" aria-label="${adminPending} pendientes">${adminPending}</strong>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center">
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="lg-muted">Ventas</div><strong>${moneyMXN(adminTotals.sales)}</strong></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="lg-muted">Reservas</div><strong>${adminTotals.reservations}</strong></div>
+                  <div class="lg-fab rounded-2xl p-2.5"><div class="lg-muted">Comisión Hype</div><strong>${moneyMXN(adminTotals.commission)}</strong></div>
+                </div>
+                <div class="lg-muted">Resumen histórico real. Los pases pendientes de aceptación no cuentan como venta hasta aceptarse.</div>
+                <div class="grid grid-cols-2 gap-2">
+                  ${[['pendientes','Pendientes'],['resumen','Resumen'],['expediente','Expediente'],['operacion','Operación'],['corte','Corte']].map(([id,label]) =>
+                    `<button type="button" data-admin-profile-go="${id}" class="py-2.5 rounded-full lg-fab font-bold">${label}</button>`).join('')}
+                </div>
+              </div>
+              ${notificationHtml(false)}
+            </div>` : ''}
+            ${acc && !isAdminProfile ? `
             <div class="space-y-1.5">
               <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Actividad</div>
               ${favoritesHtml(acc)}
               ${repeatHtml(acc)}
             </div>` : ''}
-            ${acc && hasDriverAccess(acc) ? `<div class="lg-float-card rounded-3xl p-4 space-y-2">
+            ${acc && !isAdminProfile && hasDriverAccess(acc) ? `<div class="lg-float-card rounded-3xl p-4 space-y-2">
               <div class="font-bold">Modo conductor</div>
               <div class="lg-muted">Tu unidad, documentos, pagos, calificación, viajes y ganancias propias.</div>
               <button id="acc-driver-mode" class="w-full py-3 rounded-full lg-fab font-bold">Modo conductor · Mis datos</button>
             </div>` : ''}
+            ${isAdminProfile ? '' : `
             <div class="space-y-1.5">
               <div class="text-xs font-bold uppercase tracking-wider lg-subtle px-1">Preferencias</div>
               ${acc ? notificationHtml(false) : ''}
@@ -3587,7 +3630,8 @@
               </div>
             </div>
 
-            ${(state.staffMemberships || []).length ? `<div class="lg-float-card rounded-3xl p-3.5 flex items-center gap-3">
+            `}
+            ${isAdminProfile ? '' : (state.staffMemberships || []).length ? `<div class="lg-float-card rounded-3xl p-3.5 flex items-center gap-3">
               <div class="flex-1 min-w-0"><div class="font-bold">Mi acceso staff</div>
               <div class="lg-muted">${escHtml((scanStaffMembership() || blockedStaffMembership() || {}).businessName || 'Equipo Hype')} · ${escHtml(S.roleLabel((scanStaffMembership() || blockedStaffMembership() || {}).role))}</div></div>
               <button id="acc-staff-mode" class="hx-staff-action px-4 py-2.5 rounded-full lg-fab font-bold shrink-0">Entrar</button>
@@ -3596,7 +3640,7 @@
               <div class="lg-muted">Abre el enlace del dueño o escribe tu código corto para vincularlo a tu cuenta.</div></div>
               <button id="acc-staff-code" class="hx-staff-action px-4 py-2.5 rounded-full lg-fab font-bold shrink-0">Tengo un código</button>
             </div>`}
-            ${(state.cloudIsAdmin || isCollab) ? '' : `
+            ${(state.cloudIsAdmin || isCollab || isAdminProfile) ? '' : `
             <div class="lg-float-card rounded-3xl p-4 flex items-center gap-3">
               <div class="flex-1 min-w-0">
                 <div class="font-bold">¿Ofreces un servicio?</div>
@@ -3615,6 +3659,13 @@
           state.homeNav = 'Explorar';
           setScreen('home');
         });
+        box.querySelectorAll('[data-admin-profile-go]').forEach(b => b.addEventListener('click', () => {
+          if (!state.cloudIsAdmin) return;
+          setAccountViewMode('Administrador');
+          state.adminSection = b.dataset.adminProfileGo;
+          state.notificationsOpen = false;
+          setScreen('admin-review');
+        }));
         document.getElementById('acc-verify-email')?.addEventListener('click', async () => {
           if (!window.HXCloud) return;
           const res = await window.HXCloud.cloud.resendEmailVerification();
@@ -3717,6 +3768,7 @@
           state.session = H.logoutSession();
           saveSession();
           state.profileOpen = false;
+          setAccountViewMode('Explorador');
           state.accountNotice = '';
           state.dashModule = '';
           state.walletOpen = false; state.hxDrawerOpen = false; state.quickTaxiSheet = false;

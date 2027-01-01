@@ -6,7 +6,7 @@ const css = fs.readFileSync('public/styles.css', 'utf8');
 const index = fs.readFileSync('public/index.html', 'utf8');
 
 test('assets unificados: styles y app misma versión (sin CSS viejo en caché)', () => {
-  const versions = [...index.matchAll(/\?v=(2026\d+[a-z])/g)].map(m => m[1]);
+  const versions = [...index.matchAll(/\?v=(20\d{6}[a-z])/g)].map(m => m[1]);
   assert.ok(versions.length >= 10);
   assert.equal(new Set(versions).size, 1, versions.join(','));
 });

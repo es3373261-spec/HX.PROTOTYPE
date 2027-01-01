@@ -49,7 +49,7 @@ test('cambiar modo: ausente en mapa, Taxi, Servicios, Wallet, Reservas, colabora
 test('cambiar modo: avatar lleva a Cuenta, salir cierra menú y opciones son reales sin flechas', () => {
   const profileFn = sliceBetween('function hxProfileHtml', 'function boardingPointsListHtml');
   assert.doesNotMatch(profileFn, /hx-mode-menu|data-profile-mode|data-hx-mode-switch/);
-  assert.match(app, /state\.accountViewMode = \{ explorer: 'Explorador', collaborator: 'Colaborador', driver: 'Conductor', staff: 'Staff', admin: 'Administrador' \}\[hxCurrentModeId\(\)\];\s+setScreen\('account'\);/);
+  assert.match(app, /setAccountViewMode\(\{ explorer: 'Explorador', collaborator: 'Colaborador', driver: 'Conductor', staff: 'Staff', admin: 'Administrador' \}\[hxCurrentModeId\(\)\]\);\s+setScreen\('account'\);/);
   assert.match(app, /function setScreen\(scr\) \{\s+if \(scr !== 'account'\) state\.modeMenuOpen = false;/);
 
   const modesFn = sliceBetween('function hxCurrentModeId()', 'function hxModeSwitchHtml()');
@@ -63,6 +63,6 @@ test('cambiar modo: avatar lleva a Cuenta, salir cierra menú y opciones son rea
   assert.doesNotMatch(button, /chevDown|ic\('swap'|↑|↓|⌄/);
   assert.match(css, /\.hx-mode-switch-btn \{[\s\S]*min-height: 44px/);
   assert.match(css, /\.hx-account-header \.hx-profile-menu\.hx-mode-menu \{[\s\S]*position: absolute/);
-  assert.match(index, /app\.js\?v=20261231a/);
-  assert.match(index, /styles\.css\?v=20261231a/);
+  assert.match(index, /app\.js\?v=20270101a/);
+  assert.match(index, /styles\.css\?v=20270101a/);
 });

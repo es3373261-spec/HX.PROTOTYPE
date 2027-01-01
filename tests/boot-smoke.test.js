@@ -106,7 +106,7 @@ class El {
   }
 }
 
-function bootApp(search, seed) {
+function bootApp(search, seed, opts) {
   // Registro de elementos del index.html real (ids y clases del shell).
   const byId = new Map();
   const body = new El('body');
@@ -148,6 +148,32 @@ function bootApp(search, seed) {
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
     matchMedia: () => ({ matches: false, addEventListener() {} }),
   };
+  if (opts && opts.cloudAdmin !== undefined) {
+    const adminAccount = { id: 'admin-uid', name: 'Pedro Admin', email: 'admin@example.com', whatsapp: '',
+      lines: {}, services: [], passes: [], staff: [], menuItems: [], favorites: [],
+      media: {}, audit: [], profile: { photo: '', birthday: '', phone: '', allergies: [] },
+      _existsInCloud: true, _issuedPasses: [] };
+    sandbox.HX_CLOUD_ENABLED = true;
+    sandbox.HXCloud = {
+      findLocalToMigrate: () => null,
+      mergePasses: (a, b) => (a || []).concat(b || []),
+      accountsToSave: () => [],
+      cloud: new Proxy({
+        onStatus() {}, onReadStatus() {},
+        loadPublicCatalog: async () => [],
+        subscribeDriverLocations: () => () => {},
+        subscribeMyTrips: () => () => {},
+        subscribeDriverTrips: () => () => {},
+        subscribeMyPasses: () => () => {},
+        subscribeIssuedPasses: () => () => {},
+        loadAccount: async () => JSON.parse(JSON.stringify(adminAccount)),
+        loadAllAccounts: async () => [],
+        loadMyStaffMemberships: async () => [],
+        loadFleetAssignment: async () => null,
+        onAuth(cb) { cb({ uid: 'admin-uid', email: 'admin@example.com', emailVerified: true }, !!opts.cloudAdmin); }
+      }, { get: (t, k) => t[k] || (async () => null) })
+    };
+  }
   sandbox.addEventListener = () => {};
   sandbox.removeEventListener = () => {};
   sandbox.window = sandbox;
@@ -289,4 +315,59 @@ test('Explorar pinta viaje activo y completado heredados sin fare: Precio por co
   assert.match(completado, /Viaje completado/, 'tarjeta de viaje completado presente');
   assert.match(completado, /Precio por confirmar/, 'completado sin fare muestra precio por confirmar');
   assert.doesNotMatch(completado, /Algo no cargó/, 'sin aviso de error con completado sin fare');
+});
+
+
+// Perfil según modo (Pedro 2027-01-01): su cuenta especial en
+// Administrador ve perfil One By Pro en Cuenta, no el de explorador;
+// el cambio de modo repinta en Cuenta y nadie más ve Administrador.
+test('Cuenta admin: perfil One By Pro sin secciones de explorador, cambio de modo repinta', async () => {
+  const { byId } = bootApp('?native=1', {}, { cloudAdmin: true });
+  await new Promise(r => setImmediate(r));
+  const box = byId.get('phone-native');
+  const uiLayer = () => box.querySelector('#home-ui-layer');
+  const html = () => box.innerHTML + (uiLayer() ? uiLayer().innerHTML : '');
+  const avatar = uiLayer().querySelectorAll('[data-hx-profile]')[0];
+  assert.ok(avatar, 'avatar presente en Explorar');
+  avatar.click();
+  assert.match(html(), /Favoritos/, 'modo Explorador conserva Actividad');
+  assert.match(html(), /Alergias alimentarias/, 'modo Explorador conserva Alergias');
+  const switchBtn = box.querySelectorAll('[data-hx-mode-switch]')[0];
+  assert.ok(switchBtn, 'botón de modo en encabezado de Cuenta');
+  switchBtn.click();
+  const adminBtn = box.querySelectorAll('[data-profile-mode]').find(b => b.dataset.profileMode === 'admin');
+  assert.ok(adminBtn, 'opción Administrador para la cuenta especial');
+  adminBtn.click();
+  assert.match(html(), /Administrador One By Pro/, 'perfil administrador pintado en Cuenta');
+  assert.match(html(), /Pendientes por revisar/, 'pendientes admin visibles');
+  assert.match(html(), /Comisión Hype/, 'resumen admin visible');
+  assert.match(html(), /data-admin-profile-go="corte"/, 'acceso directo a Corte');
+  assert.doesNotMatch(html(), /Favoritos|Alergias alimentarias|Reservar otra vez|Quiero colaborar/,
+    'sin secciones de explorador en modo admin');
+  assert.match(html(), /Cerrar sesión/, 'Cerrar sesión presente en modo admin');
+  const goPanel = box.querySelectorAll('[data-admin-profile-go]').find(b => b.dataset.adminProfileGo === 'pendientes');
+  goPanel.click();
+  assert.match(html(), /Pendientes|Resumen/, 'botón del perfil abre el panel admin');
+  const backAvatar = box.querySelectorAll('[data-hx-profile]')[0];
+  assert.ok(backAvatar, 'avatar en panel admin');
+  backAvatar.click();
+  assert.match(html(), /Administrador One By Pro/, 'volver del panel conserva perfil admin');
+  const switch2 = box.querySelectorAll('[data-hx-mode-switch]')[0];
+  switch2.click();
+  const expBtn = box.querySelectorAll('[data-profile-mode]').find(b => b.dataset.profileMode === 'explorer');
+  expBtn.click();
+  assert.match(html(), /Favoritos/, 'regreso a Explorador repinta Cuenta de explorador');
+});
+
+test('usuario no admin nunca ve Administrador aunque el modo guardado lo diga', async () => {
+  const { byId } = bootApp('?native=1', { hx_account_view_mode: 'Administrador' }, { cloudAdmin: false });
+  await new Promise(r => setImmediate(r));
+  const box = byId.get('phone-native');
+  const uiLayer = box.querySelector('#home-ui-layer');
+  const avatar = uiLayer.querySelectorAll('[data-hx-profile]')[0];
+  avatar.click();
+  const html = box.innerHTML;
+  assert.doesNotMatch(html, /Administrador One By Pro|data-profile-mode="admin"/,
+    'sin perfil ni opción Administrador para no admin');
+  assert.match(html, /Favoritos/, 'Cuenta de explorador intacta');
 });

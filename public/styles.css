@@ -1962,3 +1962,6 @@ html[data-theme="light"] .hx-switch.is-on .hx-switch-knob { background: #f4f4f6;
 .hx-boat-ficha { text-align: left; }
 .hx-review-box { display: grid; gap: 8px; text-align: left; }
 .hx-review-box .hx-rating-btn { background: transparent; border: 1px solid currentColor; }
+
+/* Perfil Administrador One By Pro en Cuenta (Pedro 2027-01-01) */
+.hx-admin-profile-count { font-size: 28px; line-height: 1; min-width: 44px; text-align: center; }

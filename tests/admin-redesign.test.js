@@ -152,8 +152,8 @@ test('rediseño: aceptar y declinar comparten diseño, solo cambia verde/rojo', 
 });
 
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20261231a/);
-  assert.match(index, /app\.js\?v=20261231a/);
+  assert.match(index, /styles\.css\?v=20270101a/);
+  assert.match(index, /app\.js\?v=20270101a/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
 });
