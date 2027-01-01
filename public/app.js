@@ -4826,7 +4826,7 @@
                 <thead><tr><th>Colaborador</th><th>Negocio</th><th>Categoría</th><th>Zona</th><th>Estado</th>${compact ? '' : '<th>Ventas</th><th>Reservas</th><th>Ingreso</th><th>Comisión</th>'}</tr></thead>
                 <tbody>${rows.length ? rows.map(row => {
                   const entry = row.entries[0];
-                  return `<tr data-admin-open="${escHtml(entry.key)}" tabindex="0" class="hx-table-row ${entry.key === state.adminSelectedKey ? 'is-selected' : ''}">
+                  return `<tr ${entry ? `data-admin-open="${escHtml(entry.key)}"` : ''} tabindex="0" class="hx-table-row ${entry && entry.key === state.adminSelectedKey ? 'is-selected' : ''}">
                     <td><strong>${escHtml(row.name)}</strong><small>${escHtml(row.email || row.phone || 'Sin contacto registrado')}</small></td>
                     <td>${escHtml(row.businesses.join(', ') || '—')}</td>
                     <td>${escHtml(row.categories.join(', ') || '—')}</td>
@@ -4852,7 +4852,7 @@
               <div class="hx-card">
                 <div class="hx-card-head"><strong>Ranking</strong><span>por ventas del periodo</span></div>
                 ${analytics.ranking.length ? analytics.ranking.map((row, i) => `
-                  <button type="button" data-admin-open="${escHtml(row.entries[0].key)}" class="hx-rank-row">
+                  <button type="button" ${row.entries[0] ? `data-admin-open="${escHtml(row.entries[0].key)}"` : 'disabled'} class="hx-rank-row">
                     <span>${i + 1}</span><strong>${escHtml(row.name)}</strong>
                     <small>${row.reservations} reservas</small><b>${money(row.sales)}</b>
                   </button>`).join('') : '<p class="lg-muted">Sin colaboradores para este filtro.</p>'}

@@ -162,8 +162,25 @@ test('admin buscador: colaborador, negocio, categoría, zona, correo y teléfono
 });
 
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20270101c/);
-  assert.match(index, /app\.js\?v=20270101c/);
+  assert.match(index, /styles\.css\?v=20270101d/);
+  assert.match(index, /app\.js\?v=20270101d/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
+});
+
+test('admin analytics: cuenta solo-borrador no rompe ranking (entries[0].key)', () => {
+  const registry = [...registryFixture(),
+    { id: 'draft-1', name: 'Solo Borrador', email: 'd@example.com', whatsapp: '',
+      lines: { 'mesas-clubes': { categoryId: 'mesas-clubes', status: 'DRAFT', answers: {}, evidence: {} } },
+      services: [{ id: 's-draft', categoryId: 'eventos', name: 'Borrador', status: 'DRAFT' }],
+      passes: [], media: {}, staff: [], menuItems: [], profile: { photo: '', phone: '', allergies: [] }, audit: [] },
+    null, { id: 'parcial', name: 42, lines: null, services: 'nope', passes: [null] }];
+  const a = H.adminAnalytics(registry, { period: 'mes' }, new Date('2026-12-17T12:00:00'));
+  assert.ok(a.ranking.length >= 1);
+  for (const row of a.ranking) {
+    assert.ok(row.entries.length > 0, 'toda fila del ranking tiene expediente');
+    assert.equal(typeof row.entries[0].key, 'string');
+  }
+  assert.ok(!a.ranking.some(r => r.account.id === 'draft-1'), 'solo-borrador fuera del ranking');
+  assert.ok(!a.collaborators.some(r => r.account.id === 'draft-1'));
 });

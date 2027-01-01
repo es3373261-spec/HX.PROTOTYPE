@@ -400,7 +400,17 @@ test('panel admin: cada acceso de Cuenta pinta su sección con datos heredados i
         answers: { serviceName: 'SEA WOLF', zone: 'Diamante', pinLat: '16.85', pinLng: '-99.9',
           boardingPoints: [{ label: 'Puerto Marqués', zone: 'Diamante', lat: '16.85', lng: '-99.9' }, { label: '', lat: null, lng: null }] },
         evidence: { matricula: 'matricula.pdf' }, evidenceFiles: {} } },
-      services: [], passes: [], media: {}, audit: [] }
+      services: [], passes: [], media: {}, audit: [] },
+    // Video Pedro 2027-01-01 (7a2c676): cuenta heredada con solo
+    // borradores -> entries vacío -> ranking leía entries[0].key y
+    // todo el panel caía a «Algo no cargó».
+    { id: 'colab-borrador', name: 'Solo Borrador', email: 'borrador@example.com', whatsapp: '',
+      lines: { 'mesas-clubes': { categoryId: 'mesas-clubes', status: 'DRAFT', answers: {}, evidence: {} },
+               'categoria-rara': { categoryId: 'categoria-rara', status: 'DRAFT', answers: null } },
+      services: [{ id: 'svc-draft', categoryId: 'eventos', name: 'Borrador', status: 'DRAFT' }, null],
+      passes: [], media: {}, audit: [] },
+    null,
+    { id: 'parcial', name: 42, lines: null, services: 'nope', passes: [null] }
   ];
   const { byId } = bootApp('?native=1', {
     hx_offline_snapshot_v1: JSON.stringify({ myTrips: [

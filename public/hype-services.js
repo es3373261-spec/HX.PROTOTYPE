@@ -2108,7 +2108,7 @@
     return entries;
   }
   function adminCollaborators(registry) {
-    return (registry || []).map(account => {
+    return (registry || []).filter(isPlainObject).map(account => {
       ensureAccountShape(account);
       const entries = adminEntries([account]);
       const businesses = [...new Set(entries.map(e => e.name).filter(Boolean))];
@@ -2116,7 +2116,12 @@
       const categoryIds = [...new Set(entries.map(e => e.categoryId))];
       const zones = [...new Set(entries.map(e => e.zone))];
       return { account, entries, businesses, categories, categoryIds, zones,
-        isCollaborator: entries.length > 0 || Object.keys(account.lines).length > 0 || account.services.length > 0 };
+        // Solo con expediente revisable: una cuenta con únicamente
+        // líneas/servicios en BORRADOR no tiene entries y rompía el
+        // ranking/tabla admin (entries[0].key, video Pedro 2027-01-01).
+        // Su borrador no se pierde: sigue en su cuenta y entra al
+        // panel cuando envíe a revisión.
+        isCollaborator: entries.length > 0 };
     }).filter(row => row.isCollaborator);
   }
   function adminPeriodStart(period, now) {
@@ -2159,8 +2164,8 @@
     const ownerIds = new Set(rows.map(row => row.account.id));
     const start = adminPeriodStart(f.period || 'mes', now);
     const passes = [];
-    for (const explorer of registry || []) {
-      for (const pass of explorer.passes || []) {
+    for (const explorer of (registry || []).filter(isPlainObject)) {
+      for (const pass of (Array.isArray(explorer.passes) ? explorer.passes : []).filter(isPlainObject)) {
         if (!ownerIds.has(pass.ownerId)) continue;
         const at = new Date(pass.createdAt).getTime();
         if (!Number.isFinite(at) || at < start) continue;
