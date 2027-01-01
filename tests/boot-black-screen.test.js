@@ -19,7 +19,7 @@ test('boot: splash visible en el HTML, nunca contenedor vacío en negro', () => 
 });
 
 test('boot: watchdog pinta aviso con Recargar si la app no pintó', () => {
-  const m = indexHtml.match(/window\.__hxBootWatchdog = setTimeout\(function \(\) \{[\s\S]*?\}, 15000\);/);
+  const m = indexHtml.match(/window\.__hxBootWatchdog = setTimeout\(function \(\) \{[\s\S]*?\}, 10000\);/);
   assert.ok(m, 'watchdog presente en index');
   const host = { innerHTML: '<div id="hx-boot-splash"></div>' };
   let timerFn = null;
@@ -28,33 +28,33 @@ test('boot: watchdog pinta aviso con Recargar si la app no pintó', () => {
     document: { getElementById: (id) => (id === 'phone-native' ? host : { id }) },
     setTimeout: (fn) => { timerFn = fn; return 1; },
   };
-  sandbox.window = sandbox;
+  sandbox.window = sandbox; sandbox.__hxPainted = false;
   vm.runInNewContext(m[0], sandbox);
   assert.equal(typeof timerFn, 'function');
   timerFn();
   assert.match(host.innerHTML, /Recargar/);
   assert.match(host.innerHTML, /no terminó de cargar/);
-  assert.match(host.innerHTML, /sin pintar en 15 s/, 'diagnóstico copiable en el aviso');
+  assert.match(host.innerHTML, /sin pintar en 10 s/, 'diagnóstico copiable en el aviso');
   assert.match(host.innerHTML, /mapbox:/);
   assert.match(host.innerHTML, /firebase:/);
 });
 
 test('boot: watchdog no toca la app si ya pintó (splash reemplazado)', () => {
-  const m = indexHtml.match(/window\.__hxBootWatchdog = setTimeout\(function \(\) \{[\s\S]*?\}, 15000\);/);
+  const m = indexHtml.match(/window\.__hxBootWatchdog = setTimeout\(function \(\) \{[\s\S]*?\}, 10000\);/);
   const host = { innerHTML: '<nav>Explorar</nav>' };
   let timerFn = null;
   const sandbox = {
     document: { getElementById: (id) => (id === 'phone-native' ? host : null) },
     setTimeout: (fn) => { timerFn = fn; return 1; },
   };
-  sandbox.window = sandbox;
+  sandbox.window = sandbox; sandbox.__hxPainted = true;
   vm.runInNewContext(m[0], sandbox);
   timerFn();
   assert.equal(host.innerHTML, '<nav>Explorar</nav>');
 });
 
 test('boot: primer render protegido, reintento saneado y error copiable', () => {
-  assert.match(appSrc, /try \{\s*renderPhones\(\);\s*if \(window\.__hxBootWatchdog\)/);
+  assert.match(appSrc, /try \{\s*renderPhones\(\);\s*hxMarkPainted\(\);/);
   assert.match(appSrc, /sanitizeStateForBoot\(\);\s*renderPhones\(\);/, 'reintenta saneando por pieza antes de avisar');
   assert.match(appSrc, /Algo no cargó en este dispositivo/);
   assert.match(appSrc, /escHtml\(window\.__hxBootError\)/, 'el aviso muestra el error real copiable');

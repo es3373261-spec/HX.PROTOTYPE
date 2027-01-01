@@ -284,14 +284,14 @@ service cloud.firestore {
         function reviewPass() {
           return get(/databases/$(database)/documents/passes/$(folio)).data;
         }
-        allow read: if lineActive(uid, 'mar-tours')
+        allow read: if lineActive(uid, resource.data.categoryId)
                     || isAdmin() || isOwner(uid)
                     || (signedIn() && request.auth.uid == resource.data.explorerUid);
         allow create: if signedIn()
                       && request.resource.data.explorerUid == request.auth.uid
                       && request.resource.data.folio == folio
                       && request.resource.data.ownerId == uid
-                      && request.resource.data.categoryId == 'mar-tours'
+                      && request.resource.data.categoryId in ['mesas-clubes', 'mar-tours', 'playa-day-pass', 'eventos', 'estancias-villa']
                       && request.resource.data.stars is int
                       && request.resource.data.stars >= 1
                       && request.resource.data.stars <= 5
@@ -303,7 +303,7 @@ service cloud.firestore {
                       && exists(/databases/$(database)/documents/passes/$(folio))
                       && reviewPass().explorerUid == request.auth.uid
                       && reviewPass().ownerId == uid
-                      && reviewPass().categoryId == 'mar-tours'
+                      && reviewPass().categoryId == request.resource.data.categoryId
                       && reviewPass().serviceId == request.resource.data.serviceId
                       && reviewPass().get('decisionStatus', '') == 'aceptada'
                       && reviewPass().status == 'Usado';

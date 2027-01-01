@@ -5,47 +5,59 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#000000" />
   <script>
-    // Red de seguridad de arranque (Pedro 2026-12-28, pantalla negra):
-    // corre antes que cualquier CDN. Si la app no pinta en 15 s, aviso
-    // con Recargar y diagnóstico copiable de qué cargó y qué no; el
-    // pintado base (splash) no depende de red. Si pintó, splash no existe.
+    // Red de seguridad de arranque (Pedro 2026-12-28 y 2026-12-30,
+    // pantalla negra): corre antes que cualquier CDN. El watchdog ya no
+    // mira solo si el splash sigue: exige la marca __hxPainted que app.js
+    // pone tras un pintado con texto visible. Si un render asíncrono
+    // (nube) truena a mitad y deja el fondo sin UI, o si ningún script
+    // llega, a los 10 s aparece aviso con Recargar y diagnóstico
+    // copiable. Nunca negro mudo.
     window.__hxMapboxState = 'loading';
+    window.__hxPainted = false;
+    window.addEventListener('error', function (e) {
+      if (!window.__hxPainted && e && e.message) window.__hxBootError = String(e.message).slice(0, 300);
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      if (!window.__hxPainted && e && e.reason) window.__hxBootError = String(e.reason.message || e.reason).slice(0, 300);
+    });
     window.__hxBootWatchdog = setTimeout(function () {
+      if (window.__hxPainted) return;
       var host = document.getElementById('phone-native');
-      if (!host || !document.getElementById('hx-boot-splash')) return;
-      var diag = 'sin pintar en 15 s · mapbox: ' + (window.mapboxgl ? 'ok' : (window.__hxMapboxState || 'sin cargar'))
+      if (!host) return;
+      var diag = 'sin pintar en 10 s · mapbox: ' + (window.mapboxgl ? 'ok' : (window.__hxMapboxState || 'sin cargar'))
         + ' · firebase: ' + (window.firebase ? 'ok' : 'sin cargar')
         + ' · app: ' + (window.__hxBootError || 'sin error registrado');
-      host.innerHTML = '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center">'
+      host.innerHTML = '<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center;z-index:9999">'
         + '<div style="font-size:24px;letter-spacing:.18em"><strong>HYPE</strong> <span style="font-weight:200">XPERIENCE</span></div>'
         + '<div style="opacity:.75;font-size:15px">La app no terminó de cargar. Revisa tu conexión y vuelve a intentarlo.</div>'
         + '<div style="opacity:.55;font-size:11px;max-width:320px;word-break:break-word;user-select:all;-webkit-user-select:all">' + diag + '</div>'
         + '<button type="button" onclick="location.reload()" style="padding:12px 28px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:15px">Recargar</button></div>';
-    }, 15000);
+    }, 10000);
   </script>
   <title>HYPE XPERIENCE</title>
-  <link rel="icon" href="/icons/favicon.ico?v=20261230a" sizes="16x16 32x32 48x48" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=20261230a" />
-  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png?v=20261230a" />
-  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=20261230a" />
-  <link rel="apple-touch-icon" href="/icons/icon.svg?v=20261230a" />
-  <link rel="manifest" href="/manifest.webmanifest?v=20261230a" />
+  <link rel="icon" href="/icons/favicon.ico?v=20261230b" sizes="16x16 32x32 48x48" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=20261230b" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png?v=20261230b" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=20261230b" />
+  <link rel="apple-touch-icon" href="/icons/icon.svg?v=20261230b" />
+  <link rel="manifest" href="/manifest.webmanifest?v=20261230b" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="HYPE" />
-  <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css" rel="stylesheet" />
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css" rel="preload" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link href="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css" rel="stylesheet" /></noscript>
   <script async src="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js" onload="window.__hxMapboxLoaded&&window.__hxMapboxLoaded()" onerror="window.__hxMapboxState='failed';window.__hxMapboxLoaded&&window.__hxMapboxLoaded()"></script>
   <!-- MapLibre y QRCode se cargan diferidos desde app.js solo si se necesitan. -->
   <script defer src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="/tailwind-fallback.css?v=20261230a" />
-  <link rel="stylesheet" href="/styles.css?v=20261230a" />
+  <link rel="stylesheet" href="/tailwind-fallback.css?v=20261230b" />
+  <link rel="stylesheet" href="/styles.css?v=20261230b" />
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
 
   <!-- Full-Bleed Native Mobile Mode Container (Optional 1-click mode for mobile devices on Firebase) -->
   <div id="native-app-shell" class="fixed inset-0 z-50 flex flex-col">
-    <div id="phone-native" class="w-full h-full flex flex-col relative overflow-hidden lg-backdrop-day lg-day"><div id="hx-boot-splash" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#000;color:#fff;font-family:system-ui,sans-serif"><div style="font-size:28px;letter-spacing:.18em"><strong>HYPE</strong> <span style="font-weight:200">XPERIENCE</span></div><div style="opacity:.65;font-size:14px">Cargando…</div></div></div>
+    <div id="phone-native" class="w-full h-full flex flex-col relative overflow-hidden lg-backdrop-day lg-day"><div id="hx-boot-splash" style="position:fixed;inset:0;z-index:9998;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#000;color:#fff;font-family:system-ui,sans-serif"><div style="font-size:28px;letter-spacing:.18em"><strong>HYPE</strong> <span style="font-weight:200">XPERIENCE</span></div><div style="opacity:.65;font-size:14px">Cargando…</div></div></div>
   </div>
 
   <!-- Laboratory Presentation Mode -->
@@ -114,17 +126,17 @@
       </aside>
     </div>
   </div>
-  <script src="/firebase-config.js?v=20261230a"></script>
-  <script src="/hx-staff.js?v=20261230a"></script>
-  <script src="/hx-cloud.js?v=20261230a"></script>
-  <script src="/firebase-init.js?v=20261230a"></script>
-  <script src="/mapbox-config.js?v=20261230a"></script>
-  <script src="/hype-services.js?v=20261230a"></script>
-  <script src="/hx-features.js?v=20261230a"></script>
-  <script src="/aura-config.js?v=20261230a"></script>
-  <script src="/aura-ai.js?v=20261230a"></script>
-  <script src="/hype-view-config.js?v=20261230a"></script>
-  <script src="/hype-view.js?v=20261230a"></script>
-  <script src="/app.js?v=20261230a"></script>
+  <script defer src="/firebase-config.js?v=20261230b"></script>
+  <script defer src="/hx-staff.js?v=20261230b"></script>
+  <script defer src="/hx-cloud.js?v=20261230b"></script>
+  <script defer src="/firebase-init.js?v=20261230b"></script>
+  <script defer src="/mapbox-config.js?v=20261230b"></script>
+  <script defer src="/hype-services.js?v=20261230b"></script>
+  <script defer src="/hx-features.js?v=20261230b"></script>
+  <script defer src="/aura-config.js?v=20261230b"></script>
+  <script defer src="/aura-ai.js?v=20261230b"></script>
+  <script defer src="/hype-view-config.js?v=20261230b"></script>
+  <script defer src="/hype-view.js?v=20261230b"></script>
+  <script defer src="/app.js?v=20261230b"></script>
 </body>
 </html>

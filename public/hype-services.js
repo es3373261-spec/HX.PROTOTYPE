@@ -933,8 +933,78 @@
         soldOut: offer.seatsTotal - occupied <= 0 };
     }).sort((a, b) => String(a.date + a.time).localeCompare(String(b.date + b.time)));
   }
-  // Reseña solo de quien navegó: pase Mar y Tours marcado usado por
-  // escaneo QR, del propio explorador, una por folio.
+  // Disponibilidad generalizada (flujo BoatBooker a todas las
+  // categorías, Pedro 2026-12-30): filas derivadas de la capacidad
+  // configurada por el colaborador menos pases reales no cancelados.
+  // Sin capacidad configurada no se afirma nada: lista vacía y la UI
+  // dice vacío honesto. HYPE TAXI fuera (En línea + su reseña).
+  const REVIEW_CATEGORIES = ['mesas-clubes', 'mar-tours', 'playa-day-pass', 'eventos', 'estancias-villa'];
+  function realPassesFor(service, passes) {
+    const svc = service || {};
+    return (Array.isArray(passes) ? passes : []).filter(pass => pass
+      && pass.serviceId === svc.id
+      && pass.decisionStatus !== 'rechazada'
+      && !/cancel|rechaz/i.test(String(pass.status || '')));
+  }
+  function availRow(label, total, occupied, unitLabel, extra) {
+    const t = Math.max(0, Math.floor(Number(total) || 0));
+    const o = Math.min(t, Math.max(0, Math.floor(Number(occupied) || 0)));
+    return { label, total: t, occupied: o, available: t - o, soldOut: t - o <= 0,
+      unitLabel, ...(extra || {}) };
+  }
+  function availabilityForCategory(service, passes) {
+    const svc = service || {};
+    const real = realPassesFor(svc, passes);
+    const byLabel = (label) => real.filter(p => String((p.booking && p.booking.date) || '') === label);
+    if (svc.categoryId === 'mar-tours' || svc.categoryId === 'eventos') {
+      const offers = availabilityByDate(svc, passes);
+      if (offers.length) return offers.map(o => availRow(
+        (o.title || 'Salida') + (o.date ? ' · ' + o.date : '') + (o.time ? ' ' + o.time : ''),
+        o.seatsTotal, o.occupied, svc.categoryId === 'mar-tours' ? 'asientos' : 'lugares',
+        { date: o.date, time: o.time, price: o.price }));
+      if (svc.categoryId === 'eventos' && Number(svc.cap) > 0) {
+        return ['Hoy', 'Mañana'].map(label => availRow(label, svc.cap,
+          byLabel(label).reduce((n, p) => n + Math.max(1, Math.floor(Number(p.booking && p.booking.people) || 1)), 0),
+          'lugares'));
+      }
+      return [];
+    }
+    if (svc.categoryId === 'mesas-clubes') {
+      const plan = tablePlanFor(svc, []);
+      if (!plan.enabled) return [];
+      return ['Hoy', 'Mañana'].map(label => {
+        const occupiedIds = new Set(byLabel(label).map(p => p.booking && p.booking.tableId).filter(Boolean));
+        return availRow(label, plan.tables.length, occupiedIds.size || byLabel(label).length, 'mesas');
+      });
+    }
+    if (svc.categoryId === 'playa-day-pass') {
+      const cam = camastroUnitsFor(svc, []);
+      if (cam.eligible && cam.units.length) {
+        return ['Hoy', 'Mañana'].flatMap(label => CAMASTRO_TYPES.map(type => {
+          const units = cam.units.filter(u => u.type === type);
+          if (!units.length) return null;
+          const occupiedIds = new Set(byLabel(label).map(p => p.booking && p.booking.unitId).filter(Boolean));
+          return availRow(label + ' · ' + type, units.length,
+            units.filter(u => occupiedIds.has(u.id)).length, 'camastros');
+        }).filter(Boolean));
+      }
+      if (Number(svc.cap) > 0) {
+        return ['Hoy', 'Mañana'].map(label => availRow(label, svc.cap,
+          byLabel(label).reduce((n, p) => n + Math.max(1, Math.floor(Number(p.booking && p.booking.camastros) || 1)), 0),
+          'lugares'));
+      }
+      return [];
+    }
+    if (svc.categoryId === 'estancias-villa') {
+      const rooms = Math.floor(Number(svc.cap) || 0);
+      if (!rooms) return [];
+      return ['Hoy', 'Mañana'].map(label => availRow(label, rooms, byLabel(label).length, 'unidades'));
+    }
+    return [];
+  }
+  // Reseña solo de quien vivió el servicio: pase usado por escaneo QR,
+  // del propio explorador, una por folio, en toda categoría de
+  // servicios (HYPE TAXI conserva su reseña al completar viaje).
   function normalizeReviews(list) {
     const seen = new Set();
     return (Array.isArray(list) ? list : []).filter(r => r && r.folio
@@ -952,7 +1022,7 @@
         createdAt: String(r.createdAt || '') }));
   }
   function canReviewPass(pass, explorerId) {
-    return !!pass && pass.categoryId === 'mar-tours' && pass.status === 'Usado'
+    return !!pass && REVIEW_CATEGORIES.includes(pass.categoryId) && pass.status === 'Usado'
       && pass.decisionStatus !== 'pendiente' && pass.decisionStatus !== 'rechazada'
       && (!explorerId || pass.explorerId === explorerId || pass.explorerUid === explorerId);
   }
@@ -960,7 +1030,7 @@
     if (!account) return { ok: false, error: 'Crea tu cuenta para reseñar' };
     ensureAccountShape(account);
     if (!canReviewPass(pass, account.id))
-      return { ok: false, error: 'Solo puedes reseñar tras abordar: tu pase debe estar marcado usado por escaneo QR.' };
+      return { ok: false, error: 'Solo puedes reseñar tras vivir el servicio: tu pase debe estar marcado usado por escaneo QR.' };
     if (account.reviews.some(r => r.folio === pass.folio))
       return { ok: false, error: 'Ya reseñaste este pase.' };
     const stars = Math.round(Number(input && input.stars) || 0);
@@ -1268,7 +1338,7 @@
           schedule: scheduleText(svc),
           cover: (svc.media && svc.media[0]) || null,
           menuItems: ['mesas-clubes','playa-day-pass'].includes(svc.categoryId) ? publicMenuItems(account) : [],
-          availability: svc.categoryId === 'mar-tours' ? availabilityByDate(svc, allPasses) : [],
+          availability: availabilityForCategory(svc, allPasses),
           reviews: allReviews.filter(r => r.serviceId === svc.id),
           reviewSummary: reviewSummary(allReviews, svc.id),
           legacy: false
@@ -1311,7 +1381,8 @@
           inclusions: normalizeInclusions(a.inclusions),
           cancellationPolicy: String(a.cancellationPolicy || '').trim().slice(0, 500),
           seatOffers: [], availability: [],
-          reviews: [], reviewSummary: reviewSummary([], ''),
+          reviews: allReviews.filter(r => r.ownerId === account.id && r.categoryId === line.categoryId),
+          reviewSummary: reviewSummary(allReviews.filter(r => r.ownerId === account.id && r.categoryId === line.categoryId), ''),
           legacy: true
         });
       }
@@ -2366,7 +2437,7 @@
     updateService,
     normalizeActivities, normalizeSeatOffers, seatOfferAvailability, reserveSeats,
     addServiceActivity, addSeatOffer, collaboratorAccountStatus, SERVICE_MODULES, serviceModuleFor,
-    normalizeInclusions, availabilityByDate, normalizeReviews, canReviewPass, createReview, reviewSummary,
+    normalizeInclusions, availabilityByDate, availabilityForCategory, REVIEW_CATEGORIES, normalizeReviews, canReviewPass, createReview, reviewSummary,
     setServicePaused,
     removeService,
     adminReviewService,

@@ -100,7 +100,7 @@ test('nube y reglas: reseña bajo el aliado, lectura solo línea ACTIVE', () => 
   assert.equal(catalog[0]._publicReviews.length, 1);
   const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
   assert.match(rules, /match \/reviews\/\{folio\}/);
-  assert.match(rules, /lineActive\(uid, 'mar-tours'\)/);
+  assert.match(rules, /lineActive\(uid, resource\.data\.categoryId\)/);
   assert.match(rules, /reviewPass\(\)\.status == 'Usado'/);
   assert.match(rules, /allow update: if false;/);
 });

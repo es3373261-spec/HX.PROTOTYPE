@@ -1877,31 +1877,36 @@
       }));
     }
 
-    // Ficha Mar y Tours (flujo BoatBooker): disponibilidad por fecha,
-    // inclusiones, cancelación y reseñas verificadas. Sin datos capturados
-    // se dice «por confirmar» / vacío honesto; nunca se inventa.
+    // Ficha con flujo BoatBooker en todas las categorías (Pedro
+    // 2026-12-30): disponibilidad, inclusiones, cancelación y reseñas
+    // verificadas. Sin datos: «por confirmar» / vacío honesto.
     function boatFichaHtml(card) {
-      if (!card || card.categoryId !== 'mar-tours') return '';
+      if (!card || !H.REVIEW_CATEGORIES.includes(card.categoryId)) return '';
       const passes = (state.partnerRegistry || []).flatMap(a => a
         ? [...(a.passes || []), ...(a._issuedPasses || [])] : []);
       const availability = card.availability && card.availability.length
-        ? card.availability : H.availabilityByDate(card, passes);
+        ? card.availability : H.availabilityForCategory(card, passes);
       const inclusions = H.normalizeInclusions(card.inclusions);
       const summary = card.reviewSummary || H.reviewSummary(card.reviews || [], card.id);
+      const emptyAvail = { 'mar-tours': 'Sin salidas con asientos publicados todavía.',
+        'mesas-clubes': 'Sin plano de mesas publicado todavía.',
+        'playa-day-pass': 'Sin camastros publicados todavía.',
+        'eventos': 'Sin lugares publicados todavía.',
+        'estancias-villa': 'Sin unidades publicadas todavía.' }[card.categoryId];
       return `<div class="space-y-1.5 pt-1 hx-boat-ficha">
-        <div class="font-bold">Disponibilidad por fecha</div>
+        <div class="font-bold">Disponibilidad</div>
         ${availability.length ? availability.map(o => `<div class="flex items-center justify-between gap-2">
-          <span class="font-semibold">${escHtml(o.title)}${o.date ? ` <span class="lg-muted">· ${escHtml(o.date)}${o.time ? ' ' + escHtml(o.time) : ''}</span>` : ''}
-          <span class="lg-muted block">${o.soldOut ? 'Sin asientos para esta salida' : o.available + ' de ' + o.seatsTotal + ' asientos disponibles'}</span></span>
-          ${o.price ? `<strong>${moneyMXN(o.price)} <span class="lg-muted font-semibold">por asiento</span></strong>` : ''}</div>`).join('')
-        : '<div class="lg-muted">Sin salidas con asientos publicados todavía. La disponibilidad se confirma al reservar.</div>'}
+          <span class="font-semibold">${escHtml(o.label)}
+          <span class="lg-muted block">${o.soldOut ? 'Sin ' + escHtml(o.unitLabel) + ' disponibles' : o.available + ' de ' + o.total + ' ' + escHtml(o.unitLabel) + ' disponibles'}</span></span>
+          ${o.price ? `<strong>${moneyMXN(o.price)} <span class="lg-muted font-semibold">por lugar</span></strong>` : ''}</div>`).join('')
+        : '<div class="lg-muted">' + emptyAvail + ' La disponibilidad se confirma al reservar.</div>'}
         <div class="font-bold pt-1">Qué incluye</div>
-        <div class="lg-muted">${inclusions.length ? inclusions.map(escHtml).join(' · ') : 'Inclusiones por confirmar con el colaborador.'}</div>
+        <div class="lg-muted">${inclusions.length ? inclusions.map(escHtml).join(' \u00b7 ') : 'Inclusiones por confirmar con el colaborador.'}</div>
         <div class="font-bold pt-1">Cancelación</div>
         <div class="lg-muted">${card.cancellationPolicy ? escHtml(card.cancellationPolicy) : 'Política de cancelación por confirmar con el colaborador.'}</div>
-        <div class="font-bold pt-1">Reseñas de quien navegó</div>
+        <div class="font-bold pt-1">Reseñas verificadas</div>
         <div class="lg-muted">${escHtml(summary.label)}</div>
-        ${(card.reviews || []).slice(0, 3).map(r => `<div class="lg-muted">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}${r.text ? ' · ' + escHtml(r.text) : ''}${r.explorerName ? ' — ' + escHtml(r.explorerName) : ''}</div>`).join('')}
+        ${(card.reviews || []).slice(0, 3).map(r => `<div class="lg-muted">${'\u2605'.repeat(r.stars)}${'\u2606'.repeat(5 - r.stars)}${r.text ? ' \u00b7 ' + escHtml(r.text) : ''}${r.explorerName ? ' \u2014 ' + escHtml(r.explorerName) : ''}</div>`).join('')}
       </div>`;
     }
     function svcCardHtml(card, mode) {
@@ -1960,7 +1965,7 @@
             ${card.activities.map(a => `<div class="flex items-center justify-between gap-2"><span class="font-semibold">${escHtml(a.name)}${a.cap ? ` <span class="lg-muted">· hasta ${escHtml(a.cap)}</span>` : ''}</span>${a.price ? `<strong>${moneyMXN(a.price)} <span class="lg-muted font-semibold">${escHtml(a.unit)}</span></strong>` : ''}</div>`).join('')}
           </div>` : ''}
           ${boatFichaHtml(card)}
-          ${card.categoryId !== 'mar-tours' && (card.seatOffers || []).length ? `<div class="space-y-1 pt-1">
+          ${false && (card.seatOffers || []).length ? `<div class="space-y-1 pt-1">
             <div class="font-bold">Asientos por evento</div>
             ${card.seatOffers.map(o => `<div class="flex items-center justify-between gap-2"><span class="font-semibold">${escHtml(o.title)}${o.date ? ` <span class="lg-muted">· ${escHtml(o.date)}${o.time ? ' ' + escHtml(o.time) : ''}</span>` : ''}<span class="lg-muted block">${Math.max(0, o.seatsTotal - o.seatsSold)} de ${o.seatsTotal} asientos disponibles</span></span>${o.price ? `<strong>${moneyMXN(o.price)} <span class="lg-muted font-semibold">por asiento</span></strong>` : ''}</div>`).join('')}
           </div>` : ''}
@@ -2028,8 +2033,8 @@
           if (!accR || !H.canReviewPass(pass, accR.id)) return '';
           const chosen = state.reviewStars[pass.folio] || 0;
           return `<div class="hx-review-box mt-3">
-            <div class="font-bold">¿Cómo fue tu paseo?</div>
-            <div class="lg-muted">Solo quien navegó puede reseñar: tu pase ya fue escaneado al abordar.</div>
+            <div class="font-bold">¿Cómo fue tu experiencia?</div>
+            <div class="lg-muted">Solo quien vivió el servicio puede reseñar: tu pase ya fue escaneado.</div>
             <div class="hx-rating-row" role="group" aria-label="Califica de 1 a 5 estrellas">
               ${[1,2,3,4,5].map(n => `<button type="button" data-review-star="${escHtml(pass.folio)}|${n}" aria-pressed="${chosen === n}" aria-label="${n} estrella(s)" class="hx-rating-btn lg-fab font-bold">${n <= chosen ? '★' : '☆'}</button>`).join('')}
             </div>
@@ -5204,11 +5209,7 @@
               ${state.draftCategory === 'mar-tours' ? `
               <label class="block space-y-1"><span class="font-semibold">${escHtml(draftCfg.capLabel || 'Capacidad')}</span>
                 <input id="draft-cap" value="${escHtml(state.draftFields.cap)}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
-              ${draftBoardingHtml}
-              <label class="block space-y-1"><span class="font-semibold">Qué incluye (separado por comas)</span>
-                <input id="draft-inclusions" value="${escHtml(Array.isArray(state.draftFields.inclusions) ? state.draftFields.inclusions.join(', ') : (state.draftFields.inclusions || ''))}" placeholder="Ej. chaleco, guía, bebidas" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
-              <label class="block space-y-1"><span class="font-semibold">Política de cancelación</span>
-                <input id="draft-cancellation" value="${escHtml(state.draftFields.cancellationPolicy || '')}" placeholder="Ej. Cancelación gratis hasta 3 días antes" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>` : `
+              ${draftBoardingHtml}` : `
               <label class="block space-y-1"><span class="font-semibold">${escHtml(draftCfg.detailLabel || 'Detalle clave')}</span>
                 <input id="draft-detail" value="${escHtml(state.draftFields.detail)}" placeholder="${escHtml(draftCfg.detailPlaceholder || '')}" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
               <div class="grid grid-cols-2 gap-2">
@@ -5224,6 +5225,10 @@
                 <div class="lg-muted">${state.draftFields.lat && state.draftFields.lng ? 'Ubicación marcada en el mapa.' : 'Toca el mapa para marcar dónde está tu servicio.'}</div>
               </div>`}
 
+              <label class="block space-y-1"><span class="font-semibold">Qué incluye (separado por comas)</span>
+                <input id="draft-inclusions" value="${escHtml(Array.isArray(state.draftFields.inclusions) ? state.draftFields.inclusions.join(', ') : (state.draftFields.inclusions || ''))}" placeholder="Ej. cover, mesa, bebidas" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
+              <label class="block space-y-1"><span class="font-semibold">Política de cancelación</span>
+                <input id="draft-cancellation" value="${escHtml(state.draftFields.cancellationPolicy || '')}" placeholder="Ej. Cancelación gratis hasta 3 días antes" class="w-full lg-fab rounded-2xl px-3.5 py-2.5 outline-none font-semibold" autocomplete="off" /></label>
               ${H.TABLE_ZONES[state.draftType] ? `
               <div class="lg-float-card rounded-2xl p-3 space-y-2.5">
                 <div class="font-bold">Reserva por mesa</div>
@@ -6510,8 +6515,8 @@
               lng: state.draftFields.lng ? Number(state.draftFields.lng) : null,
               boardingPoints: state.draftCategory === 'mar-tours'
                 ? H.migrateBoardingPoints(state.draftBoardingPoints) : [],
-              inclusions: state.draftCategory === 'mar-tours' ? H.normalizeInclusions(state.draftFields.inclusions || '') : [],
-              cancellationPolicy: state.draftCategory === 'mar-tours' ? (state.draftFields.cancellationPolicy || '') : '',
+              inclusions: H.normalizeInclusions(state.draftFields.inclusions || ''),
+              cancellationPolicy: state.draftFields.cancellationPolicy || '',
               media: state.draftMedia.slice(),
               tableBookingEnabled: !!state.draftSpot.tableBookingEnabled,
               tableCounts: { ...state.draftSpot.tableCounts },
@@ -8324,7 +8329,7 @@
         const textEl = document.querySelector('[data-review-text="' + b.dataset.reviewSubmit + '"]');
         const res = H.createReview(accR, passR, { stars: state.reviewStars[b.dataset.reviewSubmit] || 0,
           text: textEl ? textEl.value : '' });
-        state.reviewNotice = res.ok ? 'Reseña publicada. Gracias por navegar con Hype.' : res.error;
+        state.reviewNotice = res.ok ? 'Reseña publicada. Gracias por usar Hype.' : res.error;
         if (res.ok) savePartnerRegistry();
         renderAfterPhone();
       }));
@@ -8406,7 +8411,46 @@
         state.walletPassSeen[pass.folio] = pass.status;
       });
     }
+    let hxRenderRecovering = false;
+    function hxMarkPainted() {
+      const box = document.getElementById('phone-native');
+      const text = box ? String(box.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      if (text.length > 12 && !document.getElementById('hx-boot-splash')) {
+        window.__hxPainted = true;
+        if (window.__hxBootWatchdog) { clearTimeout(window.__hxBootWatchdog); window.__hxBootWatchdog = null; }
+      }
+    }
+    function hxBootNotice(err) {
+      window.__hxBootError = bootErrorText(err);
+      const host = document.getElementById('phone-native');
+      if (host) host.innerHTML = '<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center;z-index:9999">'
+        + '<div style="font-size:24px;letter-spacing:.18em"><strong>HYPE</strong> <span style="font-weight:200">XPERIENCE</span></div>'
+        + '<div style="opacity:.75;font-size:15px">Algo no cargó en este dispositivo. Recarga para intentarlo de nuevo.</div>'
+        + '<div style="opacity:.55;font-size:11px;max-width:320px;word-break:break-word;user-select:all;-webkit-user-select:all">' + escHtml(window.__hxBootError) + '</div>'
+        + '<button type="button" onclick="location.reload()" style="padding:12px 28px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:15px">Recargar</button></div>';
+    }
+    // Todo render pasa por aquí, también los asíncronos de la nube: si uno
+    // truena a mitad (mapa pintado, UI vacía = negro mudo, Pedro
+    // 2026-12-30), se sanea el estado y se reintenta en Explorar; si el
+    // reintento también truena, aviso con el error real. Nunca negro mudo.
     function renderAfterPhone() {
+      try {
+        renderAfterPhoneInner();
+        hxMarkPainted();
+      } catch (err) {
+        if (window.console) console.error('HX render', err);
+        if (hxRenderRecovering) { hxBootNotice(err); return; }
+        hxRenderRecovering = true;
+        try {
+          sanitizeStateForBoot();
+          renderAfterPhoneInner();
+          hxMarkPainted();
+        } catch (err2) {
+          hxBootNotice(err2);
+        } finally { hxRenderRecovering = false; }
+      }
+    }
+    function renderAfterPhoneInner() {
       const labBox = document.getElementById('phone-after');
       const natBox = document.getElementById('phone-native');
       const nativeShell = document.getElementById('native-app-shell');
@@ -8872,7 +8916,7 @@
     }
     try {
       renderPhones();
-      if (window.__hxBootWatchdog) { clearTimeout(window.__hxBootWatchdog); window.__hxBootWatchdog = null; }
+      hxMarkPainted();
     } catch (err) {
       // Nunca pantalla negra muda ni aviso como primera salida: si el
       // primer pintado truena con el estado guardado, se sanea por
@@ -8882,7 +8926,7 @@
       try {
         sanitizeStateForBoot();
         renderPhones();
-        if (window.__hxBootWatchdog) { clearTimeout(window.__hxBootWatchdog); window.__hxBootWatchdog = null; }
+        hxMarkPainted();
       } catch (err2) {
         if (window.console) console.error('HX boot render retry', err2);
         window.__hxBootError = bootErrorText(err2);
