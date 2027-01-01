@@ -1379,12 +1379,19 @@
     // panel con todo lo accionable en un solo lugar. Respeta los
     // interruptores de avisos; el error de guardado siempre queda en
     // Cuenta con Reintentar aunque «Estado de guardado» esté apagado.
+    // Modo Administrador activo (no solo cuenta autorizada): el detalle
+    // técnico y el perfil One By Pro viven en ese modo; en Explorador la
+    // misma cuenta ve la app como explorador (Pedro 2027-01-01).
+    function isAdminModeActive() {
+      return !!(state.cloudIsAdmin
+        && (state.accountViewMode === 'Administrador' || state.screen === 'admin-review'));
+    }
     function hxNotifications(context) {
       const prefs = noticePrefs();
       const items = [];
       const acc = currentAccount();
       if (cloudHasIssue() && (context === 'cuenta' || prefs.guardado)) {
-        items.push({ kind: 'guardado', icon: 'alert', title: 'Estado de guardado',
+        items.push({ id: 'guardado', kind: 'guardado', icon: 'alert', title: 'Estado de guardado',
           text: cloudStatusText() + (state.cloudNotice ? ' ' + state.cloudNotice : ''),
           action: (state.cloudStatus === 'error-guardado' || state.cloudReadStatus === 'error-lectura')
             ? '<button type="button" data-cloud-retry class="hx-notice-btn lg-pill-active">Reintentar</button>' : '' });
@@ -1392,26 +1399,26 @@
       if (acc) {
         const live = F.liveReservation(acc.passes || [], state.myTrips || []);
         if (live && live.kind === 'reserva' && prefs.reservas && state.liveDismissedFolio !== live.pass.folio) {
-          items.push({ kind: 'reserva', icon: 'calendar', title: 'Reserva ' + F.passStatusLabel(live.pass).toLowerCase(),
+          items.push({ id: 'reserva:' + live.pass.folio, kind: 'reserva', icon: 'calendar', title: F.passStatusLabel(live.pass),
             text: live.pass.name + ' · ' + live.pass.folio,
             action: '<button type="button" data-live-open="wallet" class="hx-notice-btn lg-pill-active">Ver pase</button>',
             dismiss: `<button type="button" data-live-dismiss="${escHtml(live.pass.folio)}" class="hx-notice-x lg-fab" aria-label="Ocultar aviso">×</button>` });
         }
         if (live && live.kind === 'viaje' && prefs.viajes) {
-          items.push({ kind: 'viaje', icon: 'taxi', title: F.tripStatusLabel(live.trip.status),
+          items.push({ id: 'viaje:' + live.trip.id, kind: 'viaje', icon: 'taxi', title: F.tripStatusLabel(live.trip.status),
             text: live.trip.serviceType + ' · ' + live.trip.originText + ' → ' + live.trip.destText,
             action: '<button type="button" data-live-open="taxi" class="hx-notice-btn lg-pill-active">Ver viaje</button>' });
         }
         const completed = (Array.isArray(state.myTrips) ? state.myTrips : []).find(t => t && t.status === 'COMPLETADO' && !t.driverRatingByExplorer);
         if (completed && prefs.viajes && !(live && live.kind === 'viaje')) {
-          items.push({ kind: 'viaje', icon: 'taxi', title: 'Viaje completado',
+          items.push({ id: 'viaje-completado:' + completed.id, kind: 'viaje', icon: 'taxi', title: 'Viaje completado',
             text: 'Califica a tu conductor cuando quieras.',
             action: '<button type="button" data-live-open="wallet" class="hx-notice-btn lg-pill-active">Ver pase</button>' });
         }
       }
       if (state.cloudIsAdmin) {
         const pending = window.HypeServices.adminAlerts(state.partnerRegistry, {}).length;
-        if (pending) items.push({ kind: 'admin', icon: 'bell',
+        if (pending) items.push({ id: 'admin-pendientes', kind: 'admin', icon: 'bell',
           title: pending + (pending === 1 ? ' pendiente' : ' pendientes') + ' de One By Pro',
           text: 'Decisiones, evidencia u horarios por rectificar.',
           action: '<button type="button" data-notif-admin class="hx-notice-btn lg-pill-active">Revisar</button>' });
@@ -1427,15 +1434,27 @@
         const clean = String(text || '').trim();
         if (!clean) return;
         const isConfig = /vapid|firebase console/i.test(clean);
-        if (isConfig && !state.cloudIsAdmin) return;
+        // Técnico de configuración: solo en modo Administrador activo.
+        // La cuenta autorizada en modo Explorador ve lenguaje llano.
+        if (isConfig && !isAdminModeActive()) return;
         const dedupeKey = clean.toLowerCase();
         if (seenNotice.has(dedupeKey)) return;
         seenNotice.add(dedupeKey);
-        items.push({ kind: 'estado', icon: 'bell',
+        items.push({ id: 'estado:' + dedupeKey, kind: 'estado', icon: 'bell',
           title: isConfig ? 'Configuración pendiente' : 'Aviso', text: clean,
           dismiss: `<button type="button" data-notif-dismiss="${key}" class="hx-notice-x lg-fab" aria-label="Descartar aviso">×</button>` });
       });
-      return items;
+      // Conteo estable: un aviso, una identidad. El mismo aviso guardado
+      // en dos campos o pintado en dos contextos cuenta una sola vez;
+      // tocar interruptores no crea avisos nuevos (video 2027-01-01).
+      const seenIds = new Set();
+      return items.filter(n => {
+        const key = n.id || (n.kind + ':' + String(n.title || '').trim().toLowerCase()
+          + ':' + String(n.text || '').trim().toLowerCase());
+        if (seenIds.has(key)) return false;
+        seenIds.add(key);
+        return true;
+      });
     }
     function hxBellHtml(context) {
       const count = hxNotifications(context).length;
@@ -1815,6 +1834,8 @@
         state[b.dataset.notifDismiss] = ''; renderAfterPhone();
       }));
       root.querySelectorAll('[data-notif-admin]').forEach(b => b.addEventListener('click', () => {
+        if (!state.cloudIsAdmin) return;
+        setAccountViewMode('Administrador');
         state.notificationsOpen = false; state.adminSection = 'pendientes';
         setScreen('admin-review');
       }));
@@ -2292,7 +2313,7 @@
       // El detalle técnico (VAPID/Firebase Console) es pendiente de
       // configuración de One By Pro: solo admin lo ve. Al explorador
       // se le dice en lenguaje simple que aún no están disponibles.
-      state.notificationNotice = (!res.ok && res.reason === 'falta-vapid' && !state.cloudIsAdmin)
+      state.notificationNotice = (!res.ok && res.reason === 'falta-vapid' && !isAdminModeActive())
         ? 'Las notificaciones fuera de la app aún no están disponibles.'
         : (res.message || (res.ok
           ? 'Notificaciones activadas en este dispositivo.'
@@ -3649,6 +3670,7 @@
               <button id="acc-collab-cta" class="px-4 py-2.5 rounded-full lg-fab font-bold shrink-0">Quiero colaborar</button>
             </div>`}
             ${acc ? '<button id="acc-logout" class="w-full py-3 rounded-full lg-fab font-bold">Cerrar sesión</button>' : ''}
+            <div class="hx-account-bottom-spacer" aria-hidden="true"></div>
           </div>
         `;
 
@@ -3780,7 +3802,7 @@
         const H = window.HypeServices;
         const myAccount = state.partnerRegistry.find(a => a.id === state.session?.accountId);
         const catTitle = (id) => H.SERVICE_CATEGORIES.find(c => c.id === id)?.title || id;
-        const statusChip = (st) => `<span class="hx-status ${st === 'ACTIVE' || st === 'Activo' ? 'is-active' : st === 'PENDING_REVIEW' || st === 'En revisión' ? 'is-review' : ''}">${hxStatusLabel(st)}</span>`;
+        const statusChip = (st) => `<span class="hx-status ${st === 'ACTIVE' || st === 'Activo' ? 'is-active' : st === 'PENDING_REVIEW' || st === 'En revisión' ? 'is-review' : ''}">${H.adminStatusLabel ? H.adminStatusLabel(st) : hxStatusLabel(st).toUpperCase()}</span>`;
         const adminHeader = () => `
           <div class="px-3 pt-3 pb-1 shrink-0 z-30 hx-screen-header">
             <div class="hx-admin-title-row">
@@ -4744,7 +4766,7 @@
                 'Punto de abordaje ' + (i + 1),
                 point.label
                   ? point.label + (point.zone ? ' · ' + point.zone : '')
-                    + (point.lat != null ? ' · ' + point.lat.toFixed(5) + ', ' + point.lng.toFixed(5) : ' · sin pin')
+                    + (point.lat != null ? ' · ' + Number(point.lat).toFixed(5) + ', ' + Number(point.lng).toFixed(5) : ' · sin pin')
                   : 'Falta nombre y pin'
               ]);
               const dataRows = entry.kind === 'service'
@@ -4753,7 +4775,7 @@
                     .map(([k, v]) => [labels[k] || k, k === 'schedule' ? H.lineScheduleText(answers) : v])
                     .concat(boardingRows);
               const req = H.CATEGORY_REQUIREMENTS[entry.categoryId] || { evidence: [] };
-              const gallery = H.mediaList ? H.mediaList(acc, entry.categoryId) : ((acc.media || {})[entry.categoryId] || []);
+              const gallery = (H.mediaList ? H.mediaList(acc, entry.categoryId) : ((acc.media || {})[entry.categoryId] || [])).filter(m => m && typeof m === 'object');
               const evidenceRows = entry.kind === 'line'
                 ? req.evidence.map(([field, label]) => {
                     const fileName = String((entry.line.evidence || {})[field] || '');
@@ -4761,11 +4783,11 @@
                     const fileInfo = (entry.line.evidenceFiles || {})[field] || {};
                     return { label, fileName, src: fileInfo.url || fileInfo.dataUrl || mediaSrc(media) };
                   })
-                : (entry.service.media || []).map((m, i) => ({ label: 'Foto del servicio ' + (i + 1), fileName: m.name || 'Archivo del servicio', src: mediaSrc(m) }));
-              const audit = (acc.audit || []).filter(a => a.categoryId === entry.categoryId && (entry.kind === 'line' || !a.serviceId || a.serviceId === entry.service.id)).slice().reverse();
+                : (entry.service.media || []).filter(m => m && typeof m === 'object').map((m, i) => ({ label: 'Foto del servicio ' + (i + 1), fileName: m.name || 'Archivo del servicio', src: mediaSrc(m) }));
+              const audit = (acc.audit || []).filter(a => a && typeof a === 'object' && a.categoryId === entry.categoryId && (entry.kind === 'line' || !a.serviceId || a.serviceId === entry.service.id)).slice().reverse();
               const timeline = F.adminTimeline(acc, {
-                passes: state.partnerRegistry.flatMap(a => a.passes || []).filter(pass => pass.ownerId === acc.id),
-                trips: [...(state.myTrips || []), ...(state.driverTrips || [])].filter(t => t.driverUid === acc.id || t.explorerUid === acc.id)
+                passes: state.partnerRegistry.flatMap(a => (a && a.passes) || []).filter(pass => pass && typeof pass === 'object' && pass.ownerId === acc.id),
+                trips: [...(state.myTrips || []), ...(state.driverTrips || [])].filter(t => t && typeof t === 'object' && (t.driverUid === acc.id || t.explorerUid === acc.id))
               });
               const commission = H.commissionPctFor(item);
               const checklist = H.adminChecklist(acc, entry);
@@ -4790,7 +4812,7 @@
                 ${state.adminFocus && state.adminFocus.key === entry.key ? `
                   <div class="hx-card">
                     <div class="hx-card-head"><strong>${escHtml(state.adminFocus.name)}</strong><button type="button" id="admin-focus-close" class="hx-icon-btn" aria-label="Cerrar mapa">${ic('close','w-4 h-4')}</button></div>
-                    <div id="admin-focus-map" class="hx-admin-map"><span>${ic('pin','w-6 h-6')}<small>${state.adminFocus.lat.toFixed(5)}, ${state.adminFocus.lng.toFixed(5)}</small></span></div>
+                    <div id="admin-focus-map" class="hx-admin-map"><span>${ic('pin','w-6 h-6')}<small>${Number(state.adminFocus.lat).toFixed(5)}, ${Number(state.adminFocus.lng).toFixed(5)}</small></span></div>
                   </div>` : ''}
                 <div class="hx-detail-grid">
                   <div class="hx-card">
@@ -4798,8 +4820,8 @@
                     <dl class="hx-data-list">${dataRows.length ? dataRows.map(([k,v]) => `<div><dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd></div>`).join('') : '<p class="lg-muted">Sin datos capturados todavía.</p>'}
                       <div><dt>Zona derivada</dt><dd>${escHtml(entry.zone)}</dd></div>
                       <div><dt>${boardingSlots.length ? 'Pines de abordaje' : 'Pin'}</dt><dd>${boardingSlots.length
-                        ? boardingSlots.map((point, i) => (i + 1) + ': ' + (point.lat != null ? point.lat.toFixed(5) + ', ' + point.lng.toFixed(5) : 'sin pin')).join(' · ')
-                        : (entry.lat != null ? entry.lat.toFixed(5) + ', ' + entry.lng.toFixed(5) : 'Sin pin registrado')}</dd></div>
+                        ? boardingSlots.map((point, i) => (i + 1) + ': ' + (point.lat != null ? Number(point.lat).toFixed(5) + ', ' + Number(point.lng).toFixed(5) : 'sin pin')).join(' · ')
+                        : (entry.lat != null ? Number(entry.lat).toFixed(5) + ', ' + Number(entry.lng).toFixed(5) : 'Sin pin registrado')}</dd></div>
                     </dl>
                   </div>
                   <div class="hx-card">
@@ -4856,22 +4878,22 @@
                 </div>
               </div>`;
             };
-            const resumenHtml = `
+            const resumenHtml = () => `
               ${filtersHtml}${kpisHtml}
               ${alerts.length ? `<button type="button" data-admin-go="pendientes" class="hx-alert-banner">${ic('bell','w-4 h-4')}<span><strong>${alerts.length} pendientes</strong><small>Decisiones, evidencia u horarios por rectificar</small></span>${ic('chevRight','w-4 h-4')}</button>` : ''}
               <div class="hx-card"><div class="hx-card-head"><strong>Colaboradores</strong><span>${analytics.collaborators.length} con este filtro</span></div>${tableHtml(analytics.collaborators, true)}</div>
               ${funnelAdminHtml()}
               ${rankingHtml}`;
-            const expedienteHtml = `
+            const expedienteHtml = () => `
               ${filtersHtml}
               <div class="hx-entry-picker" role="tablist" aria-label="Expedientes">${entries.length ? entries.map(e => `
                 <button type="button" data-admin-open="${escHtml(e.key)}" class="${e.key === state.adminSelectedKey ? 'is-active' : ''}">
                   <span><strong>${escHtml(e.account.name)}</strong><small>${escHtml(e.name)} · ${escHtml(e.categoryTitle)}</small></span>${statusChip(e.status)}
                 </button>`).join('') : '<span class="lg-muted">Sin expedientes para este filtro.</span>'}</div>
               ${entryDetailHtml(selected)}`;
-            const operacionHtml = `${filtersHtml}${kpisHtml}<div class="hx-two-col">${chartHtml}${rankingHtml}</div>
+            const operacionHtml = () => `${filtersHtml}${kpisHtml}<div class="hx-two-col">${chartHtml}${rankingHtml}</div>
               <div class="hx-card"><div class="hx-card-head"><strong>Operación por colaborador</strong><span>${periodLabel}</span></div>${tableHtml(analytics.collaborators, false)}</div>`;
-            const corteHtml = `
+            const corteHtml = () => `
               ${filtersHtml}${kpisHtml}
               <div class="hx-two-col">
                 <div class="hx-card"><div class="hx-card-head"><strong>Corte</strong><span>${periodLabel} · ${escHtml(state.adminCategory === 'todas' ? 'Todas las categorías' : (H.SERVICE_CATEGORIES.find(c => c.id === state.adminCategory) || {}).title || '')} · ${escHtml(state.adminZone === 'todas' ? 'Todas las zonas' : state.adminZone)}</span></div>
@@ -4894,13 +4916,14 @@
                 ${chartHtml}
               </div>
               <div class="hx-card"><div class="hx-card-head"><strong>Detalle del corte</strong><span>${analytics.collaborators.length} colaboradores</span></div>${tableHtml(analytics.collaborators, false)}</div>`;
-            const anomalyAlerts = F.adminAnomalies(state.partnerRegistry)
-              .filter(a => !alerts.some(x => x.id === a.id));
-            const allAlerts = F.adminUrgency([...alerts, ...anomalyAlerts], entries);
-            const visibleAlerts = allAlerts.filter(a => state.adminAlertFilter === 'todas'
-              || (state.adminAlertFilter === 'decisiones' && a.kind === 'decision')
-              || (state.adminAlertFilter === 'datos' && a.kind !== 'decision'));
-            const pendientesHtml = `
+            const pendientesHtml = () => {
+              const anomalyAlerts = F.adminAnomalies(state.partnerRegistry)
+                .filter(a => !alerts.some(x => x.id === a.id));
+              const allAlerts = F.adminUrgency([...alerts, ...anomalyAlerts], entries);
+              const visibleAlerts = allAlerts.filter(a => state.adminAlertFilter === 'todas'
+                || (state.adminAlertFilter === 'decisiones' && a.kind === 'decision')
+                || (state.adminAlertFilter === 'datos' && a.kind !== 'decision'));
+              return `
               ${filtersHtml}
               <div class="hx-segment hx-alert-filters" role="group" aria-label="Tipo de pendiente">
                 ${[['todas','Todas'],['decisiones','Decisiones'],['datos','Datos']].map(([v,l]) => `<button type="button" data-admin-alert-filter="${v}" class="${state.adminAlertFilter === v ? 'is-active' : ''}">${l}</button>`).join('')}
@@ -4917,7 +4940,9 @@
                   <button type="button" data-admin-alert-read="${escHtml(a.id)}" class="hx-read-btn">${read ? 'Marcar no leída' : 'Marcar leída'}</button>
                 </article>`;
               }).join('') : '<div class="hx-card"><strong>Sin pendientes</strong><p class="lg-muted">No hay decisiones, evidencia faltante ni horarios ambiguos para este filtro.</p></div>'}</div>`;
-            const sectionHtml = { resumen: resumenHtml, expediente: expedienteHtml, operacion: operacionHtml, corte: corteHtml, pendientes: pendientesHtml }[state.adminSection] || expedienteHtml;
+            };
+            const sectionBuilders = { resumen: resumenHtml, expediente: expedienteHtml, operacion: operacionHtml, corte: corteHtml, pendientes: pendientesHtml };
+            const sectionHtml = (sectionBuilders[state.adminSection] || expedienteHtml)();
             box.innerHTML = `${adminHeader()}
               <div class="flex-1 overflow-y-auto px-3.5 pt-2 pb-28 text-xs hx-content hx-admin-content">
                 ${state.adminNotice ? `<div class="hx-notice" role="status">${escHtml(state.adminNotice)}</div>` : ''}
@@ -4962,7 +4987,7 @@
             if (selected) {
               const acc = selected.account;
               const item = selected.kind === 'line' ? selected.line : selected.service;
-              const gallery = H.mediaList ? H.mediaList(acc, selected.categoryId) : ((acc.media || {})[selected.categoryId] || []);
+              const gallery = (H.mediaList ? H.mediaList(acc, selected.categoryId) : ((acc.media || {})[selected.categoryId] || [])).filter(m => m && typeof m === 'object');
               box.querySelector('[data-admin-map]')?.addEventListener('click', () => {
                 if (selected.lat == null || selected.lng == null) {
                   state.adminFocus = null;
@@ -8501,7 +8526,7 @@
         if (hxRenderRecovering) { hxBootNotice(err); return; }
         hxRenderRecovering = true;
         try {
-          sanitizeStateForBoot();
+          sanitizeStateForBoot(true);
           renderAfterPhoneInner();
           hxMarkPainted();
         } catch (err2) {
@@ -8822,12 +8847,14 @@
           account.profile.allergies = state.profileAllergies.slice();
           needsCloudSave = true;
         }
+        try { window.HypeServices.ensureAccountShape(account); } catch (_) {}
         upsertAccount(account);
         syncIssuedIntoRegistry(user.uid, account._issuedPasses);
         if (isAdmin) {
           const all = await cloud.loadAllAccounts();
           for (const acc of all) {
-            if (acc.id === user.uid) continue;
+            if (!acc || typeof acc !== 'object' || acc.id === user.uid) continue;
+            try { window.HypeServices.ensureAccountShape(acc); } catch (_) { continue; }
             upsertAccount(acc);
             syncIssuedIntoRegistry(acc.id, acc._issuedPasses);
           }
@@ -8955,8 +8982,10 @@
       const line = err && err.stack ? String(err.stack).split('\n').slice(1, 3).join(' ').trim() : '';
       return (name + ': ' + msg + (line ? ' · ' + line : '')).slice(0, 400);
     }
-    function sanitizeStateForBoot() {
-      // Última red: sanea en memoria por pieza y vuelve a Explorar.
+    function sanitizeStateForBoot(keepScreen) {
+      // Última red: sanea en memoria por pieza. Al arrancar vuelve a
+      // Explorar; en un render posterior conserva la pantalla pedida
+      // para no disfrazar un fallo del panel como «ir al mapa».
       // No borra claves locales: sesión y pases válidos se conservan.
       state.partnerRegistry = cleanObjectList(state.partnerRegistry).map(acc => {
         try { return window.HypeServices.ensureAccountShape(acc); } catch (_) { return acc; }
@@ -8965,13 +8994,15 @@
       state.driverTrips = cleanObjectList(state.driverTrips);
       state.driverLocations = cleanObjectList(state.driverLocations);
       if (!isPlainObj(state.session) || typeof state.session.accountId !== 'string') state.session = null;
-      state.screen = 'home';
-      state.walletOpen = false;
-      state.hxDrawerOpen = false;
-      state.quickTaxiSheet = false;
+      if (!keepScreen) {
+        state.screen = 'home';
+        state.walletOpen = false;
+        state.hxDrawerOpen = false;
+        state.quickTaxiSheet = false;
+        state.exploreFace = 'map';
+      }
       state.notificationsOpen = false;
       state.modeMenuOpen = false;
-      state.exploreFace = 'map';
     }
     try {
       renderPhones();

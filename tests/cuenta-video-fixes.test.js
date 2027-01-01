@@ -36,8 +36,8 @@ test('5. VAPID fuera de la vista del explorador y sin duplicar', () => {
   const fn = app.slice(app.indexOf('function hxNotifications(context)'),
     app.indexOf('function hxBellHtml'));
   assert.match(fn, /const isConfig = \/vapid\|firebase console\/i\.test\(clean\);/);
-  assert.match(fn, /if \(isConfig && !state\.cloudIsAdmin\) return;/);
-  assert.match(app, /res\.reason === 'falta-vapid' && !state\.cloudIsAdmin/);
+  assert.match(fn, /if \(isConfig && !isAdminModeActive\(\)\) return;/);
+  assert.match(app, /res\.reason === 'falta-vapid' && !isAdminModeActive\(\)/);
   assert.match(app, /Las notificaciones fuera de la app aún no están disponibles\./);
   // En Cuenta el aviso vive solo en la campana, no también en Preferencias.
   assert.match(app, /\$\{compact && state\.notificationNotice \?/);

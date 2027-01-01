@@ -61,8 +61,12 @@ class El {
   closest() { return null; }
   appendChild(child) { this.children.push(child); return child; }
   insertAdjacentHTML(position, html) {
+    // Como en el DOM real, los elementos ya creados (con sus listeners)
+    // sobreviven a insertar HTML vecino; solo innerHTML los reemplaza.
+    // Limpiar la caché aquí recreaba botones sin listeners y un clic de
+    // prueba no ejecutaba nada (hueco que dejó pasar el panel admin
+    // inalcanzable del video 2027-01-01).
     this._html = position === 'afterbegin' ? String(html) + this._html : this._html + String(html);
-    this._found.clear();
   }
   remove() {}
   contains() { return false; }
@@ -150,7 +154,7 @@ function bootApp(search, seed, opts) {
   };
   if (opts && opts.cloudAdmin !== undefined) {
     const adminAccount = { id: 'admin-uid', name: 'Pedro Admin', email: 'admin@example.com', whatsapp: '',
-      lines: {}, services: [], passes: [], staff: [], menuItems: [], favorites: [],
+      lines: {}, services: [], passes: (opts && opts.adminPasses) || [], staff: [], menuItems: [], favorites: [],
       media: {}, audit: [], profile: { photo: '', birthday: '', phone: '', allergies: [] },
       _existsInCloud: true, _issuedPasses: [] };
     sandbox.HX_CLOUD_ENABLED = true;
@@ -167,7 +171,9 @@ function bootApp(search, seed, opts) {
         subscribeMyPasses: () => () => {},
         subscribeIssuedPasses: () => () => {},
         loadAccount: async () => JSON.parse(JSON.stringify(adminAccount)),
-        loadAllAccounts: async () => [],
+        loadAllAccounts: async () => JSON.parse(JSON.stringify((opts && opts.accounts) || [])),
+        registerPushDevice: async () => ({ ok: false, reason: 'falta-vapid',
+          message: 'Falta configurar la clave pública VAPID Web Push en Firebase Console; todavía no se puede registrar este dispositivo.' }),
         loadMyStaffMemberships: async () => [],
         loadFleetAssignment: async () => null,
         onAuth(cb) { cb({ uid: 'admin-uid', email: 'admin@example.com', emailVerified: true }, !!opts.cloudAdmin); }
@@ -370,4 +376,160 @@ test('usuario no admin nunca ve Administrador aunque el modo guardado lo diga', 
   assert.doesNotMatch(html, /Administrador One By Pro|data-profile-mode="admin"/,
     'sin perfil ni opción Administrador para no admin');
   assert.match(html, /Favoritos/, 'Cuenta de explorador intacta');
+});
+
+// Video de Pedro 2027-01-01 02:37: en Cuenta Administrador, «Abrir panel
+// One By Pro» y Pendientes/Resumen/Expediente/Operación/Corte llevaban a
+// Explorar/mapa, igual «Revisar» de notificaciones. Con registro realista
+// y piezas heredadas incompletas (cuenta sin perfil, pases/auditoría con
+// nulos, coordenadas texto, viaje con fecha inválida) cada botón debe
+// pintar su sección del panel, nunca caer al mapa en silencio.
+test('panel admin: cada acceso de Cuenta pinta su sección con datos heredados incompletos', async () => {
+  const messy = [
+    { id: 'colab-1', name: 'Enrique Iglesias', email: 'enrique@example.com', whatsapp: '7441234567',
+      lines: { 'mesas-clubes': { categoryId: 'mesas-clubes', status: 'PENDING_REVIEW',
+        answers: { businessName: 'Milk Shake', zone: 'Tradicional', scheduleFrom: '12:00', scheduleTo: '12:00' },
+        evidence: {}, evidenceFiles: {} } },
+      services: [{ id: 'svc-1', categoryId: 'mesas-clubes', name: 'Milk Shake', type: 'Restaurante',
+        status: 'PENDING_REVIEW', price: 0, zone: 'Tradicional', media: [null] }],
+      passes: [null, { folio: 'HX-1', ownerId: 'colab-1', categoryId: 'mesas-clubes', name: 'Milk Shake',
+        status: 'Activo', decisionStatus: 'pendiente', createdAt: '2027-01-01T00:00:00' }],
+      media: { 'mesas-clubes': [null, { name: 'foto.jpg' }] }, audit: [null, { categoryId: 'mesas-clubes', decision: 'correction', at: '2026-12-30T10:00:00' }] },
+    { id: 'colab-2', name: 'Reservas Arizmendi', email: '', whatsapp: '',
+      lines: { 'mar-tours': { categoryId: 'mar-tours', status: 'PENDING_REVIEW',
+        answers: { serviceName: 'SEA WOLF', zone: 'Diamante', pinLat: '16.85', pinLng: '-99.9',
+          boardingPoints: [{ label: 'Puerto Marqués', zone: 'Diamante', lat: '16.85', lng: '-99.9' }, { label: '', lat: null, lng: null }] },
+        evidence: { matricula: 'matricula.pdf' }, evidenceFiles: {} } },
+      services: [], passes: [], media: {}, audit: [] }
+  ];
+  const { byId } = bootApp('?native=1', {
+    hx_offline_snapshot_v1: JSON.stringify({ myTrips: [
+      { id: 't-malo', status: 'COMPLETADO', driverUid: 'colab-1', createdAt: 'no-es-fecha', originText: 'A', destText: 'B' }
+    ], driverTrips: [] })
+  }, { cloudAdmin: true, accounts: messy });
+  await new Promise(r => setImmediate(r));
+  const box = byId.get('phone-native');
+  const uiLayer = () => box.querySelector('#home-ui-layer');
+  const html = () => box.innerHTML + (uiLayer() ? uiLayer().innerHTML : '');
+  const goAccountAdmin = () => {
+    const avatar = (uiLayer() ? uiLayer().querySelectorAll('[data-hx-profile]') : box.querySelectorAll('[data-hx-profile]'))[0];
+    assert.ok(avatar, 'avatar para entrar a Cuenta');
+    avatar.click();
+    if (!/Administrador One By Pro/.test(html())) {
+      box.querySelectorAll('[data-hx-mode-switch]')[0].click();
+      box.querySelectorAll('[data-profile-mode]').find(b => b.dataset.profileMode === 'admin').click();
+    }
+    assert.match(html(), /Administrador One By Pro/, 'perfil admin en Cuenta');
+  };
+  goAccountAdmin();
+  const anchors = {
+    pendientes: /Tipo de pendiente|hx-alert-list/,
+    resumen: /Ranking|Colaboradores/,
+    expediente: /hx-entry-picker|Checklist del expediente/,
+    operacion: /Operación por colaborador/,
+    corte: /Detalle del corte|admin-export-csv/
+  };
+  for (const [section, anchor] of Object.entries(anchors)) {
+    const btn = box.querySelectorAll('[data-admin-profile-go]').find(b => b.dataset.adminProfileGo === section);
+    assert.ok(btn, 'acceso ' + section + ' en Cuenta admin');
+    btn.click();
+    assert.match(html(), anchor, 'sección ' + section + ' pinta en el panel');
+    assert.match(html(), new RegExp('data-hx-nav="admin:' + section + '"'), 'barra admin presente en ' + section);
+    assert.doesNotMatch(html(), /aura-search-input/, 'no cae a Explorar al abrir ' + section);
+    assert.doesNotMatch(html(), /Algo no cargó/, 'sin aviso de error en ' + section);
+    goAccountAdmin();
+  }
+  // Expediente completo alcanzable: contacto, evidencia, historial,
+  // comisión editable y decisión con estado en español.
+  goAccountAdmin();
+  box.querySelectorAll('[data-admin-profile-go]').find(b => b.dataset.adminProfileGo === 'expediente').click();
+  for (const label of ['Llamar', 'WhatsApp', 'Correo', 'Mapa', 'Evidencia', 'Historial',
+    'Checklist del expediente', 'Comisión y decisión', 'Aceptar y publicar', 'Declinar']) {
+    assert.match(html(), new RegExp(label), 'expediente muestra ' + label);
+  }
+  assert.match(html(), /EN REVISIÓN|ACTIVO/, 'estado en español en expediente');
+  assert.match(html(), /id="admin-search"/, 'buscador admin presente sobre el panel');
+  // Fila/alerta abre su expediente.
+  goAccountAdmin();
+  box.querySelectorAll('[data-admin-profile-go]').find(b => b.dataset.adminProfileGo === 'pendientes').click();
+  const alertBtn = box.querySelectorAll('[data-admin-open]')[0];
+  assert.ok(alertBtn, 'alerta tocable en Pendientes');
+  alertBtn.click();
+  assert.match(html(), /hx-entry-picker|Checklist del expediente/, 'alerta abre el expediente');
+  assert.doesNotMatch(html(), /aura-search-input/, 'alerta no cae a Explorar');
+  // «Revisar» del aviso de pendientes abre Pendientes del panel.
+  goAccountAdmin();
+  const bell = box.querySelectorAll('[data-hx-bell]')[0];
+  assert.ok(bell, 'campana en Cuenta admin');
+  bell.click();
+  const revisar = box.querySelectorAll('[data-notif-admin]')[0];
+  assert.ok(revisar, 'botón Revisar en notificaciones');
+  revisar.click();
+  assert.match(html(), anchors.pendientes, 'Revisar abre Pendientes del panel');
+  assert.doesNotMatch(html(), /aura-search-input/, 'Revisar no cae a Explorar');
+});
+
+// Mismo video: conteo de campana 1→2→3 al tocar interruptores, aviso
+// técnico VAPID visible en modo Explorador y título duplicado
+// «Reserva reserva pendiente de aceptación».
+test('campana: conteo estable y único, sin VAPID en Explorador, título sin duplicar', async () => {
+  const accounts = [{ id: 'colab-1', name: 'Enrique Iglesias', email: 'e@example.com', whatsapp: '',
+    lines: { 'mesas-clubes': { categoryId: 'mesas-clubes', status: 'PENDING_REVIEW',
+      answers: { businessName: 'Milk Shake', zone: 'Tradicional' }, evidence: {}, evidenceFiles: {} } },
+    services: [], passes: [], media: {}, audit: [],
+    profile: { photo: '', birthday: '', phone: '', allergies: [] } }];
+  const adminPasses = [{ id: 'p1', folio: 'HX-VRAQ49', ownerId: 'colab-1', categoryId: 'mesas-clubes',
+    name: 'Milk Shake', status: 'Activo', decisionStatus: 'pendiente', createdAt: '2027-01-01T00:00:00' }];
+  const { byId } = bootApp('?native=1', {}, { cloudAdmin: true, accounts, adminPasses });
+  await new Promise(r => setImmediate(r));
+  const box = byId.get('phone-native');
+  const uiLayer = () => box.querySelector('#home-ui-layer');
+  const html = () => box.innerHTML + (uiLayer() ? uiLayer().innerHTML : '');
+  const bellCount = () => {
+    const m = html().match(/Notificaciones, (\d+) aviso/);
+    return m ? Number(m[1]) : 0;
+  };
+  // Activar notificaciones en modo Explorador: mensaje llano, sin VAPID.
+  uiLayer().querySelectorAll('[data-hx-profile]')[0].click();
+  assert.match(html(), /Favoritos/, 'modo Explorador');
+  box.querySelectorAll('[data-enable-notifications]')[0].click();
+  await new Promise(r => setImmediate(r));
+  assert.doesNotMatch(html(), /VAPID|Firebase Console/, 'sin detalle técnico en Explorador');
+  // Campana: reserva + pendientes admin = 2, título sin duplicar.
+  const before = bellCount();
+  box.querySelectorAll('[data-hx-bell]')[0].click();
+  assert.match(html(), /Reserva pendiente de aceptación/, 'título correcto');
+  assert.doesNotMatch(html(), /Reserva reserva/, 'sin título duplicado');
+  assert.doesNotMatch(html(), /VAPID/, 'panel sin VAPID en Explorador');
+  const rows = (html().match(/hx-notif-row/g) || []).length;
+  assert.equal(before, rows, 'conteo = avisos visibles');
+  box.querySelectorAll('[data-notif-close]')[0].click();
+  // Tocar interruptores ida y vuelta no crea avisos: mismo conteo.
+  for (const key of ['reservas', 'viajes', 'guardado']) {
+    const sw = () => box.querySelectorAll('[data-notice-pref]').find(b => b.dataset.noticePref === key);
+    sw().click(); sw().click();
+    assert.equal(bellCount(), before, 'interruptor ' + key + ' ida y vuelta no cambia el conteo');
+  }
+  // En modo Administrador el detalle técnico sí se muestra una vez.
+  box.querySelectorAll('[data-hx-mode-switch]')[0].click();
+  box.querySelectorAll('[data-profile-mode]').find(b => b.dataset.profileMode === 'admin').click();
+  box.querySelectorAll('[data-enable-notifications]')[0].click();
+  await new Promise(r => setImmediate(r));
+  box.querySelectorAll('[data-hx-bell]')[0].click();
+  assert.equal((html().match(/VAPID/g) || []).length, 1, 'VAPID una sola vez en modo Administrador');
+});
+
+// Mismo video: la barra inferior tapaba «Cerrar sesión» en Cuenta.
+test('Cuenta: espacio inferior real para que Cerrar sesión no quede bajo la barra', async () => {
+  const { byId } = bootApp('?native=1', {}, { cloudAdmin: true });
+  await new Promise(r => setImmediate(r));
+  const box = byId.get('phone-native');
+  box.querySelector('#home-ui-layer').querySelectorAll('[data-hx-profile]')[0].click();
+  assert.match(box.innerHTML, /id="acc-logout"[\s\S]*hx-account-bottom-spacer/,
+    'espaciador inferior después de Cerrar sesión');
+  const css = fs.readFileSync(path.join(PUB, 'styles.css'), 'utf8');
+  assert.match(css, /\.hx-account-bottom-spacer\s*\{[^}]*height:\s*calc\(1[2-9]\dpx/,
+    'espaciador con altura mayor que la barra flotante');
+  assert.match(css, /\.hx-account-screen\s*\{[^}]*min-height:\s*0/,
+    'contenedor de Cuenta puede encoger y desplazar hasta el final');
 });

@@ -547,12 +547,19 @@
       add(pass.decisionAt, pass.decisionStatus === 'rechazada' ? 'Reserva rechazada' : 'Reserva aceptada', pass.folio);
       add(pass.usedAt, 'Pase usado', pass.folio);
     }
+    // Fecha heredada inválida (texto, objeto de Firestore) nunca truena
+    // el expediente: ese evento simplemente no entra al historial.
+    const isoOrEmpty = (v) => {
+      if (!v) return '';
+      const d = new Date(v);
+      return Number.isFinite(d.getTime()) ? d.toISOString() : '';
+    };
     for (const trip of Array.isArray(o.trips) ? o.trips : []) {
       if (!trip || typeof trip !== 'object') continue;
-      add(trip.createdAt ? new Date(trip.createdAt).toISOString() : '', 'Viaje solicitado', trip.originText + ' → ' + trip.destText);
-      add(trip.acceptedAt ? new Date(trip.acceptedAt).toISOString() : '', 'Viaje aceptado', trip.serviceType);
-      add(trip.completedAt ? new Date(trip.completedAt).toISOString() : '', 'Viaje completado', trip.serviceType);
-      add(trip.noShowAt ? new Date(trip.noShowAt).toISOString() : '', 'Explorador no se presentó', trip.serviceType);
+      add(isoOrEmpty(trip.createdAt), 'Viaje solicitado', trip.originText + ' → ' + trip.destText);
+      add(isoOrEmpty(trip.acceptedAt), 'Viaje aceptado', trip.serviceType);
+      add(isoOrEmpty(trip.completedAt), 'Viaje completado', trip.serviceType);
+      add(isoOrEmpty(trip.noShowAt), 'Explorador no se presentó', trip.serviceType);
     }
     return events.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }

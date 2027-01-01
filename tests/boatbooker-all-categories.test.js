@@ -71,7 +71,7 @@ test('pantalla negra: watchdog exige pintado real y splash fijo sin CSS', () => 
 
 test('pantalla negra: todo render protegido, recuperación y aviso', () => {
   assert.match(appSrc, /function renderAfterPhone\(\) \{[\s\S]*?renderAfterPhoneInner\(\);[\s\S]*?hxMarkPainted\(\);/);
-  assert.match(appSrc, /sanitizeStateForBoot\(\);\s*\n\s*renderAfterPhoneInner\(\);/);
+  assert.match(appSrc, /sanitizeStateForBoot\(true\);\s*\n\s*renderAfterPhoneInner\(\);/, 'sanea conservando la pantalla pedida, sin caer en silencio a Explorar');
   assert.match(appSrc, /function hxBootNotice\(err\)/);
   assert.match(appSrc, /Algo no cargó en este dispositivo/);
 });

@@ -1965,3 +1965,10 @@ html[data-theme="light"] .hx-switch.is-on .hx-switch-knob { background: #f4f4f6;
 
 /* Perfil Administrador One By Pro en Cuenta (Pedro 2027-01-01) */
 .hx-admin-profile-count { font-size: 28px; line-height: 1; min-width: 44px; text-align: center; }
+
+/* Video 2027-01-01: la barra flotante tapaba «Cerrar sesión». El
+   contenedor puede encoger (min-height 0) y un espaciador real tras el
+   último botón deja verlo y tocarlo completo en ambos modos. */
+.hx-account-screen { min-height: 0; }
+.hx-account-bottom-spacer { height: calc(132px + env(safe-area-inset-bottom, 0px)); flex: none; }
+.hx-decision-btn.is-neutral { min-height: 48px; }

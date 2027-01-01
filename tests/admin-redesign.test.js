@@ -151,9 +151,19 @@ test('rediseño: aceptar y declinar comparten diseño, solo cambia verde/rojo', 
   assert.match(app, /Pedir corrección devuelve el expediente a borrador/);
 });
 
+test('admin buscador: colaborador, negocio, categoría, zona, correo y teléfono', () => {
+  const registry = registryFixture();
+  for (const query of ['Ana', 'Lancha Uno', 'Mar y Tours', 'Tradicional', 'ana@example.com', '7440000000']) {
+    const found = H.adminAnalytics(registry, { period: 'mes', query }, new Date('2026-12-17T12:00:00'));
+    assert.equal(found.collaborators.length, 1, 'busca por ' + query);
+  }
+  const none = H.adminAnalytics(registry, { period: 'mes', query: 'no-existe-xyz' }, new Date('2026-12-17T12:00:00'));
+  assert.equal(none.collaborators.length, 0, 'sin resultados honestos');
+});
+
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20270101a/);
-  assert.match(index, /app\.js\?v=20270101a/);
+  assert.match(index, /styles\.css\?v=20270101b/);
+  assert.match(index, /app\.js\?v=20270101b/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
 });
