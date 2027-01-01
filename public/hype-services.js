@@ -2290,6 +2290,53 @@
     }
     return { totals, rows: collaboratorRows, collaborators: collaboratorRows, ranking: collaboratorRows, entries: collaboratorRows.flatMap(row => row.entries), passes, series: buckets };
   }
+
+  // Videos Pedro 2027-01-01: notificaciones sin duplicados, agrupadas
+  // por colaborador y en lenguaje claro (qué falta + qué hacer).
+  function adminAlertPlain(alert) {
+    const t = String((alert && alert.title) || '').toLowerCase();
+    if (/fuera del trato/.test(t)) return 'Línea activa de colaborador fuera del trato · Pausarla desde Expediente';
+    if (/decisión pendiente|decision pendiente/.test(t)) return 'Línea en revisión esperando tu decisión · Revisar expediente';
+    if (/fotos 0\/12|fotos faltantes|sin fotos/.test(t)) return 'Faltan fotos del lugar · Pedir corrección';
+    if (/evidencia no visible/.test(t)) return 'Evidencia registrada sin vista previa en la nube · Pedirla de nuevo';
+    if (/evidencia faltante/.test(t)) return 'Falta evidencia para verificar · Pedir corrección';
+    if (/horario por confirmar/.test(t)) return 'Horario sin confirmar (apertura igual a cierre) · Pedir corrección';
+    if (/precio/.test(t)) return 'Sin precio válido a reportar · Pedir precio';
+    if (/abordaje/.test(t)) return 'Puntos de abordaje incompletos · Pedir corrección';
+    return 'Revisar expediente';
+  }
+  function dedupeAdminAlerts(alerts) {
+    const byKey = new Map();
+    for (const a of alerts || []) {
+      if (!a || typeof a !== 'object') continue;
+      const title = String(a.title || '').trim().toLowerCase();
+      const key = (a.accountId || '') + '|' + title;
+      const plain = a.plain || adminAlertPlain(a);
+      if (!byKey.has(key)) {
+        byKey.set(key, { ...a, plain, accountName: a.accountName || String(a.title || '').split(' · ')[0] });
+      } else {
+        const prev = byKey.get(key);
+        if (a.detail && prev.detail && !prev.detail.includes(a.detail)) prev.detail = prev.detail + ' ' + a.detail;
+      }
+    }
+    return [...byKey.values()];
+  }
+  function adminAlertGroups(alerts) {
+    const groups = new Map();
+    for (const a of dedupeAdminAlerts(alerts)) {
+      const id = a.accountId || a.accountName || 'sin-cuenta';
+      if (!groups.has(id)) groups.set(id, { accountId: a.accountId || '', accountName: a.accountName || 'Colaborador', alerts: [] });
+      groups.get(id).alerts.push(a);
+    }
+    return [...groups.values()].map(g => {
+      const sorted = g.alerts.slice().sort((x, y) => (y.urgencyScore || 0) - (x.urgencyScore || 0));
+      const top = sorted[0] || {};
+      return { ...g, alerts: sorted,
+        urgencyScore: top.urgencyScore || 0,
+        summary: sorted.length + (sorted.length === 1 ? ' pendiente: ' : ' pendientes: ')
+          + sorted.map(a => a.plain.split(' · ')[0].toLowerCase()).join('; ') };
+    }).sort((a, b) => b.urgencyScore - a.urgencyScore || String(a.accountName).localeCompare(String(b.accountName)));
+  }
   function adminAlerts(registry, filters) {
     const f = filters || {};
     const alerts = [];
@@ -2302,7 +2349,7 @@
         if (f.zone && f.zone !== 'todas' && entry.zone !== f.zone && entry.zone !== 'Todo Acapulco') continue;
         if (entry.status === VERIFICATION_STATUS.PENDING_REVIEW) {
           alerts.push({ id: 'decision:' + entry.key, kind: 'decision', entryKey: entry.key,
-            accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+            accountId: acc.id, accountName: acc.name, categoryId: entry.categoryId, zone: entry.zone,
             title: acc.name + ' · decisión pendiente',
             detail: entry.name + ' · ' + entry.categoryTitle + ' está EN REVISIÓN.' });
         }
@@ -2311,27 +2358,27 @@
           const missing = (req ? req.evidence : []).filter(([field]) => !String(entry.line.evidence[field] || '').trim());
           if (missing.length && entry.status !== VERIFICATION_STATUS.DRAFT) {
             alerts.push({ id: 'evidence:' + entry.key, kind: 'datos', entryKey: entry.key,
-              accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+              accountId: acc.id, accountName: acc.name, categoryId: entry.categoryId, zone: entry.zone,
               title: entry.name + ' · evidencia faltante',
               detail: 'Falta: ' + missing.map(([, label]) => label).join(', ') + '.' });
           }
           const mediaCount = (acc.media[entry.categoryId] || []).length;
           if (mediaCount === 0 && entry.status !== VERIFICATION_STATUS.DRAFT) {
             alerts.push({ id: 'photos:' + entry.key, kind: 'datos', entryKey: entry.key,
-              accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+              accountId: acc.id, accountName: acc.name, categoryId: entry.categoryId, zone: entry.zone,
               title: entry.name + ' · fotos 0/12',
               detail: 'Todavía no hay fotos en la galería de ' + entry.categoryTitle + '.' });
           }
           const la = entry.line.answers || {};
           if (scheduleAmbiguous(la.scheduleFrom, la.scheduleTo, la.schedule24Confirmed) || /por confirmar/i.test(lineScheduleText(la))) {
             alerts.push({ id: 'schedule:' + entry.key, kind: 'datos', entryKey: entry.key,
-              accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+              accountId: acc.id, accountName: acc.name, categoryId: entry.categoryId, zone: entry.zone,
               title: entry.name + ' · horario por confirmar',
               detail: 'Apertura igual a cierre sin confirmar: puede ser 24 horas o un error de captura.' });
           }
         } else if (entry.service && scheduleAmbiguous(entry.service.from, entry.service.to, entry.service.open24)) {
           alerts.push({ id: 'schedule:' + entry.key, kind: 'datos', entryKey: entry.key,
-            accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+            accountId: acc.id, accountName: acc.name, categoryId: entry.categoryId, zone: entry.zone,
             title: entry.name + ' · horario por confirmar',
             detail: 'Apertura igual a cierre sin confirmar: puede ser 24 horas o un error de captura.' });
         }
@@ -2347,14 +2394,14 @@
         if (f.zone && f.zone !== 'todas' && entry.zone !== f.zone && entry.zone !== 'Todo Acapulco') continue;
         if (entry.kind === 'service' && entry.service && !(Number(entry.service.price) > 0)) {
           alerts.push({ id: 'zero-price:' + entry.key, kind: 'anomalia', entryKey: entry.key,
-            accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+            accountId: acc.id, accountName: acc.name, categoryId: entry.categoryId, zone: entry.zone,
             title: entry.name + ' · precio cero o faltante',
             detail: 'El precio a reportar debe ser mayor a $0 MXN.' });
         }
         if (entry.kind === 'service' && entry.service && !(entry.service.media || []).length
             && !((acc.media || {})[entry.categoryId] || []).length && entry.status !== VERIFICATION_STATUS.DRAFT) {
           alerts.push({ id: 'service-photos:' + entry.key, kind: 'anomalia', entryKey: entry.key,
-            accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+            accountId: acc.id, accountName: acc.name, categoryId: entry.categoryId, zone: entry.zone,
             title: entry.name + ' · fotos faltantes',
             detail: 'No hay fotos del servicio ni de la galería.' });
         }
@@ -2364,14 +2411,27 @@
             .filter(([field, fileName]) => fileName && !(files[field] && (files[field].url || files[field].dataUrl)));
           if (hidden.length && entry.status !== VERIFICATION_STATUS.DRAFT) {
             alerts.push({ id: 'evidence-hidden:' + entry.key, kind: 'anomalia', entryKey: entry.key,
-              accountId: acc.id, categoryId: entry.categoryId, zone: entry.zone,
+              accountId: acc.id, accountName: acc.name, categoryId: entry.categoryId, zone: entry.zone,
               title: entry.name + ' · evidencia no visible',
               detail: 'Archivo registrado sin vista previa en la nube: ' + hidden.map(([, name]) => name).join(', ') + '.' });
           }
         }
       }
     }
-    return alerts;
+    // Colaborador fuera del trato con línea ACTIVA: alerta visible y
+    // accionable; nunca se pausa solo, decide One By Pro (Pedro).
+    for (const row of adminCollaborators(registry)) {
+      const acc = row.account;
+      if (!(acc.outOfDeal || acc.leftDeal || acc.fueraDelTrato)) continue;
+      for (const entry of row.entries) {
+        if (entry.status !== VERIFICATION_STATUS.ACTIVE) continue;
+        alerts.push({ id: 'out-of-deal:' + entry.key, kind: 'decision', entryKey: entry.key,
+          accountId: acc.id, accountName: acc.name, categoryId: entry.categoryId, zone: entry.zone,
+          title: acc.name + ' · fuera del trato con línea activa',
+          detail: entry.name + ' · ' + entry.categoryTitle + ' sigue ACTIVO y público. Pausarlo desde Expediente si ya no opera.' });
+      }
+    }
+    return dedupeAdminAlerts(alerts);
   }
   function adminCsv(analytics, filters) {
     const f = filters || {};
@@ -2648,7 +2708,7 @@
   function adminAuraAnswer(registry, text, opts) {
     const o = opts || {};
     const q = normalize(text);
-    const queue = adminDecisionQueue(registry, {}, o.now);
+    const queue = adminDecisionQueue(registry, o.filters || {}, o.now);
     const analytics = adminAnalytics(registry, { period: o.period || 'mes' }, o.now);
     const incomplete = queue.filter(e => !e.checklist.complete);
     const waiting = (registry || []).flatMap(a => (a && a.passes) || [])
@@ -2809,7 +2869,7 @@
     groupPassesByDay,
     collaboratorAnalytics,
     ADMIN_ZONES, adminStatusLabel, adminZoneFor, adminEntries, adminCollaborators,
-    adminAnalytics, adminAlerts, adminCsv,
+    adminAnalytics, adminAlerts, dedupeAdminAlerts, adminAlertGroups, adminAlertPlain, adminCsv,
     DATA_STRUCTURE, serviceDataChecklist, publishGate, adminDecisionQueue,
     normalizeDataRequests, requestServiceData, dataRequestProgress,
     refreshDataRequests, whatsappDataRequestText, adminAuraAnswer, operationPins,

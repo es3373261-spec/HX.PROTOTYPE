@@ -1388,6 +1388,27 @@
       return !!(state.cloudIsAdmin
         && (state.accountViewMode === 'Administrador' || state.screen === 'admin-review'));
     }
+    // Toast admin temporal (video Pedro 2027-01-01): el aviso de
+    // comisión guardada quedaba fijo en todas las secciones. Ahora
+    // se cierra solo, tiene botón cerrar y no sobrevive navegación.
+    function clearAdminNotice() {
+      state.adminNotice = '';
+      state.adminNoticeShown = '';
+      if (state.adminNoticeTimer) { clearTimeout(state.adminNoticeTimer); state.adminNoticeTimer = null; }
+    }
+    function adminToastHtml() {
+      if (!state.adminNotice) return '';
+      if (state.adminNoticeShown !== state.adminNotice) {
+        state.adminNoticeShown = state.adminNotice;
+        if (state.adminNoticeTimer) clearTimeout(state.adminNoticeTimer);
+        state.adminNoticeTimer = setTimeout(() => {
+          state.adminNotice = ''; state.adminNoticeShown = '';
+          if (state.screen === 'admin-review') renderAfterPhone();
+        }, 4500);
+      }
+      return `<div class="hx-admin-toast" role="status"><span>${escHtml(state.adminNotice)}</span>`
+        + '<button type="button" data-admin-notice-close aria-label="Cerrar aviso">×</button></div>';
+    }
     function hxNotifications(context) {
       const prefs = noticePrefs();
       const items = [];
@@ -1798,7 +1819,7 @@
       if (!query) { state.adminAuraOpen = true; renderAfterPhone(); return; }
       state.adminAuraOpen = true; state.adminAuraDraft = '';
       state.adminAuraMessages.push({ from: 'user', text: query });
-      const ans = H.adminAuraAnswer(state.partnerRegistry, query, { period: state.adminPeriod });
+      const ans = H.adminAuraAnswer(state.partnerRegistry, query, { period: state.adminPeriod, filters: { query: state.adminQuery, category: state.adminCategory, zone: state.adminZone } });
       state.adminAuraMessages.push({ from: 'aura', text: ans.text, action: ans.action, entryKey: ans.entryKey || '' });
       renderAfterPhone();
     }
@@ -1815,6 +1836,7 @@
       state.collabAuraOpen = false;
       state.modeMenuOpen = false;
       if (mode === 'admin') {
+        clearAdminNotice();
         state.adminSection = dest;
         if (state.screen !== 'admin-review') setScreen('admin-review'); else renderAfterPhone();
         return;
@@ -2553,10 +2575,11 @@
       const cloud = state.funnelCloudEvents || [];
       const events = cloud.length ? cloud : local;
       const rows = F.funnelSummary(events);
+      if (!events.length) return `<details class="hx-card hx-zero-collapse"><summary><strong>Embudo</strong><span>Sin ventas todavía · sin eventos medidos</span></summary>
+        <p class="lg-muted">Se medirán entra, busca, reserva, paga y repite sin guardar búsquedas ni datos personales.</p></details>`;
       return `<div class="hx-card">
         <div class="hx-card-head"><strong>Embudo</strong><span>${cloud.length ? 'nube' : 'este dispositivo'} · sin datos sensibles</span></div>
-        ${events.length ? rows.map(r => `<div class="flex justify-between gap-2 py-1"><span>${escHtml(r.type)}</span><strong>${r.count} · ${r.uniqueActors} persona(s)${r.conversionFromPrev == null ? '' : ' · ' + r.conversionFromPrev + '%'}</strong></div>`).join('')
-          : '<p class="lg-muted">Sin eventos de embudo todavía. Se medirán entra, busca, reserva, paga y repite sin guardar búsquedas ni datos personales.</p>'}
+        ${rows.map(r => `<div class="flex justify-between gap-2 py-1"><span>${escHtml(r.type)}</span><strong>${r.count} · ${r.uniqueActors} persona(s)${r.conversionFromPrev == null ? '' : ' · ' + r.conversionFromPrev + '%'}</strong></div>`).join('')}
       </div>`;
     }
     async function decideReservationUi(folio, decision) {
@@ -4848,7 +4871,14 @@
                   </div>`).join('')}</div>
                 ${analytics.totals.sales ? '' : '<p class="lg-muted">Sin ventas registradas en este periodo. La gráfica se llenará con pases reales.</p>'}
               </div>`;
-            const rankingHtml = `
+            const rankingHtml = !analytics.totals.sales ? `
+              <details class="hx-card hx-zero-collapse"><summary><strong>Ranking</strong><span>Sin ventas todavía en el periodo</span></summary>
+                ${analytics.ranking.length ? analytics.ranking.map((row, i) => `
+                  <button type="button" ${row.entries[0] ? `data-admin-open="${escHtml(row.entries[0].key)}"` : 'disabled'} class="hx-rank-row">
+                    <span>${i + 1}</span><strong>${escHtml(row.name)}</strong>
+                    <small>${row.reservations} reservas</small><b>${money(row.sales)}</b>
+                  </button>`).join('') : '<p class="lg-muted">Sin colaboradores para este filtro.</p>'}
+              </details>` : `
               <div class="hx-card">
                 <div class="hx-card-head"><strong>Ranking</strong><span>por ventas del periodo</span></div>
                 ${analytics.ranking.length ? analytics.ranking.map((row, i) => `
@@ -4964,6 +4994,7 @@
                       <div><dt>Precio final al explorador</dt><dd><strong id="admin-final-price">${breakdown.finalPrice != null ? money(breakdown.finalPrice) : 'Por definir'}</strong></dd></div>
                       <div><dt>Colaborador recibe</dt><dd>${breakdown.reportPrice != null ? money(breakdown.reportPrice) + ' íntegro' : 'Sin precio'}</dd></div>
                     </dl>
+                    ${breakdown.reportPrice == null ? '<p class="lg-muted">Sin precio no se puede publicar ni calcular la comisión. <button type="button" data-admin-request-price class="hx-export-btn">Pedir precio al colaborador</button></p>' : ''}
                     <div class="hx-commission-row">
                       <button type="button" data-admin-commission-step="-1" class="hx-step-btn" aria-label="Bajar comisión">${ic('minus','w-4 h-4')}</button>
                       <label><span>Comisión Hype</span><span class="hx-commission-input"><input id="admin-commission" type="number" min="0" max="100" step="0.5" value="${commission}" aria-label="Comisión en porcentaje" /><b>%</b></span></label>
@@ -5048,12 +5079,12 @@
               </div>
               <div class="hx-card"><div class="hx-card-head"><strong>Detalle del corte</strong><span>${analytics.collaborators.length} colaboradores</span></div>${tableHtml(analytics.collaborators, false)}</div>`;
             const pendientesHtml = () => {
-              const anomalyAlerts = F.adminAnomalies(state.partnerRegistry)
-                .filter(a => !alerts.some(x => x.id === a.id));
-              const allAlerts = F.adminUrgency([...alerts, ...anomalyAlerts], entries);
+              const anomalyAlerts = F.adminAnomalies(state.partnerRegistry);
+              const allAlerts = H.dedupeAdminAlerts(F.adminUrgency([...alerts, ...anomalyAlerts], entries));
               const visibleAlerts = allAlerts.filter(a => state.adminAlertFilter === 'todas'
                 || (state.adminAlertFilter === 'decisiones' && a.kind === 'decision')
                 || (state.adminAlertFilter === 'datos' && a.kind !== 'decision'));
+              const alertGroups = H.adminAlertGroups(visibleAlerts);
               return `
               ${filtersHtml}${kpisHtml}
               <div class="hx-card"><div class="hx-card-head"><strong>Cola de decisiones</strong><span>${state.adminReviewedToday} de ${state.adminReviewedToday + queue.length} hoy</span></div>
@@ -5069,15 +5100,22 @@
                 ${[['todas','Todas'],['decisiones','Decisiones'],['datos','Datos']].map(([v,l]) => `<button type="button" data-admin-alert-filter="${v}" class="${state.adminAlertFilter === v ? 'is-active' : ''}">${l}</button>`).join('')}
               </div>
               ${funnelAdminHtml()}
-              <div class="hx-alert-list">${visibleAlerts.length ? visibleAlerts.map(a => {
-                const read = state.adminReadAlerts.includes(a.id);
-                return `<article class="hx-alert ${read ? 'is-read' : ''}">
-                  <button type="button" data-admin-open="${escHtml(a.entryKey)}" class="hx-alert-main">
-                    <span class="hx-alert-icon">${ic(a.kind === 'decision' ? 'bell' : 'alert','w-4 h-4')}</span>
-                    <span><strong>${escHtml(a.title)}</strong><small>${escHtml(a.detail)}</small><small>Urgencia ${escHtml(a.severity || 'baja')} · ${a.urgencyScore || 0}${a.urgencyReasons && a.urgencyReasons.length ? ' · ' + escHtml(a.urgencyReasons.join(', ')) : ''}</small></span>
-                    ${read ? '' : '<i aria-label="No leída"></i>'}
-                  </button>
-                  <button type="button" data-admin-alert-read="${escHtml(a.id)}" class="hx-read-btn">${read ? 'Marcar no leída' : 'Marcar leída'}</button>
+              <div class="hx-alert-list">${alertGroups.length ? alertGroups.map(g => {
+                const allRead = g.alerts.every(a => state.adminReadAlerts.includes(a.id));
+                return `<article class="hx-alert hx-alert-group ${allRead ? 'is-read' : ''}">
+                  <div class="hx-alert-group-head"><strong>${escHtml(g.accountName)}</strong><small>${escHtml(g.summary)}</small>
+                    <button type="button" data-admin-alert-read-group="${escHtml(g.alerts.map(a => a.id).join('|'))}" class="hx-read-btn">${allRead ? 'Marcar no leídas' : 'Marcar todas leídas'}</button></div>
+                  ${g.alerts.map(a => {
+                    const read = state.adminReadAlerts.includes(a.id);
+                    return `<div class="hx-alert-row ${read ? 'is-read' : ''}">
+                      <button type="button" data-admin-open="${escHtml(a.entryKey)}" class="hx-alert-main">
+                        <span class="hx-alert-icon">${ic(a.kind === 'decision' ? 'bell' : 'alert','w-4 h-4')}</span>
+                        <span><strong>${escHtml(a.plain || a.title)}</strong><small>${escHtml(a.detail)}</small></span>
+                        ${read ? '' : '<i aria-label="No leída"></i>'}
+                      </button>
+                      <button type="button" data-admin-alert-read="${escHtml(a.id)}" class="hx-read-btn">${read ? 'Marcar no leída' : 'Marcar leída'}</button>
+                    </div>`;
+                  }).join('')}
                 </article>`;
               }).join('') : '<div class="hx-card"><strong>Sin pendientes</strong><p class="lg-muted">No hay decisiones, evidencia faltante ni horarios ambiguos para este filtro.</p></div>'}</div>`;
             };
@@ -5085,7 +5123,7 @@
             const sectionHtml = (sectionBuilders[state.adminSection] || expedienteHtml)();
             box.innerHTML = `${adminHeader()}
               <div class="flex-1 overflow-y-auto px-3.5 pt-2 pb-52 text-xs hx-content hx-admin-content">
-                ${state.adminNotice ? `<div class="hx-notice" role="status">${escHtml(state.adminNotice)}</div>` : ''}
+                ${adminToastHtml()}
                 ${state.cloudReadStatus === 'error-lectura' ? `<div class="hx-card hx-error-card" role="alert"><strong>No se pudo leer la nube</strong>
                   <p class="lg-muted">Estás viendo la última copia guardada en este dispositivo. Nada se marcó como guardado sin confirmación.</p>
                   <button type="button" data-cloud-retry class="hx-export-btn">Reintentar</button></div>` : ''}
@@ -5095,7 +5133,9 @@
               ${state.adminEvidence ? `<div class="hx-evidence-overlay" role="dialog" aria-label="Evidencia">
                 <div class="hx-evidence-dialog">
                   <div class="hx-card-head"><strong>${escHtml(state.adminEvidence.title)}</strong><button type="button" id="admin-evidence-close" class="hx-icon-btn" aria-label="Cerrar evidencia">${ic('close','w-4 h-4')}</button></div>
-                  ${state.adminEvidence.src ? `<img src="${state.adminEvidence.src}" alt="${escHtml(state.adminEvidence.title)}" />` : `<p class="lg-muted">El archivo <strong>${escHtml(state.adminEvidence.fileName)}</strong> está registrado, pero su vista previa no está en la nube todavía. Pide al colaborador que lo vuelva a subir desde la entrevista para verlo aquí.</p>`}
+                  ${state.adminEvidence.src ? `<img src="${state.adminEvidence.src}" alt="${escHtml(state.adminEvidence.title)}" />` : `<p class="lg-muted">El archivo <strong>${escHtml(state.adminEvidence.fileName)}</strong> está registrado, pero su vista previa no está en la nube todavía.</p>
+                  <button type="button" data-admin-evidence-request class="hx-export-btn">Pedirla de nuevo al colaborador</button>
+                  <p class="lg-muted">Crea el requerimiento en su panel; WhatsApp queda preparado, no se envía solo.</p>`}
                 </div></div>` : ''}`;
             const rerender = () => renderAfterPhone();
             const search = document.getElementById('admin-search');
@@ -5113,9 +5153,10 @@
             }));
             box.querySelectorAll('[data-admin-category]').forEach(b => b.addEventListener('click', () => { state.adminCategory = b.dataset.adminCategory; state.adminFilterOpen = ''; rerender(); }));
             box.querySelectorAll('[data-admin-zone]').forEach(b => b.addEventListener('click', () => { state.adminZone = b.dataset.adminZone; state.adminFilterOpen = ''; rerender(); }));
-            box.querySelectorAll('[data-admin-go]').forEach(b => b.addEventListener('click', () => { state.adminSection = b.dataset.adminGo; rerender(); }));
+            box.querySelectorAll('[data-admin-go]').forEach(b => b.addEventListener('click', () => { clearAdminNotice(); state.adminSection = b.dataset.adminGo; rerender(); }));
+            box.querySelector('[data-admin-notice-close]')?.addEventListener('click', () => { clearAdminNotice(); rerender(); });
             box.querySelectorAll('[data-admin-open]').forEach(el => {
-              const open = () => { state.adminSelectedKey = el.dataset.adminOpen; state.adminSection = 'expediente'; state.adminReasonKey = ''; rerender(); };
+              const open = () => { clearAdminNotice(); state.adminSelectedKey = el.dataset.adminOpen; state.adminSection = 'expediente'; state.adminReasonKey = ''; rerender(); };
               el.addEventListener('click', open);
               el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
             });
@@ -5127,6 +5168,14 @@
               rerender();
             }));
             document.getElementById('admin-evidence-close')?.addEventListener('click', () => { state.adminEvidence = null; rerender(); });
+            box.querySelectorAll('[data-admin-alert-read-group]').forEach(b => b.addEventListener('click', () => {
+              const ids = String(b.dataset.adminAlertReadGroup || '').split('|').filter(Boolean);
+              const allRead = ids.every(id => state.adminReadAlerts.includes(id));
+              state.adminReadAlerts = allRead
+                ? state.adminReadAlerts.filter(id => !ids.includes(id))
+                : [...new Set([...state.adminReadAlerts, ...ids])];
+              rerender();
+            }));
             document.getElementById('admin-focus-close')?.addEventListener('click', () => { state.adminFocus = null; rerender(); });
             if (selected) {
               const acc = selected.account;
@@ -5203,6 +5252,27 @@
               box.querySelectorAll('[data-admin-commission-step]').forEach(b => b.addEventListener('click', () => {
                 saveCommission(H.commissionPctFor(item) + Number(b.dataset.adminCommissionStep));
               }));
+              box.querySelector('[data-admin-request-price]')?.addEventListener('click', () => {
+                state.adminReasonKey = selected.key; state.adminReasonAction = 'correction'; rerender();
+                const ta = document.getElementById('admin-reason');
+                if (ta) { ta.value = 'Falta tu precio a reportar en MXN para poder publicar y calcular la comisión.'; ta.focus(); }
+              });
+              box.querySelector('[data-admin-evidence-request]')?.addEventListener('click', () => {
+                const res = H.requestServiceData(acc, selected, { admin: 'One By Pro',
+                  reason: 'La evidencia «' + (state.adminEvidence ? state.adminEvidence.title : 'registrada')
+                    + '» no se ve en la nube; vuelve a subirla desde tu panel.', channel: 'app' });
+                state.adminEvidence = null;
+                if (res.ok) {
+                  savePartnerRegistry();
+                  const phone = String(acc.whatsapp || (acc.profile && acc.profile.phone) || '').replace(/\D/g, '');
+                  const link = location.origin + location.pathname + '?native=1';
+                  state.adminWhatsAppText = H.whatsappDataRequestText(res.request, link);
+                  state.adminWhatsAppUrl = phone
+                    ? 'https://wa.me/' + (phone.length === 10 ? '52' + phone : phone) + '?text=' + encodeURIComponent(state.adminWhatsAppText) : '';
+                  state.adminNotice = 'Requerimiento creado para ' + selected.name + ': evidencia por volver a subir. WhatsApp quedó preparado para que lo envíes.';
+                } else state.adminNotice = res.error || 'No se pudo crear el requerimiento.';
+                rerender();
+              });
               const applyDecision = (decision, reason) => {
                 if (decision === 'correction') {
                   const res = H.requestServiceData(acc, selected, { admin: 'One By Pro', reason, channel: 'app' });

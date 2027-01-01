@@ -162,8 +162,8 @@ test('admin buscador: colaborador, negocio, categoría, zona, correo y teléfono
 });
 
 test('rediseño: assets versionados y sin paneles nativos nuevos', () => {
-  assert.match(index, /styles\.css\?v=20270101d/);
-  assert.match(index, /app\.js\?v=20270101d/);
+  assert.match(index, /styles\.css\?v=20270101e/);
+  assert.match(index, /app\.js\?v=20270101e/);
   assert.doesNotMatch(app, /<select[\s>]/);
   assert.doesNotMatch(app, /PENDING_REVIEW<\/span>/);
 });

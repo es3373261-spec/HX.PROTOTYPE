@@ -716,7 +716,7 @@ body {
 .hx-decision-btn.is-decline { color: var(--hx-red); border-color: rgba(215,0,21,.42); }
 .hx-decision-btn.is-neutral { color: inherit; min-height: 42px; }
 .hx-decision-btn:active { transform: scale(.975); }
-.hx-decision-btn:disabled { opacity: .38; cursor: not-allowed; }
+.hx-decision-btn:disabled { opacity: .85; cursor: not-allowed; filter: saturate(.35); border-style: dashed; }
 .hx-reason { display: block; }
 .hx-reason span { display: block; font-weight: 800; margin-bottom: 6px; }
 .hx-reason textarea {
@@ -2003,3 +2003,21 @@ html[data-theme="light"] .hx-switch.is-on .hx-switch-knob { background: #f4f4f6;
   .hx-admin-content { max-width: 1180px; margin: 0 auto; width: 100%; }
   .hx-entry-picker { flex-direction: column; overflow: visible; }
 }
+
+/* Videos Pedro 2027-01-01: toast temporal, grupos, ceros colapsados */
+.hx-admin-toast{position:sticky;top:6px;z-index:30;display:flex;align-items:center;gap:10px;
+  padding:10px 12px;border-radius:16px;margin-bottom:10px;font-weight:600;
+  background:rgba(20,24,32,.92);color:#fff;box-shadow:0 10px 28px rgba(0,0,0,.35);pointer-events:auto}
+.lg-day .hx-admin-toast{background:rgba(255,255,255,.94);color:#0f172a;border:1px solid rgba(15,23,42,.14)}
+.hx-admin-toast span{flex:1;min-width:0}
+.hx-admin-toast button{flex:0 0 32px;width:32px;height:32px;border-radius:50%;font-size:18px;line-height:1;
+  background:rgba(127,140,160,.22);color:inherit}
+.hx-alert-group{display:block}
+.hx-alert-group-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.hx-alert-group-head strong{font-size:13px}
+.hx-alert-group-head small{flex:1;min-width:140px;opacity:.72}
+.hx-alert-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(127,140,160,.18)}
+.hx-alert-row .hx-alert-main{flex:1;min-width:0}
+.hx-zero-collapse summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer;list-style:none}
+.hx-zero-collapse summary::-webkit-details-marker{display:none}
+.hx-zero-collapse summary span{opacity:.7}

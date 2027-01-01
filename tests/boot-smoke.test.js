@@ -544,3 +544,45 @@ test('Cuenta: espacio inferior real para que Cerrar sesión no quede bajo la bar
   assert.match(css, /\.hx-account-screen\s*\{[^}]*min-height:\s*0/,
     'contenedor de Cuenta puede encoger y desplazar hasta el final');
 });
+
+// Videos Pedro 2027-01-01: toast pegajoso y notificaciones duplicadas.
+test('panel admin: toast de comisión se cierra y Pendientes agrupa sin duplicados', async () => {
+  const dup = { id: 'guadalupe-1', name: 'Guadalupe Tenorio', email: 'g@example.com', whatsapp: '7440000000',
+    lines: { movilidad: { categoryId: 'movilidad', status: 'PENDING_REVIEW', commissionPct: 5,
+      answers: { serviceName: 'HYPE TAXI', zone: 'Diamante', scheduleFrom: '12:00', scheduleTo: '12:00' },
+      evidence: { licencia: 'lic.jpg' }, evidenceFiles: {}, submittedAt: '2026-12-28T10:00:00Z' } },
+    services: [], passes: [], media: {}, audit: [], dataRequests: [] };
+  const { byId, document } = bootApp('?native=1', {}, { cloudAdmin: true, accounts: [dup, JSON.parse(JSON.stringify(dup))] });
+  await new Promise(r => setImmediate(r));
+  const box = byId.get('phone-native');
+  const uiLayer = () => box.querySelector('#home-ui-layer');
+  const html = () => box.innerHTML + (uiLayer() ? uiLayer().innerHTML : '');
+  const avatar = (uiLayer() ? uiLayer().querySelectorAll('[data-hx-profile]') : box.querySelectorAll('[data-hx-profile]'))[0];
+  avatar.click();
+  if (!/Administrador One By Pro/.test(html())) {
+    box.querySelectorAll('[data-hx-mode-switch]')[0].click();
+    box.querySelectorAll('[data-profile-mode]').find(b => b.dataset.profileMode === 'admin').click();
+  }
+  box.querySelectorAll('[data-admin-profile-go]').find(b => b.dataset.adminProfileGo === 'pendientes').click();
+  assert.match(html(), /hx-alert-group/, 'alertas agrupadas por colaborador');
+  assert.match(html(), /Marcar todas leídas/, 'acción de grupo presente');
+  assert.doesNotMatch(html(), /Urgencia (alta|media|baja)/, 'sin lenguaje técnico de urgencia');
+  const fotoAlerts = (html().match(/Faltan fotos del lugar/g) || []).length;
+  assert.ok(fotoAlerts <= 2, 'fotos no duplicadas por cuenta repetida (resumen+fila): ' + fotoAlerts);
+  // Guardar comisión -> toast -> cerrar con botón -> no reaparece en otra sección.
+  box.querySelectorAll('[data-admin-open]')[0].click();
+  assert.match(html(), /Comisión y decisión/, 'expediente abierto');
+  assert.match(html(), /id="admin-commission"/, 'input de comisión pintado');
+  const step = box.querySelectorAll('[data-admin-commission-step]').find(b => b.dataset.adminCommissionStep === '1')
+    || box.querySelectorAll('[data-admin-commission-step]')[0];
+  assert.ok(step, 'botón de comisión tocable');
+  step.click();
+  assert.match(html(), /hx-admin-toast/, 'toast visible tras guardar comisión');
+  assert.match(html(), /Comisión guardada: \d+%/, 'texto del toast');
+  const close = box.querySelectorAll('[data-admin-notice-close]')[0];
+  assert.ok(close, 'botón cerrar del toast');
+  close.click();
+  assert.doesNotMatch(html(), /Comisión guardada/, 'toast cerrado con botón');
+  const navResumen = box.querySelectorAll('[data-hx-nav]').find(b => b.dataset.hxNav === 'admin:resumen');
+  if (navResumen) { navResumen.click(); assert.doesNotMatch(html(), /Comisión guardada/, 'toast no sobrevive cambio de sección'); }
+});
